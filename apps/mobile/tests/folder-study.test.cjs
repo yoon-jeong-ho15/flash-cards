@@ -417,26 +417,30 @@ test('reduced motion flips to the answer immediately and keeps dock navigation w
 
 
 
-test('set detail prioritizes card management and offers accessible study order choices', async () => {
+test('set detail leads with a cover hero, study toggles and one start button', async () => {
   const f = await fixture();
   const screen = screenHarness(f.store, 'SetDetail');
   let destination;
+  const toggle = (tree, label) => {
+    const found = nodes(tree).find(node => node.type?.name === 'Toggle' && node.props.label === label);
+    assert.ok(found, `Missing toggle: ${label}`);
+    return found.props;
+  };
   try {
     const props = { setId: f.first, nav: { go: route => { destination = route; }, back() {} } };
     let tree = screen.render(props);
-    const displayedText = nodes(tree).filter(node => node.type === 'Text').map(text).join('');
-    assert.ok(displayedText.includes('카드 관리'));
-    assert.ok(!displayedText.includes('어떻게 학습할까요?'));
-    assert.equal(nodes(tree).filter(node => node.props?.accessibilityRole === 'radio').length, 0);
-    assert.equal(nodes(tree).filter(node => node.type === 'Button' && /학습 시작|전체 카드 복습/.test(node.props.title)).length, 0);
-    button(tree, '카드 추가하기').onPress();
-    assert.deepEqual(destination, { type: 'edit-set', setId: f.first, appendCard: true });
-    assert.equal(button(tree, '카드 순서 변경').tone, 'secondary');
-    assert.equal(button(tree, '카드 순서 변경').disabled, false);
+    const shown = nodes(tree).filter(node => node.type === 'Text').map(text).join('');
+    assert.ok(shown.includes('1 / 2 기억'));
+    assert.ok(shown.includes('카드 2장'));
     assert.equal(nodes(tree).some(node => node.type?.name === 'StudyOrderModal'), false);
-    const study = accessible(tree, 'button', '학습하기');
-    assert.equal(study.disabled, false);
-    assert.deepEqual(study.accessibilityState, { disabled: false });
+    accessible(tree, 'button', '카드 추가하기').onPress();
+    assert.deepEqual(destination, { type: 'edit-set', setId: f.first, appendCard: true });
+    assert.equal(accessible(tree, 'button', '카드 순서 변경').disabled, false);
+    assert.equal(toggle(tree, '못 외운 카드만').value, true, 'a partly learned set starts with the unlearned cards');
+    assert.equal(toggle(tree, '섞기').value, false);
+    button(tree, '1장 학습 시작').onPress();
+    assert.deepEqual(destination, { type: 'study', setId: f.first, shuffle: false, onlyDifficult: true });
+
     const list = nodes(tree).find(node => node.type === 'FlatList');
     const card = list.props.data[0];
     const edit = nodes(list.props.renderItem({ item: card })).find(node => node.props?.accessibilityLabel === '카드 수정');
@@ -445,32 +449,14 @@ test('set detail prioritizes card management and offers accessible study order c
     nodes(tree).find(node => node.type === 'Field').props.onChangeText('검색 결과 없음');
     tree = screen.render(props);
     assert.equal(nodes(tree).find(node => node.type === 'FlatList').props.data.length, 0);
-    assert.equal(accessible(tree, 'button', '학습하기').disabled, false, 'search results do not disable a nonempty set');
+    assert.equal(button(tree, '1장 학습 시작').disabled, false, 'search results do not change what is studied');
 
-    destination = undefined;
-    accessible(tree, 'button', '학습하기').onPress();
+    toggle(tree, '못 외운 카드만').onChange(false);
     tree = screen.render(props);
-    let modal = component(tree, 'StudyOrderModal');
-    assert.equal(modal.props.title, '영어');
-    assert.equal(destination, undefined, 'opening the chooser must not navigate');
-    let choices = modal.type(modal.props);
-    assert.ok(nodes(choices).some(node => node.props?.accessibilityViewIsModal));
-    accessible(choices, 'button', '닫기').onPress();
-    tree = screen.render(props);
-    assert.equal(nodes(tree).some(node => node.type?.name === 'StudyOrderModal'), false);
-    assert.equal(destination, undefined, 'closing the chooser must not navigate');
-
-    for (const [shuffle, label] of [
-      [false, '정방향 학습, 카드를 등록된 순서대로 학습해요.'],
-      [true, '랜덤 학습, 카드를 무작위로 섞어서 학습해요.'],
-    ]) {
-      accessible(tree, 'button', '학습하기').onPress();
-      modal = component(screen.render(props), 'StudyOrderModal');
-      choices = modal.type(modal.props);
-      accessible(choices, 'button', label).onPress();
+    for (const shuffle of [false, true]) {
+      if (shuffle) { toggle(tree, '섞기').onChange(true); tree = screen.render(props); }
+      button(tree, '2장 학습 시작').onPress();
       assert.deepEqual(destination, { type: 'study', setId: f.first, shuffle, onlyDifficult: false });
-      tree = screen.render(props);
-      assert.equal(nodes(tree).some(node => node.type?.name === 'StudyOrderModal'), false);
       const studyScreen = screenHarness(f.store, 'Study');
       const studyProps = { setId: destination.setId, shuffle: destination.shuffle, unlearnedOnly: destination.onlyDifficult, onExit() {} };
       try {
@@ -485,11 +471,9 @@ test('set detail prioritizes card management and offers accessible study order c
 
     for (const card of f.store.getState().cards.filter(card => card.setId === f.first)) await f.store.deleteCard(card.id);
     tree = screen.render(props);
-    const disabledStudy = accessible(tree, 'button', '학습하기');
-    assert.equal(disabledStudy.disabled, true);
-    assert.deepEqual(disabledStudy.accessibilityState, { disabled: true });
-    assert.equal(nodes(tree).some(node => node.type?.name === 'StudyOrderModal'), false);
-    assert.equal(button(tree, '카드 순서 변경').disabled, true);
+    assert.equal(button(tree, '학습 시작').disabled, true);
+    assert.equal(accessible(tree, 'button', '카드 순서 변경').disabled, true);
+    assert.equal(toggle(tree, '못 외운 카드만').disabled, true);
   } finally { screen.cleanup(); }
 });
 

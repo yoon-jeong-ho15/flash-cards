@@ -25,6 +25,7 @@ import { StudyFolder, SetStudyOptions } from '../ui/StudySetup';
 import { Button, ImageProvider, showError } from '../ui/kit';
 import { useNav, type HomeTab, type StackParams } from '../ui/navigation';
 import { Icon, iconFonts, type IconName } from '../ui/Icon';
+import { useCover } from '../ui/cover';
 
 class ErrorBoundary extends Component<{ children: React.ReactNode }, { failed: boolean }> {
   state = { failed: false };
@@ -94,7 +95,7 @@ function HomeScreen({ route }: NativeStackScreenProps<StackParams, 'home'>) {
     </View>}
     <SyncNotice />
     <View style={{ flex: 1 }}>
-      {pane('dashboard', <Dashboard nav={nav} onNewFolder={() => setFolderForm(true)} />)}
+      {pane('dashboard', <Dashboard nav={nav} />)}
       {pane('library', <FolderLibrary nav={nav} onNewFolder={() => setFolderForm(true)} />)}
       {pane('account', <Account />)}
       {creating && <Pressable accessibilityLabel="만들기 메뉴 닫기" onPress={() => setCreating(false)} style={[StyleSheet.absoluteFill, { backgroundColor: colors.overlay }]} />}
@@ -137,7 +138,10 @@ function AllSetsScreen() {
 function FolderScreen({ route }: NativeStackScreenProps<StackParams, 'folder'>) {
   return <Frame><SetLibrary folderId={route.params.folderId} nav={useNav()} /></Frame>;
 }
-function SetScreen({ route }: NativeStackScreenProps<StackParams, 'set'>) {
+/** The set's cover color runs from the header into its hero. */
+function SetScreen({ route, navigation }: NativeStackScreenProps<StackParams, 'set'>) {
+  const cover = useCover(route.params.setId);
+  useLayoutEffect(() => { navigation.setOptions({ headerStyle: { backgroundColor: cover } }); }, [navigation, cover]);
   return <Frame><SetDetail setId={route.params.setId} nav={useNav()} /></Frame>;
 }
 function SearchScreen() {
