@@ -174,7 +174,7 @@ export const SetEditorOutline: React.FC<SetEditorOutlineProps> = React.memo(
     return (
       <aside
         className={cn(
-          'w-56 xl:w-64 shrink-0 h-[calc(100dvh-12.5rem)] flex flex-col bg-card rounded-3xl border border-border p-3.5 shadow-xs select-none',
+          'surface flex h-[calc(100dvh-7rem)] w-56 shrink-0 select-none flex-col p-3.5 xl:w-64',
           className
         )}
       >
@@ -252,7 +252,7 @@ export const SetEditorOutline: React.FC<SetEditorOutlineProps> = React.memo(
             type="button"
             tabIndex={-1}
             onClick={onAddCard}
-            className="w-full py-2 rounded-lg border border-dashed border-border hover:border-primary/50 text-xs font-semibold text-primary hover:bg-primary/5 flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+            className="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-control bg-tint py-2.5 text-xs font-bold text-primary transition-colors hover:bg-accent"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>새 카드 추가하기</span>

@@ -1,275 +1,173 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { sortSets } from '../core/content';
+import type { CardSet } from '../core/types';
 import { store, useStore } from '../platform/runtime';
-import { CollectionLayoutToggle } from './CollectionLayoutToggle';
-import { CollectionIcon, CollectionSurface } from './CollectionSurface';
-import { SetTile } from './SetTile';
+import { coverColor, coverGlyph } from './cover';
 import { Icon } from './Icon';
 import { Button, attempt } from './kit';
-import { libraryStyles } from './libraryShared';
 import type { Navigation } from './navigation';
 import { radius, useThemedStyles, useUI, type Palette } from './theme';
 import { Text } from './Typography';
-import { useCollectionGrid } from './useCollectionGrid';
 
-function DashboardSection({
-  title,
-  action,
-  onPress,
-  accessory,
-}: {
-  title: string;
-  action?: string;
-  onPress?: () => void;
-  accessory?: React.ReactNode;
-}) {
-  const { colors, s } = useUI();
-  return (
-    <View style={[s.row, { justifyContent: 'space-between', flexWrap: 'nowrap' }]}>
-      <Text numberOfLines={1} style={[s.h2, { flex: 1, minWidth: 0 }]}>
-        {title}
-      </Text>
-      {accessory}
-      {onPress && (
-        <Pressable
-          accessibilityRole="button"
-          onPress={onPress}
-          style={libraryStyles.textAction}
-        >
-          <Text style={[s.label, { color: colors.primary }]}>
-            {action || '전체 보기'}
-          </Text>
-          <Icon name="chevron" size={15} />
-        </Pressable>
-      )}
-    </View>
-  );
+type Tally = { total: number; learned: number };
+
+const sampleCards = [
+  ['Where is the nearest station?', '가장 가까운 역이 어디인가요?'],
+  ['Could I see the menu, please?', '메뉴를 볼 수 있을까요?'],
+  ['I would like to check in.', '체크인하고 싶어요.'],
+  ['How much is this?', '이것은 얼마인가요?'],
+  ['Can I pay by card?', '카드로 결제할 수 있나요?'],
+  ['Thank you for your help.', '도와주셔서 감사합니다.'],
+];
+
+/** Picks the set to continue: the last studied one, else the newest set with cards left to learn. */
+export function continueSet(sets: CardSet[], tallies: Map<string, Tally>, lastStudiedSetId?: string) {
+  const has = (set: CardSet) => (tallies.get(set.id)?.total ?? 0) > 0;
+  const left = (set: CardSet) => { const t = tallies.get(set.id); return t ? t.total - t.learned : 0; };
+  const recent = sortSets(sets, 'date-desc');
+  const last = sets.find(set => set.id === lastStudiedSetId && has(set));
+  return { set: last ?? recent.find(set => left(set) > 0) ?? recent.find(has), resumed: Boolean(last) };
 }
 
-/** Displays the home overview with search shortcut, study stats, recent sets, and folders. */
-export function Dashboard({
-  nav,
-  onNewFolder,
-}: {
-  nav: Navigation;
-  onNewFolder: () => void;
-}) {
-  const { colors, s } = useUI();
+/** The "today" tab: one clear next step, recent sets and overall progress. */
+export function Dashboard({ nav }: { nav: Navigation }) {
+  const { colors, s, dark } = useUI();
   const styles = useThemedStyles(createStyles);
-  const { cards, sets, folders, user } = useStore();
-  const [isCreatingSampleSet, setIsCreatingSampleSet] = useState(false);
-  const recentSets = sortSets(sets, 'date-desc');
-  const collectionGrid = useCollectionGrid();
-  const learnedCardCount = cards.filter((card) => card.learned).length;
+  const { cards, sets, user, preferences } = useStore();
+  const [creatingSample, setCreatingSample] = useState(false);
+  const tallies = useMemo(() => {
+    const result = new Map<string, Tally>();
+    for (const card of cards) {
+      const tally = result.get(card.setId) ?? { total: 0, learned: 0 };
+      tally.total++;
+      if (card.learned) tally.learned++;
+      result.set(card.setId, tally);
+    }
+    return result;
+  }, [cards]);
+  const recentSets = useMemo(() => sortSets(sets, 'date-desc'), [sets]);
+  const { set: current, resumed } = continueSet(sets, tallies, preferences.lastStudiedSetId);
+  const learnedCount = cards.filter(card => card.learned).length;
+  const hero = dark
+    ? { bg: colors.pale, ink: colors.ink, muted: colors.muted, track: colors.accentBorder, bar: colors.primary }
+    : { bg: colors.ink, ink: colors.card, muted: '#B9BAC9', track: '#3A3B52', bar: '#A5B4FC' };
 
-  const handleCreateSampleSet = () => {
-    setIsCreatingSampleSet(true);
+  const createSample = () => {
+    setCreatingSample(true);
     void attempt(async () => {
-      const createdSetId = await store.saveSet(
-        undefined,
-        {
-          title: '하루 6개, 여행 영어',
-          description: '여행에서 바로 쓰는 표현으로 첫 학습을 시작해 보세요.',
-        },
-        [
-          ['Where is the nearest station?', '가장 가까운 역이 어디인가요?'],
-          ['Could I see the menu, please?', '메뉴를 볼 수 있을까요?'],
-          ['I would like to check in.', '체크인하고 싶어요.'],
-          ['How much is this?', '이것은 얼마인가요?'],
-          ['Can I pay by card?', '카드로 결제할 수 있나요?'],
-          ['Thank you for your help.', '도와주셔서 감사합니다.'],
-        ].map(([front, back]) => ({
-          termRichText: `<p>${front}</p>`,
-          definitionRichText: `<p>${back}</p>`,
-        }))
-      );
-      nav.go({ type: 'set', setId: createdSetId });
-    }).finally(() => setIsCreatingSampleSet(false));
+      const id = await store.saveSet(undefined, {
+        title: '하루 6개, 여행 영어',
+        description: '여행에서 바로 쓰는 표현으로 첫 학습을 시작해 보세요.',
+      }, sampleCards.map(([front, back]) => ({ termRichText: `<p>${front}</p>`, definitionRichText: `<p>${back}</p>` })));
+      nav.go({ type: 'set', setId: id });
+    }).finally(() => setCreatingSample(false));
   };
 
+  const today = new Intl.DateTimeFormat('ko-KR', { month: 'long', day: 'numeric', weekday: 'long' }).format(new Date());
   return (
-    <ScrollView
-      showsVerticalScrollIndicator={false}
-      contentContainerStyle={[s.page, { gap: 16 }]}
-    >
-      <View style={{ gap: 6 }}>
-        <Text style={s.muted}>
-          {new Intl.DateTimeFormat('ko-KR', {
-            month: 'long',
-            day: 'numeric',
-            weekday: 'long',
-          }).format(new Date())}
-        </Text>
-        <Text style={s.display}>
-          {user?.displayName ? `${user.displayName}님,` : '반가워요,'}
-          {'\n'}오늘도 하나씩 기억해요
-          <Text style={{ color: colors.primary }}>.</Text>
-        </Text>
+    <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={[s.page, { gap: 24, paddingBottom: 96 }]}>
+      <View style={{ gap: 4, paddingTop: 8 }}>
+        <Text style={[s.muted, { fontWeight: '500' }]}>{user?.displayName ? `${user.displayName}님 · ${today}` : today}</Text>
+        <Text accessibilityRole="header" style={s.title}>오늘의 학습</Text>
       </View>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="내 학습 자료 검색"
-        onPress={() => nav.go({ type: 'search' })}
-        style={styles.searchBar}
-      >
-        <Icon name="search" color={colors.icon} />
-        <Text style={[s.muted, { flex: 1 }]}>어떤 내용을 공부할까요?</Text>
-      </Pressable>
-      <View style={styles.statsCard}>
-        {(
-          [
-            [sets.length, '학습 세트', colors.primary],
-            [cards.length, '전체 카드', colors.info],
-            [learnedCardCount, '기억한 카드', colors.success],
-          ] as const
-        ).map(([value, label, color], index) => (
-          <View
-            key={label}
-            style={[
-              styles.statColumn,
-              index > 0 && { borderLeftWidth: 1, borderColor: colors.border },
-            ]}
-          >
-            <Text style={[s.title, { color }]}>
-              {value}
-            </Text>
-            <Text style={s.label}>{label}</Text>
-          </View>
-        ))}
-      </View>
-      <View style={{ gap: 10 }}>
-        <DashboardSection
-          title="최근 학습 세트"
-          accessory={<CollectionLayoutToggle />}
-          onPress={() => nav.go({ type: 'all-sets' })}
-        />
-        <View style={collectionGrid.wrapStyle}>
-          {recentSets.slice(0, 3).map((cardSet) => (
-            <View key={cardSet.id} style={collectionGrid.itemStyle}>
-              <SetTile set={cardSet} nav={nav} />
+
+      {current ? (() => {
+        const tally = tallies.get(current.id)!;
+        const left = tally.total - tally.learned;
+        const percent = Math.round((tally.learned / tally.total) * 100);
+        return (
+          <View style={[styles.hero, { backgroundColor: hero.bg }]}>
+            <Pressable accessibilityRole="button" accessibilityLabel={`${current.title} 세트 열기`} onPress={() => nav.go({ type: 'set', setId: current.id })}
+              style={{ flexDirection: 'row', gap: 12, alignItems: 'flex-start' }}>
+              <View style={{ flex: 1, gap: 6 }}>
+                <Text style={{ fontSize: 12, fontWeight: '600', color: hero.muted }}>{resumed ? '이어서 학습' : '오늘 시작해 볼 세트'}</Text>
+                <Text numberOfLines={2} style={{ fontSize: 21, lineHeight: 28, fontWeight: '700', letterSpacing: -0.4, color: hero.ink }}>{current.title}</Text>
+                <Text style={{ fontSize: 13, color: hero.muted }}>{left ? `${tally.total}장 중 ${left}장 남았어요` : `${tally.total}장 모두 기억했어요`}</Text>
+              </View>
+              <View style={[styles.heroCover, { backgroundColor: coverColor(current.id, dark) }]}>
+                <Text style={{ fontSize: 17, fontWeight: '700', color: colors.ink }}>{coverGlyph(current.title)}</Text>
+              </View>
+            </Pressable>
+            <View accessibilityRole="progressbar" accessibilityLabel="세트 진도" accessibilityValue={{ min: 0, max: 100, now: percent }} style={[styles.bar, { backgroundColor: hero.track }]}>
+              <View style={{ width: `${percent}%`, height: '100%', borderRadius: radius.pill, backgroundColor: hero.bar }} />
             </View>
-          ))}
+            <Pressable accessibilityRole="button" onPress={() => nav.go({ type: 'study', setId: current.id })}
+              style={({ pressed }) => [styles.heroButton, { backgroundColor: hero.ink, opacity: pressed ? 0.85 : 1 }]}>
+              <Icon name={left ? 'play' : 'rotate'} size={18} color={hero.bg} />
+              <Text style={{ fontSize: 16, fontWeight: '700', color: hero.bg }}>{left ? '계속하기' : '다시 복습하기'}</Text>
+            </Pressable>
+          </View>
+        );
+      })() : (
+        <View style={[s.box, { gap: 14, padding: 20 }]}>
+          <View style={{ gap: 4 }}>
+            <Text style={s.h2}>{sets.length ? '카드를 채우면 바로 학습할 수 있어요' : '첫 세트를 만들어 볼까요?'}</Text>
+            <Text style={s.muted}>{sets.length ? '질문과 답을 입력해 세트를 완성해 보세요.' : '여행 영어 6장으로 가볍게 사용법을 익힐 수도 있어요.'}</Text>
+          </View>
+          {sets.length ? (
+            <Button title="세트 열기" onPress={() => nav.go({ type: 'set', setId: recentSets[0].id })} />
+          ) : (
+            <>
+              <Button title="샘플 세트로 시작하기" busy={creatingSample} onPress={createSample} />
+              <Button title="새 세트 만들기" tone="secondary" icon="plus" onPress={() => nav.go({ type: 'edit-set' })} />
+            </>
+          )}
         </View>
-        {!recentSets.length && (
-          <View style={[s.box, { gap: 12 }]}>
-            <View style={s.row}>
-              <View
-                style={[
-                  styles.sampleSetIcon,
-                  { backgroundColor: colors.infoBg },
-                ]}
-              >
-                <Icon name="book" color={colors.info} />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={s.h2}>처음이라면 가볍게</Text>
-                <Text style={s.muted}>여행 영어 6장으로 사용법 익히기</Text>
-              </View>
-            </View>
-            <Button
-              title="샘플 세트로 시작하기"
-              tone="secondary"
-              busy={isCreatingSampleSet}
-              onPress={handleCreateSampleSet}
-            />
+      )}
+
+      {recentSets.length > 0 && (
+        <View style={{ gap: 12 }}>
+          <View style={[s.row, { justifyContent: 'space-between', flexWrap: 'nowrap' }]}>
+            <Text accessibilityRole="header" style={s.h2}>최근 세트</Text>
+            <Pressable accessibilityRole="button" onPress={() => nav.go({ type: 'all-sets' })} style={{ minHeight: 44, justifyContent: 'center', paddingLeft: 8 }}>
+              <Text style={[s.label, { color: colors.primary, fontSize: 13 }]}>전체 보기</Text>
+            </Pressable>
           </View>
-        )}
-      </View>
-      <View style={{ gap: 10 }}>
-        <DashboardSection
-          title="주제별로 모아두기"
-          action="폴더 만들기"
-          onPress={onNewFolder}
-        />
-        {folders.length ? (
-          <View style={collectionGrid.wrapStyle}>
-            {folders.slice(0, 6).map((folder) => (
-              <Pressable
-                key={folder.id}
-                accessibilityRole="button"
-                onPress={() => nav.go({ type: 'folder', folderId: folder.id })}
-                style={collectionGrid.itemStyle}
-              >
-                {({ pressed }) => (
-                  <CollectionSurface pressed={pressed} kind="folder">
-                    <View
-                      style={{
-                        flexDirection: 'column',
-                        alignItems: 'flex-start',
-                        gap: 10,
-                      }}
-                    >
-                      <CollectionIcon kind="folder" size={32} />
-                      <View style={{ flex: 1, gap: 4 }}>
-                        <Text
-                          numberOfLines={2}
-                          style={[s.text, { fontWeight: '700' }]}
-                        >
-                          {folder.title}
-                        </Text>
-                        <Text style={s.muted}>
-                          세트{' '}
-                          {sets.filter((cardSet) => cardSet.folderId === folder.id).length}
-                          개
-                        </Text>
-                      </View>
-                    </View>
-                  </CollectionSurface>
-                )}
-              </Pressable>
-            ))}
-          </View>
-        ) : (
-          <Pressable
-            accessibilityRole="button"
-            onPress={onNewFolder}
-            style={[s.box, s.row, { gap: 10 }]}
-          >
-            <Icon name="folder" size={26} color={colors.warm} />
-            <View style={{ flex: 1 }}>
-              <Text style={[s.text, { fontWeight: '600' }]}>
-                배우는 주제마다, 나만의 폴더
-              </Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -16 }} contentContainerStyle={{ paddingHorizontal: 16, gap: 12 }}>
+            {recentSets.slice(0, 8).map(set => {
+              const tally = tallies.get(set.id) ?? { total: 0, learned: 0 };
+              const percent = tally.total ? Math.round((tally.learned / tally.total) * 100) : 0;
+              return (
+                <Pressable key={set.id} accessibilityRole="button" accessibilityLabel={`${set.title}, 카드 ${tally.total}장, ${percent}% 기억`}
+                  onPress={() => nav.go({ type: 'set', setId: set.id })} style={({ pressed }) => [styles.tile, { opacity: pressed ? 0.7 : 1 }]}>
+                  <View style={[styles.tileCover, { backgroundColor: coverColor(set.id, dark) }]}>
+                    <Text style={{ fontSize: 22, fontWeight: '700', color: colors.ink }}>{coverGlyph(set.title)}</Text>
+                  </View>
+                  <Text numberOfLines={2} style={[s.text, { fontSize: 14, lineHeight: 20, fontWeight: '600' }]}>{set.title}</Text>
+                  <Text style={s.caption}>{tally.total}장 · {percent}%</Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        </View>
+      )}
+
+      {cards.length > 0 && (
+        <View style={[s.box, { gap: 12 }]}>
+          <View style={[s.row, { justifyContent: 'space-between', flexWrap: 'nowrap' }]}>
+            <View style={{ gap: 2 }}>
+              <Text style={s.muted}>전체 진도</Text>
+              <Text style={[s.h2, { fontSize: 20 }]}>{learnedCount} / {cards.length}장 기억</Text>
             </View>
-            <Icon name="chevron" size={18} color={colors.icon} />
-          </Pressable>
-        )}
-      </View>
+            <Text style={[s.h2, { color: colors.success }]}>{Math.round((learnedCount / cards.length) * 100)}%</Text>
+          </View>
+          <View style={[styles.bar, { backgroundColor: colors.track }]}>
+            <View style={{ width: `${(learnedCount / cards.length) * 100}%`, height: '100%', borderRadius: radius.pill, backgroundColor: colors.success }} />
+          </View>
+          <Text style={s.caption}>세트 {sets.length}개</Text>
+        </View>
+      )}
     </ScrollView>
   );
 }
 
 const createStyles = (colors: Palette) =>
   StyleSheet.create({
-    searchBar: {
-      backgroundColor: colors.card,
-      boxShadow: `0px 1px 2px ${colors.shadow}, 0px 4px 14px ${colors.shadowSoft}`,
-      paddingHorizontal: 16,
-      minHeight: 52,
-      borderRadius: radius.pill,
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 12,
-    },
-    statsCard: {
-      flexDirection: 'row',
-      paddingVertical: 16,
-      backgroundColor: colors.card,
-      borderRadius: radius.card,
-      boxShadow: `0px 1px 2px ${colors.shadow}, 0px 4px 14px ${colors.shadowSoft}`,
-    },
-    statColumn: {
-      flex: 1,
-      alignItems: 'center',
-      gap: 2,
-      paddingHorizontal: 5,
-    },
-    sampleSetIcon: {
-      width: 36,
-      height: 36,
-      borderRadius: radius.control,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
+    hero: { borderRadius: 28, padding: 22, gap: 18 },
+    heroCover: { width: 52, height: 52, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+    heroButton: { minHeight: 52, borderRadius: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+    bar: { height: 6, borderRadius: radius.pill, overflow: 'hidden' },
+    tile: { width: 148, gap: 6 },
+    tileCover: { height: 100, borderRadius: 20, padding: 14, justifyContent: 'flex-end', marginBottom: 2 },
   });

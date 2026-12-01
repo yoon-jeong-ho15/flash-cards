@@ -1,5 +1,6 @@
 import React from 'react';
 import { cn } from '@/lib/utils';
+import { Layers } from 'lucide-react';
 
 export interface EmptyStateProps {
   icon?: React.ReactNode;
@@ -19,22 +20,20 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
   return (
     <div
       className={cn(
-        'rounded-2xl border border-dashed border-input bg-card/70 px-6 py-12 sm:p-16 text-center flex flex-col items-center justify-center',
+        'flex flex-col items-center justify-center gap-2 rounded-card bg-muted px-6 py-8 text-center sm:py-12',
         className
       )}
     >
-      {icon && (
-        <div className="w-16 h-16 rounded-2xl bg-secondary text-primary flex items-center justify-center mx-auto mb-5">
-          {icon}
-        </div>
-      )}
-      <h3 className="text-base font-semibold text-foreground tracking-tight mb-1">{title}</h3>
+      <div className="mb-1 flex h-14 w-14 items-center justify-center rounded-card bg-card text-primary [&_svg]:h-[26px] [&_svg]:w-[26px]">
+        {icon ?? <Layers />}
+      </div>
+      <h3 className="text-h2 text-foreground">{title}</h3>
       {description && (
-        <p className="text-sm text-muted-foreground max-w-sm mb-5 leading-relaxed">
+        <p className="max-w-sm text-[13px] leading-5 text-muted-foreground">
           {description}
         </p>
       )}
-      {action && <div className="flex items-center justify-center gap-3">{action}</div>}
+      {action && <div className="mt-3 flex flex-wrap items-center justify-center gap-3">{action}</div>}
     </div>
   );
 };

@@ -45,13 +45,12 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
           {message}
         </p>
 
-        <div className="flex items-center justify-end gap-2 pt-3 border-t border-border">
-          <Button variant="outline" size="sm" onClick={onClose} disabled={isLoading}>
+        <div className="grid grid-cols-2 gap-2 pt-2">
+          <Button variant="secondary" onClick={onClose} disabled={isLoading}>
             {cancelText}
           </Button>
           <Button
             variant={isDanger ? 'destructive' : 'default'}
-            size="sm"
             onClick={onConfirm}
             isLoading={isLoading}
           >

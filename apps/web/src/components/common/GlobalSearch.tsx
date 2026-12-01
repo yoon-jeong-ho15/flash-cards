@@ -1,10 +1,10 @@
 import React, { useDeferredValue, useEffect, useId, useMemo, useState } from 'react';
-import { Search, Layers, Folder, ArrowUpRight, X } from 'lucide-react';
+import { Search, ArrowUpRight, X } from 'lucide-react';
 import { useFlashcardStore } from '../../store/useFlashcardStore';
 import { Modal } from './Modal';
 import { Input } from '@/components/ui/input';
 import { richTextToText } from '../../utils/search';
-import { setAccent } from '@/lib/learning';
+import { CollectionIcon, SetCover } from './Cover';
 import { cn } from '@/lib/utils';
 import { CollectionLayoutToggle } from './CollectionLayoutToggle';
 import { useCollectionLayout } from '../../hooks/useCollectionLayout';
@@ -85,7 +85,7 @@ export const GlobalSearch: React.FC<GlobalSearchProps> = ({
     <Modal
       isOpen
       onClose={onClose}
-      title="배우고 있는 것들을 찾아보세요"
+      title="검색"
       icon={<Search className="h-5 w-5 text-primary" />}
       maxWidth="xl"
     >
@@ -157,10 +157,6 @@ export const GlobalSearch: React.FC<GlobalSearchProps> = ({
         className={cn('max-h-[min(52dvh,440px)] overflow-y-auto', layout === 'grid' ? 'grid gap-2 sm:grid-cols-2' : 'flex flex-col gap-1')}
       >
         {results.items.map((item, index) => {
-          const accent =
-            item.type === 'folder'
-              ? { background: '#fff0e7', color: '#ba7549' }
-              : setAccent(item.title);
           return (
             <button
               key={`${item.type}:${item.id}`}
@@ -172,23 +168,15 @@ export const GlobalSearch: React.FC<GlobalSearchProps> = ({
               onFocus={() => setSelected(index)}
               onClick={() => open(index)}
               className={cn(
-                'flex w-full items-center gap-3 rounded-2xl p-3 text-left transition-colors',
-                active === index ? 'bg-secondary/70' : 'hover:bg-muted/50'
+                'flex w-full items-center gap-3 rounded-control p-2.5 text-left transition-colors',
+                active === index ? 'bg-muted' : 'hover:bg-muted/60'
               )}
             >
-              <span
-                style={{
-                  backgroundColor: accent.background,
-                  color: accent.color,
-                }}
-                className="rounded-xl p-2.5"
-              >
-                {item.type === 'folder' ? (
-                  <Folder className="h-5 w-5" />
-                ) : (
-                  <Layers className="h-5 w-5" />
-                )}
-              </span>
+              {item.type === 'folder' ? (
+                <CollectionIcon kind="folder" size={44} />
+              ) : (
+                <SetCover id={item.id} title={item.title} className="h-11 w-11 rounded-xl text-base" />
+              )}
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm font-semibold">{item.title}</span>
                 <span className="mt-1 block truncate text-xs text-muted-foreground">

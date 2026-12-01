@@ -36,7 +36,7 @@ export const TabsList = React.forwardRef<
   <div
     ref={ref}
     className={cn(
-      'inline-flex h-9 items-center justify-center rounded-lg bg-muted p-1 text-muted-foreground select-none',
+      'inline-flex items-center justify-center gap-1 rounded-full bg-muted p-1 text-muted-foreground select-none',
       className
     )}
     {...props}
@@ -62,9 +62,9 @@ export const TabsTrigger = React.forwardRef<HTMLButtonElement, TabsTriggerProps>
         aria-selected={isSelected}
         onClick={() => context?.onValueChange(value)}
         className={cn(
-          'inline-flex items-center justify-center whitespace-nowrap rounded-md px-3 py-1 text-xs sm:text-sm font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 cursor-pointer',
+          'inline-flex min-h-10 items-center justify-center whitespace-nowrap rounded-full px-4 text-[13px] font-semibold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 cursor-pointer',
           isSelected
-            ? 'bg-background text-foreground shadow-xs font-semibold'
+            ? 'bg-card text-foreground shadow-low font-bold'
             : 'text-muted-foreground hover:text-foreground',
           className
         )}

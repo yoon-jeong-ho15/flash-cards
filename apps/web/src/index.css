@@ -3,31 +3,124 @@
 @tailwind utilities;
 
 @layer base {
+  /* Mirrors apps/mobile/src/ui/palette.ts: neutral surfaces with a single iris accent.
+     Green and orange are reserved for learning feedback and warnings. Values are RGB channels. */
   :root {
-    --background: 228 45% 98%;
-    --foreground: 234 31% 18%;
-    --card: 0 0% 100%;
-    --card-foreground: 234 31% 18%;
-    --popover: 0 0% 100%;
-    --popover-foreground: 234 31% 18%;
-    --primary: 245 76% 62%;
-    --primary-foreground: 0 0% 100%;
-    --secondary: 247 100% 96%;
-    --secondary-foreground: 245 65% 52%;
-    --muted: 230 30% 95%;
-    --muted-foreground: 232 10% 47%;
-    --accent: 247 100% 96%;
-    --accent-foreground: 245 65% 52%;
-    --destructive: 350 65% 52%;
-    --destructive-foreground: 0 0% 100%;
-    --border: 232 26% 92%;
-    --input: 232 22% 88%;
-    --ring: 245 76% 62%;
-    --radius: 1rem;
+    --background: 246 246 244;
+    --foreground: 23 23 28;
+    --card: 255 255 255;
+    --card-foreground: 23 23 28;
+    --popover: 255 255 255;
+    --popover-foreground: 23 23 28;
+    --primary: 79 70 229;
+    --primary-foreground: 255 255 255;
+    --primary-pressed: 67 56 202;
+    --secondary: 236 235 252;
+    --secondary-foreground: 79 70 229;
+    --tint: 246 245 255;
+    --accent: 236 235 252;
+    --accent-foreground: 79 70 229;
+    --accent-border: 207 203 247;
+    --muted: 239 239 236;
+    --muted-foreground: 100 100 110;
+    --icon: 122 122 133;
+    --track: 230 230 226;
+    --destructive: 188 59 85;
+    --destructive-foreground: 255 255 255;
+    --danger-soft: 252 238 241;
+    --success: 15 123 95;
+    --success-foreground: 255 255 255;
+    --success-soft: 228 244 238;
+    --success-border: 185 224 210;
+    --warm: 181 64 11;
+    --warm-soft: 255 241 232;
+    --highlight: 248 231 181;
+    --highlight-foreground: 120 83 25;
+    --code: 75 75 87;
+    --border: 233 233 229;
+    --input: 217 217 211;
+    --ring: 79 70 229;
+    --overlay: 11 11 16;
+    --study: 239 238 249;
+    --hero: 23 23 28;
+    --hero-foreground: 255 255 255;
+    --hero-muted: 185 186 201;
+    --hero-track: 58 59 82;
+    --hero-bar: 165 180 252;
+    --cover-0: 253 227 207;
+    --cover-1: 220 232 255;
+    --cover-2: 221 242 223;
+    --cover-3: 255 240 191;
+    --cover-4: 237 228 255;
+    --cover-5: 252 225 234;
+    --radius: 14px;
+    /* Surfaces use one cue each: soft shadows in light mode, a hairline border in dark mode. */
+    --surface-border: transparent;
+    --shadow-low: 0 1px 2px rgb(23 23 28 / 0.06);
+    --shadow-card: 0 1px 2px rgb(23 23 28 / 0.06), 0 4px 14px rgb(23 23 28 / 0.04);
+    --shadow-raised: 0 2px 4px rgb(23 23 28 / 0.06), 0 12px 28px rgb(23 23 28 / 0.08);
+    --scrollbar: 217 217 211;
+    color-scheme: light;
+  }
+
+  .dark {
+    --background: 17 17 19;
+    --foreground: 242 242 245;
+    --card: 28 28 33;
+    --card-foreground: 242 242 245;
+    --popover: 28 28 33;
+    --popover-foreground: 242 242 245;
+    --primary: 171 164 255;
+    --primary-foreground: 27 22 64;
+    --primary-pressed: 149 140 255;
+    --secondary: 45 42 69;
+    --secondary-foreground: 171 164 255;
+    --tint: 35 33 54;
+    --accent: 45 42 69;
+    --accent-foreground: 171 164 255;
+    --accent-border: 79 72 119;
+    --muted: 38 38 43;
+    --muted-foreground: 169 169 179;
+    --icon: 159 159 170;
+    --track: 52 52 58;
+    --destructive: 242 152 172;
+    --destructive-foreground: 59 37 51;
+    --danger-soft: 59 37 51;
+    --success: 95 208 177;
+    --success-foreground: 15 43 36;
+    --success-soft: 23 51 44;
+    --success-border: 45 90 77;
+    --warm: 242 168 119;
+    --warm-soft: 51 36 28;
+    --highlight: 81 65 38;
+    --highlight-foreground: 244 212 141;
+    --code: 201 201 209;
+    --border: 44 44 50;
+    --input: 69 69 77;
+    --ring: 171 164 255;
+    --overlay: 0 0 0;
+    --study: 29 28 43;
+    --hero: 45 42 69;
+    --hero-foreground: 242 242 245;
+    --hero-muted: 169 169 179;
+    --hero-track: 79 72 119;
+    --hero-bar: 171 164 255;
+    --cover-0: 74 52 38;
+    --cover-1: 38 52 77;
+    --cover-2: 38 61 43;
+    --cover-3: 67 58 30;
+    --cover-4: 53 44 77;
+    --cover-5: 70 40 58;
+    --surface-border: rgb(44 44 50);
+    --shadow-low: none;
+    --shadow-card: none;
+    --shadow-raised: 0 12px 32px rgb(0 0 0 / 0.45);
+    --scrollbar: 69 69 77;
+    color-scheme: dark;
   }
 
   * {
-    border-color: hsl(var(--border));
+    border-color: rgb(var(--border));
   }
 
   html {
@@ -38,11 +131,13 @@
     @apply bg-background text-foreground antialiased selection:bg-primary/15 selection:text-primary;
     font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
     min-height: 100vh;
+    font-size: 15px;
+    line-height: 22px;
   }
 
   :focus-visible {
-    outline: 2px solid hsl(var(--ring));
-    outline-offset: 4px;
+    outline: 2px solid rgb(var(--ring));
+    outline-offset: 3px;
   }
 
   button,
@@ -74,55 +169,90 @@
 
 @layer components {
   .page-container {
-    @apply mx-auto w-full max-w-[1360px] px-5 py-7 sm:px-8 sm:py-9 lg:px-10 xl:px-12;
+    @apply mx-auto w-full max-w-[1120px] px-4 pb-8 pt-4 sm:px-6 sm:pt-6 lg:px-10 lg:pt-8;
   }
 
-  .page-title {
-    @apply text-2xl font-bold leading-tight tracking-tight sm:text-3xl;
+  /* Type scale from the mobile app (display / title / h2 / body / muted / label / caption). */
+  .text-display {
+    @apply text-[28px] font-bold leading-9 tracking-[-0.8px];
   }
+  .page-title {
+    @apply text-2xl font-bold leading-8 tracking-[-0.6px];
+  }
+  .text-h2 {
+    @apply text-[17px] font-bold leading-6 tracking-[-0.3px];
+  }
+  .text-label {
+    @apply text-xs font-semibold leading-4 text-muted-foreground;
+  }
+  .text-caption {
+    @apply text-[11px] font-medium leading-4 text-muted-foreground;
+  }
+
+  /* An elevated card: shadow in light mode, hairline border in dark mode. */
   .surface {
-    @apply rounded-3xl border border-border bg-card;
+    @apply rounded-card border bg-card text-card-foreground shadow-card;
+    border-color: var(--surface-border);
+  }
+  .surface-interactive {
+    @apply transition-[box-shadow,border-color,transform] duration-150 hover:border-accent-border hover:shadow-raised active:scale-[0.985];
+  }
+
+  .field {
+    @apply flex min-h-12 w-full rounded-control border-[1.5px] border-transparent bg-muted px-4 py-3 text-[15px] text-foreground transition-[border-color,background-color,box-shadow] placeholder:text-muted-foreground focus:border-primary focus:bg-card focus:outline-none focus:ring-4 focus:ring-ring/20 disabled:cursor-not-allowed disabled:opacity-50;
   }
   .filter-select {
-    @apply h-11 min-w-0 rounded-xl border border-input bg-card px-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring;
+    @apply h-11 min-w-0 rounded-control border-[1.5px] border-transparent bg-muted px-3 text-sm font-medium text-foreground focus:border-primary focus:bg-card focus:outline-none focus:ring-4 focus:ring-ring/20;
   }
+  /* Status filters: subtle chips, the active one tinted with the accent. */
   .filter-chip {
-    @apply inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-border bg-card px-4 text-sm font-medium text-muted-foreground transition-colors hover:border-primary/30 hover:text-primary;
+    @apply inline-flex min-h-[38px] shrink-0 items-center justify-center gap-1.5 rounded-2xl border border-transparent bg-muted px-3 text-[13px] font-medium text-muted-foreground transition-colors hover:text-foreground;
   }
   .filter-chip[aria-pressed='true'] {
-    @apply border-foreground bg-foreground text-white;
+    @apply border-accent-border bg-accent font-bold text-primary shadow-low;
   }
-  .library-nav {
-    @apply flex gap-7 border-b border-border;
+  /* Segmented control: a subtle pill track with the selected option raised on a card. */
+  .segmented {
+    @apply inline-flex items-center gap-1 rounded-full bg-muted p-1;
   }
-  .library-nav button {
-    @apply -mb-px flex min-h-12 items-center gap-2 border-b-2 border-transparent px-1 text-sm font-semibold text-muted-foreground transition-colors hover:text-primary;
+  .segmented > button {
+    @apply inline-flex min-h-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-4 text-[13px] font-semibold text-muted-foreground transition-colors hover:text-foreground;
   }
-  .library-nav button[aria-current='page'] {
-    @apply border-primary text-primary;
+  .segmented > button[aria-pressed='true'] {
+    @apply bg-card font-bold text-foreground shadow-[0_1px_3px_rgb(23_23_28/0.08)];
+  }
+  .text-action {
+    @apply inline-flex min-h-11 items-center gap-1 rounded-lg px-1 text-[13px] font-semibold text-primary transition-opacity hover:opacity-75 disabled:opacity-40;
+  }
+  .icon-button {
+    @apply inline-flex h-11 w-11 items-center justify-center rounded-full text-foreground transition-colors hover:bg-muted disabled:opacity-40;
   }
   .mobile-nav {
-    padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+    padding-bottom: env(safe-area-inset-bottom);
   }
 
-  .section-label {
-    @apply text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground;
+  /* Folders keep a tabbed outline; sets are clean elevated cards. */
+  .folder-surface {
+    @apply relative flex flex-col pt-2;
   }
-
-  .study-hero {
-    background: #6155e8;
+  .folder-surface::before,
+  .folder-surface > .folder-body {
+    @apply border bg-card transition-colors;
   }
-
-  .set-illustration {
-    @apply pointer-events-none relative h-44 w-44 shrink-0;
+  .folder-surface::before {
+    content: '';
+    @apply absolute left-0 top-0 z-[1] h-[10px] w-[min(32%,64px)] rounded-t-md border-b-0;
   }
-
-  .set-illustration > div {
-    @apply absolute flex h-36 w-28 flex-col justify-between rounded-2xl border p-4 shadow-sm;
+  .folder-surface > .folder-body {
+    @apply relative flex flex-1 flex-col gap-2.5 rounded-card rounded-tl-none p-4;
+  }
+  .folder-surface:hover::before,
+  .folder-surface:hover > .folder-body {
+    @apply border-input bg-muted;
   }
 
   .skip-link {
-    @apply fixed left-4 top-4 z-[100] -translate-y-24 rounded-lg bg-primary px-4 py-3 text-sm text-white focus:translate-y-0;
+    @apply fixed left-4 top-4 z-[100] -translate-y-24 rounded-lg bg-primary px-4 py-3 text-sm text-primary-foreground focus:translate-y-0;
   }
 }
 
@@ -199,15 +329,15 @@
 .ProseMirror p.is-editor-empty:first-child::before {
   content: attr(data-placeholder);
   float: left;
-  color: #94a3b8;
+  color: rgb(var(--muted-foreground));
   pointer-events: none;
   height: 0;
 }
 
 .rich-content mark,
 .ProseMirror mark {
-  background-color: #fef08a;
-  color: #854d0e;
+  background-color: rgb(var(--highlight));
+  color: rgb(var(--highlight-foreground));
   padding: 0.12rem 0.35rem;
   border-radius: 0.25rem;
   font-weight: 600;
@@ -215,13 +345,12 @@
 
 .rich-content code,
 .ProseMirror code {
-  background-color: #f1f5f9;
-  color: #0f172a;
+  background-color: rgb(var(--muted));
+  color: rgb(var(--code));
   padding: 0.15rem 0.35rem;
   border-radius: 0.25rem;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 0.875em;
-  border: 1px solid #e2e8f0;
 }
 
 .rich-content ul,
@@ -240,17 +369,17 @@
 
 .rich-content blockquote,
 .ProseMirror blockquote {
-  border-left: 3px solid hsl(var(--primary));
+  border-left: 3px solid rgb(var(--primary));
   padding-left: 0.75rem;
   font-style: italic;
-  color: #475569;
+  color: rgb(var(--muted-foreground));
   margin: 0.5rem 0;
 }
 
 /* Custom modern sleek scrollbar */
 * {
   scrollbar-width: thin;
-  scrollbar-color: #cbd5e1 transparent;
+  scrollbar-color: rgb(var(--scrollbar)) transparent;
 }
 
 ::-webkit-scrollbar {
@@ -261,11 +390,11 @@
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
+  background: rgb(var(--scrollbar));
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
+  background: rgb(var(--icon));
 }
 
 /* Hide scrollbar while preserving scroll functionality */

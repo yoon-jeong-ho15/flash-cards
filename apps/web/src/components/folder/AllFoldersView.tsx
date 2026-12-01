@@ -1,111 +1,111 @@
 import { CollectionLayoutToggle } from '../common/CollectionLayoutToggle';
 import { useCollectionLayout } from '../../hooks/useCollectionLayout';
-import React, { useState, useMemo } from 'react';
+import { useSetSortPreference } from '../../hooks/useSetSortPreference';
+import { indexCards } from '../../store/cardSelectors';
+import React, { useMemo } from 'react';
 import { useFlashcardStore } from '../../store/useFlashcardStore';
 import { FolderCard } from './FolderCard';
-import { LibraryHeader } from '../common/LibraryHeader';
+import { SetCard } from '../set/SetCard';
 import { EmptyState } from '../common/EmptyState';
+import { SortSelect } from '../common/SortSelect';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Folder as FolderIcon, Search } from 'lucide-react';
+import { ChevronRight, Plus } from 'lucide-react';
+import { sortSets } from '../../utils/setSort';
 
 interface AllFoldersViewProps {
   onNavigateFolder: (folderId: string) => void;
+  onNavigateSet: (setId: string) => void;
   onCreateFolder: () => void;
-  onBack: () => void;
-  onNavigateAllSets?: () => void;
+  onCreateSet: () => void;
+  onNavigateAllSets: () => void;
 }
 
+/** The library tab from the mobile app: folders first, then the sets that aren't in a folder. */
 export const AllFoldersView: React.FC<AllFoldersViewProps> = ({
   onNavigateFolder,
+  onNavigateSet,
   onCreateFolder,
-  onBack,
+  onCreateSet,
   onNavigateAllSets,
 }) => {
   const folders = useFlashcardStore((state) => state.folders);
-  const { layout, collectionClassName } = useCollectionLayout();
   const sets = useFlashcardStore((state) => state.sets);
-  const [searchQuery, setSearchQuery] = useState('');
-
-  // 폴더 검색 필터링 및 이름순 정렬
-  const filteredFolders = useMemo(() => {
-    let result = folders;
-    if (searchQuery.trim()) {
-      const q = searchQuery.trim().toLowerCase();
-      result = folders.filter((f) => {
-        const titleMatch = f.title.toLowerCase().includes(q);
-        const descMatch = f.description?.toLowerCase().includes(q);
-        return titleMatch || descMatch;
-      });
-    }
-    return [...result].sort((a, b) => {
-      const diff = a.title.localeCompare(b.title, 'ko', { numeric: true });
-      return diff !== 0 ? diff : (b.createdAt || 0) - (a.createdAt || 0);
-    });
-  }, [folders, searchQuery]);
+  const cards = useFlashcardStore((state) => state.cards);
+  const { collectionClassName } = useCollectionLayout();
+  const [folderSort, setFolderSort] = useSetSortPreference('flashcard_folder_sort');
+  const [setSort] = useSetSortPreference('flashcard_all_sets_sort');
+  const cardIndex = useMemo(() => indexCards(cards).bySet, [cards]);
+  const sortedFolders = useMemo(() => sortSets(folders, folderSort), [folders, folderSort]);
+  const unfiledSets = useMemo(() => {
+    const folderIds = new Set(folders.map((folder) => folder.id));
+    return sortSets(
+      sets.filter((cardSet) => !cardSet.folderId || !folderIds.has(cardSet.folderId)),
+      setSort
+    );
+  }, [folders, sets, setSort]);
 
   return (
-    <div className="page-container space-y-6">
-      <LibraryHeader
-        active="folders"
-        onSets={onNavigateAllSets || onBack}
-        onCreate={onCreateFolder}
-      />
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <p role="status" className="text-sm text-muted-foreground">
-          내 폴더{' '}
-          <strong className="ml-1 font-semibold text-foreground">{filteredFolders.length}개</strong>
-        </p>
-        <div className="flex w-full items-center gap-2 sm:max-w-xl">
-          <div className="min-w-0 flex-1">
-            <Input
-              value={searchQuery}
-              onChange={(event) => setSearchQuery(event.target.value)}
-              placeholder="폴더 이름이나 설명으로 찾아보세요"
-              aria-label="폴더 이름, 설명 검색"
-              leftIcon={<Search className="h-4 w-4" />}
-            />
-          </div>
-          <CollectionLayoutToggle />
-        </div>
+    <div className="page-container flex flex-col gap-3">
+      <h1 className="page-title hidden lg:block">라이브러리</h1>
+      <div className="flex items-center gap-2">
+        <SortSelect label="폴더 정렬" value={folderSort} onChange={setFolderSort} className="flex-1 sm:max-w-56 sm:flex-none" />
+        <Button onClick={onCreateFolder} leftIcon={<Plus className="h-[18px] w-[18px]" />} className="sm:ml-auto">
+          새 폴더
+        </Button>
       </div>
-      {!filteredFolders.length ? (
-        <EmptyState
-          icon={<FolderIcon className="h-8 w-8 text-[#ba7549]" />}
-          title={searchQuery ? '검색 결과가 없어요' : '주제별로 배움을 모아보세요'}
-          description={
-            searchQuery
-              ? '다른 단어나 더 짧은 검색어로 찾아보세요.'
-              : '관련된 학습 세트를 하나의 폴더에 모아 정리할 수 있어요.'
-          }
-          action={
-            <Button
-              variant={searchQuery ? 'outline' : 'default'}
-              onClick={searchQuery ? () => setSearchQuery('') : onCreateFolder}
-            >
-              {searchQuery ? '검색어 지우기' : '첫 폴더 만들기'}
-            </Button>
-          }
-        />
+      <button
+        type="button"
+        onClick={onNavigateAllSets}
+        className="surface surface-interactive flex min-h-14 items-center gap-3 px-4 text-left"
+      >
+        <span className="flex-1">
+          <span className="block text-[15px] font-bold">모든 세트</span>
+          <span className="text-caption">세트 {sets.length}개를 한곳에서 찾고 거르기</span>
+        </span>
+        <ChevronRight className="h-[18px] w-[18px] text-icon" />
+      </button>
+      <div className="mt-2 flex items-center justify-between gap-2">
+        <p role="status" className="text-label">폴더 {sortedFolders.length}개</p>
+        <CollectionLayoutToggle />
+      </div>
+      {!sortedFolders.length && !unfiledSets.length ? (
+        <EmptyState title="아직 학습 자료가 없어요" description="새로운 학습 자료를 추가해 보세요." />
       ) : (
+        sortedFolders.length > 0 && (
+          <div className={collectionClassName}>
+            {sortedFolders.map((folder) => (
+              <FolderCard
+                key={folder.id}
+                folder={folder}
+                setsCount={sets.filter((cardSet) => cardSet.folderId === folder.id).length}
+                onClick={() => onNavigateFolder(folder.id)}
+              />
+            ))}
+          </div>
+        )
+      )}
+      <div className="mt-3 flex items-center justify-between gap-2">
+        <h2 className="text-h2 min-w-0 flex-1 truncate">미분류 세트 {unfiledSets.length}개</h2>
+        <button type="button" onClick={onCreateSet} aria-label="새 미분류 세트 만들기" className="text-action">
+          <Plus className="h-4 w-4" />
+          새 세트
+        </button>
+      </div>
+      {unfiledSets.length > 0 && (
         <div className={collectionClassName}>
-          {filteredFolders.map((folder) => (
-            <FolderCard
-              key={folder.id}
-              folder={folder}
-              setsCount={sets.filter((cardSet) => cardSet.folderId === folder.id).length}
-              onClick={() => onNavigateFolder(folder.id)}
-            />
-          ))}
-          {!searchQuery && (
-            <button
-              type="button"
-              onClick={onCreateFolder}
-              className={`flex flex-col items-center justify-center gap-3 rounded-3xl border border-dashed border-input p-5 text-sm font-medium text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary ${layout === 'grid' ? 'min-h-44' : 'min-h-36'}`}
-            >
-              <FolderIcon className="h-7 w-7" />새 폴더 만들기
-            </button>
-          )}
+          {unfiledSets.map((cardSet) => {
+            const own = cardIndex.get(cardSet.id) || [];
+            return (
+              <SetCard
+                key={cardSet.id}
+                set={cardSet}
+                cardsCount={own.length}
+                learnedCount={own.filter((card) => card.learned).length}
+                showFolderBadge={false}
+                onNavigateSet={onNavigateSet}
+              />
+            );
+          })}
         </div>
       )}
     </div>

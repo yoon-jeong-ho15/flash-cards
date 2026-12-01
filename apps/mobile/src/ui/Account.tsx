@@ -81,8 +81,8 @@ export function Account() {
         <View style={[s.box, { gap: 12 }]}>
           <View style={[s.row, { justifyContent: "space-around" }]}>
             {([
-              [state.sets.length, "학습 세트", colors.primary],
-              [state.cards.length, "전체 카드", colors.info],
+              [state.sets.length, "학습 세트", colors.ink],
+              [state.cards.length, "전체 카드", colors.ink],
               [learned, "기억한 카드", colors.success],
             ] as const).map(([value, label, color]) => (
               <View key={label} style={{ alignItems: "center", gap: 6 }}>

@@ -6,20 +6,9 @@ import { ShortcutBadge } from './ShortcutBadge';
 import { ConfirmModal } from '../common/ConfirmModal';
 import { EditCardModal } from './EditCardModal';
 import { useStudySession } from '../../hooks/useStudySession';
-import { ProgressBar } from '../common/ProgressBar';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '../common/EmptyState';
-import {
-  Check,
-  Layers,
-  RotateCcw,
-  Shuffle,
-  ArrowLeft,
-  ArrowRight,
-  X,
-  Plus,
-  Bookmark,
-} from 'lucide-react';
+import { Check, Layers, RotateCcw, ArrowLeft, ArrowRight, X, Plus } from 'lucide-react';
 import { useFlashcardStore } from '../../store/useFlashcardStore';
 
 interface StudyViewProps {
@@ -107,7 +96,7 @@ export const StudyView: React.FC<StudyViewProps> = ({
           description="질문과 답을 입력하면 학습을 시작할 수 있어요."
           action={
             <div className="flex justify-center gap-3">
-              <Button variant="outline" onClick={onExit}>
+              <Button variant="secondary" onClick={onExit}>
                 돌아가기
               </Button>
               {cardSet && (
@@ -149,54 +138,47 @@ export const StudyView: React.FC<StudyViewProps> = ({
   const flip = () => {
     if (!skipClick.current) handleFlip();
   };
+  const position = sessionCardCount ? ((currentIndex + 1) / sessionCardCount) * 100 : 0;
   return (
-    <div className="mx-auto flex min-h-[calc(100dvh-4rem)] w-full max-w-5xl flex-col px-5 sm:px-8">
-      <header className="flex min-h-20 items-center gap-4 border-b border-border py-4">
-        <Button
-          variant="ghost"
-          size="icon"
+    <div className="mx-auto flex min-h-dvh w-full max-w-[760px] flex-col">
+      <header className="flex items-center gap-3 px-3 py-2">
+        <button
+          type="button"
           onClick={onExit}
           title="학습 나가기 (Esc)"
           aria-label="학습 나가기"
+          className="flex h-11 w-11 items-center justify-center rounded-full text-foreground transition-colors hover:bg-card"
         >
-          <X className="h-5 w-5" />
-        </Button>
-        <div className="min-w-0 flex-1">
-          <h1 className="truncate text-base font-bold">{source.title}</h1>
-          <p className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
-            {isShuffle ? <Shuffle className="h-3 w-3" /> : <Layers className="h-3 w-3" />}
-            {folderId !== undefined
-              ? '폴더 전체 랜덤 학습'
-              : isShuffle
-                ? '랜덤 학습'
-                : '플래시카드'}{' '}
-            · {round}회차
-          </p>
+          <X className="h-[22px] w-[22px]" />
+        </button>
+        <div
+          role="progressbar"
+          aria-label="학습 진행"
+          aria-valuemin={0}
+          aria-valuemax={sessionCardCount}
+          aria-valuenow={currentIndex + 1}
+          className="h-1.5 flex-1 overflow-hidden rounded-full bg-track"
+        >
+          <div className="h-full rounded-full bg-primary transition-[width] duration-300" style={{ width: `${position}%` }} />
         </div>
-        <span
-          aria-live="polite"
-          className="shrink-0 rounded-xl bg-secondary px-3 py-2 text-xs font-bold tabular-nums text-primary"
-        >
-          {currentIndex + 1} / {sessionCardCount}
+        <span aria-live="polite" className="shrink-0 rounded-[10px] bg-accent px-2.5 py-[7px] text-[11px] font-bold tabular-nums text-primary">
+          카드 {currentIndex + 1}/{sessionCardCount}
         </span>
       </header>
-      <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col py-6 sm:py-8">
-        <div className="mb-6">
-          <ProgressBar value={sessionCardCount ? (currentIndex / sessionCardCount) * 100 : 0} />
-          <div className="mt-3 flex flex-wrap justify-between gap-2 text-xs text-muted-foreground">
-            <span>
-              {isFlipped ? '얼마나 기억했는지 표시해 보세요' : '답을 보기 전에 먼저 떠올려 보세요'}
-            </span>
-            <span className="font-medium text-emerald-700">기억한 카드 {masteredCount}장</span>
-          </div>
-          {folderId !== undefined && currentSet && (
-            <p className="mt-3 truncate text-xs text-muted-foreground">
-              현재 세트: <strong className="font-medium text-foreground">{currentSet.title}</strong>
-            </p>
-          )}
-        </div>
-        <div className="mb-7">
-          <div className="relative h-[clamp(300px,48dvh,520px)] overflow-x-clip rounded-3xl">
+      <div className="flex items-center gap-2 px-5">
+        <h1 className="text-label min-w-0 flex-1 truncate">
+          {source.title} · {folderId !== undefined ? '폴더 전체' : isShuffle ? '랜덤' : '순서대로'} · {round}회차
+        </h1>
+        <span className="text-label text-success">기억 {masteredCount}장</span>
+      </div>
+      <div className="flex min-h-[240px] flex-1 flex-col px-5 pb-6 pt-5">
+        {folderId !== undefined && currentSet && (
+          <p className="text-label mb-2.5 truncate">현재 세트: {currentSet.title}</p>
+        )}
+        <div className="relative min-h-[320px] flex-1 lg:max-h-[640px]">
+          <div aria-hidden="true" className="absolute inset-x-6 -bottom-4 top-[18px] rounded-sheet bg-card opacity-45" />
+          <div aria-hidden="true" className="absolute inset-x-3 -bottom-2 top-[9px] rounded-sheet bg-card opacity-70" />
+          <div className="absolute inset-0 overflow-x-clip rounded-sheet">
             <AnimatePresence initial={false} mode="popLayout">
               {currentCard && (
                 <motion.div
@@ -234,75 +216,44 @@ export const StudyView: React.FC<StudyViewProps> = ({
             </AnimatePresence>
           </div>
         </div>
-        <div className="mb-4 flex items-center justify-between">
-          <Button
-            variant="outline"
-            size="icon"
+      </div>
+      <div className="flex flex-col gap-2.5 px-5 pb-[max(14px,env(safe-area-inset-bottom))]">
+        <div className="flex items-center justify-between gap-2">
+          <button
+            type="button"
             onClick={handlePrevious}
             disabled={!canGoPrevious}
             title="이전 카드 (←)"
             aria-label="이전 카드"
+            className="flex h-11 w-11 items-center justify-center rounded-full bg-card text-icon transition-colors hover:text-foreground disabled:opacity-30"
           >
             <ArrowLeft className="h-5 w-5" />
-          </Button>
-          <Button
-            variant="ghost"
-            onClick={handleFlip}
-            className="text-xs text-primary"
-            leftIcon={<RotateCcw className="h-4 w-4" />}
-          >
-            카드 뒤집기
-            <span className="hidden text-muted-foreground sm:inline">· Space</span>
-          </Button>
-          <Button
-            variant="outline"
-            size="icon"
+          </button>
+          <p className="text-caption flex-1 text-center">
+            {isFlipped ? '얼마나 기억했는지 표시해 보세요' : '카드를 옆으로 밀어서 넘길 수 있어요'}
+          </p>
+          <button
+            type="button"
             onClick={handleNext}
             title={isLastCard ? '학습 결과 보기 (→)' : '다음 카드 (→)'}
             aria-label={isLastCard ? '학습 결과 보기' : '다음 카드'}
+            className="flex h-11 w-11 items-center justify-center rounded-full bg-card text-icon transition-colors hover:text-foreground"
           >
             <ArrowRight className="h-5 w-5" />
-          </Button>
+          </button>
         </div>
         <div className="grid grid-cols-2 gap-3">
-          <Button
-            variant="secondary"
-            size="lg"
-            onClick={() => handleRate(false)}
-            leftIcon={<RotateCcw className="h-4 w-4" />}
-            className="h-14"
-          >
+          <Button variant="secondary" onClick={() => handleRate(false)} leftIcon={<RotateCcw className="h-[18px] w-[18px]" />} className="bg-card hover:bg-accent">
             다시 볼게요
           </Button>
           <Button
-            size="lg"
             onClick={handleToggleKnow}
-            leftIcon={
-              session.isCurrentCardLearned ? (
-                <X className="h-4 w-4" />
-              ) : (
-                <Check className="h-4 w-4" />
-              )
-            }
-            variant={session.isCurrentCardLearned ? "secondary" : "default"}
-            className="h-14"
+            rightIcon={session.isCurrentCardLearned ? <X className="h-[18px] w-[18px]" /> : <Check className="h-[18px] w-[18px]" />}
+            variant={session.isCurrentCardLearned ? 'secondary' : 'success'}
+            className={session.isCurrentCardLearned ? 'bg-card hover:bg-accent' : undefined}
           >
             {session.isCurrentCardLearned ? '몰라요' : '알아요'}
           </Button>
-        </div>
-        <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
-          <span className="text-[11px] text-muted-foreground">
-            좌우로 밀어서 이동할 수도 있어요
-          </span>
-          <button
-            type="button"
-            onClick={handleToggleKnow}
-            aria-pressed={session.isCurrentCardLearned}
-            className="inline-flex min-h-8 items-center gap-1.5 text-[11px] text-muted-foreground hover:text-primary"
-          >
-            <Bookmark className="h-3.5 w-3.5" />
-            {session.isCurrentCardLearned ? '기억한 표시 해제 (몰라요)' : '기억한 표시하기 (알아요)'} · Enter
-          </button>
         </div>
         <span role="status" className="sr-only">
           {actionFeedback === 'know'
@@ -311,7 +262,7 @@ export const StudyView: React.FC<StudyViewProps> = ({
               ? '다시 볼 카드로 저장하고 다음으로 이동했습니다.'
               : ''}
         </span>
-        <ShortcutBadge className="mt-2" />
+        <ShortcutBadge />
       </div>
       <EditCardModal
         isOpen={isEditModalOpen}

@@ -110,6 +110,16 @@ pnpm --filter @flashcards/mobile test
 pnpm --filter @flashcards/mobile export:check
 ```
 
+로컬에서 Android Release APK를 직접 빌드하려면 다음 명령을 실행합니다.
+
+```sh
+pnpm build:android:release
+# 또는
+pnpm --filter @flashcards/mobile android:release
+```
+
+빌드가 완료되면 `apps/mobile/android/app/build/outputs/apk/release/app-release.apk`가 생성됩니다. (`android/` 디렉터리가 없으면 `expo prebuild --platform android`를 먼저 실행합니다.)
+
 `export:check`는 iOS·Android JavaScript 번들과 에셋의 Metro 빌드를 검증하며 서명된 네이티브 바이너리를 생성하지 않습니다. EAS CLI를 사용하는 경우 `eas.json`의 development / preview / production 프로필로 별도 빌드합니다. 실제 Google 로그인, 카메라 권한, 네이티브 키보드와 WebView 편집 상호작용은 실제 기기 또는 시뮬레이터에서 확인해야 합니다.
 
 코드 구성: `src/core`는 프레임워크 독립 저장·검색·학습 로직, `src/platform`은 Firebase·기기 API, `src/ui`는 화면, `editor`는 브라우저 편집기 원본입니다. `src/editor/document.generated.ts`는 `build:editor`로 재생성하며 함께 커밋합니다.

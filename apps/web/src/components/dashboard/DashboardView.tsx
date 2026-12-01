@@ -1,18 +1,14 @@
-import { CollectionLayoutToggle } from '../common/CollectionLayoutToggle';
-import { useCollectionLayout } from '../../hooks/useCollectionLayout';
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
+import { Play, Plus, RotateCcw } from 'lucide-react';
 import { useFlashcardStore } from '../../store/useFlashcardStore';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
-import { SetCard } from '../set/SetCard';
-import {
-  ArrowRight,
-  BookOpen,
-  Check,
-  Folder,
-  FolderPlus,
-} from 'lucide-react';
+import { Progress } from '@/components/ui/progress';
+import { SetCover } from '../common/Cover';
 import { travelSample } from '@/lib/learning';
+import { sortSets } from '../../utils/setSort';
+import type { CardSet } from '../../types';
+
+type Tally = { total: number; learned: number };
 
 interface DashboardViewProps {
   lastStudiedSetId: string | null;
@@ -24,233 +20,194 @@ interface DashboardViewProps {
   onNavigateFolder?: (id: string) => void;
   onNavigateAllFolders?: () => void;
 }
+
+/** Picks the set to continue: the last studied one, else the newest set with cards left to learn. */
+function continueSet(sets: CardSet[], tallies: Map<string, Tally>, lastStudiedSetId: string | null) {
+  const has = (set: CardSet) => (tallies.get(set.id)?.total ?? 0) > 0;
+  const left = (set: CardSet) => {
+    const tally = tallies.get(set.id);
+    return tally ? tally.total - tally.learned : 0;
+  };
+  const recent = sortSets(sets, 'date-desc');
+  const last = sets.find((set) => set.id === lastStudiedSetId && has(set));
+  return { set: last ?? recent.find((set) => left(set) > 0) ?? recent.find(has), resumed: Boolean(last) };
+}
+
+/** The "today" tab from the mobile app: one clear next step, recent sets and overall progress. */
 export const DashboardView: React.FC<DashboardViewProps> = ({
-  onCreateFolder,
+  lastStudiedSetId,
+  onCreateSet,
   onNavigateSet,
   onNavigateAllSets,
   onStartStudy,
-  onNavigateFolder,
-  onNavigateAllFolders,
 }) => {
-  const { collectionClassName } = useCollectionLayout();
   const sets = useFlashcardStore((state) => state.sets);
   const cards = useFlashcardStore((state) => state.cards);
-  const folders = useFlashcardStore((state) => state.folders);
   const user = useFlashcardStore((state) => state.user);
   const addSet = useFlashcardStore((state) => state.addSet);
-  const summaries = useMemo(() => {
-    const counts = new Map<string, { total: number; learned: number }>();
-    cards.forEach((card) => {
-      const count = counts.get(card.setId) || { total: 0, learned: 0 };
-      count.total++;
-      if (card.learned) count.learned++;
-      counts.set(card.setId, count);
-    });
-    return [...sets]
-      .sort((a, b) => b.updatedAt - a.updatedAt)
-      .map((cardSet) => ({
-        set: cardSet,
-        total: counts.get(cardSet.id)?.total || 0,
-        learned: counts.get(cardSet.id)?.learned || 0,
-      }));
-  }, [sets, cards]);
-  const total = summaries.reduce((sum, item) => sum + item.total, 0);
-  const learned = summaries.reduce((sum, item) => sum + item.learned, 0);
-  const progress = total ? Math.round((learned / total) * 100) : 0;
-  const unfinished = summaries.filter((item) => item.total > item.learned);
-  const date = new Intl.DateTimeFormat('ko-KR', {
-    month: 'long',
-    day: 'numeric',
-    weekday: 'long',
-  }).format(new Date());
+  const [creatingSample, setCreatingSample] = useState(false);
+  const tallies = useMemo(() => {
+    const result = new Map<string, Tally>();
+    for (const card of cards) {
+      const tally = result.get(card.setId) ?? { total: 0, learned: 0 };
+      tally.total++;
+      if (card.learned) tally.learned++;
+      result.set(card.setId, tally);
+    }
+    return result;
+  }, [cards]);
+  const recentSets = useMemo(() => sortSets(sets, 'date-desc'), [sets]);
+  const { set: current, resumed } = continueSet(sets, tallies, lastStudiedSetId);
+  const learnedCount = cards.filter((card) => card.learned).length;
+  const overall = cards.length ? Math.round((learnedCount / cards.length) * 100) : 0;
+  const today = new Intl.DateTimeFormat('ko-KR', { month: 'long', day: 'numeric', weekday: 'long' }).format(new Date());
+
   const createSample = async () => {
+    setCreatingSample(true);
     try {
       const id = await addSet(
-        {
-          title: '하루 6개, 여행 영어',
-          description: '여행에서 바로 쓰는 표현으로 첫 학습을 시작해 보세요.',
-        },
+        { title: '하루 6개, 여행 영어', description: '여행에서 바로 쓰는 표현으로 첫 학습을 시작해 보세요.' },
         travelSample
       );
       onNavigateSet(id);
     } catch {
       window.alert('샘플을 저장하지 못했어요. 브라우저 저장 공간을 확인해 주세요.');
+    } finally {
+      setCreatingSample(false);
     }
   };
-  return (
-    <div className="page-container space-y-8 sm:space-y-9">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="mb-2 text-xs font-medium text-muted-foreground">{date}</p>
-          <h1 className="page-title">
-            {user?.displayName
-              ? `${user.displayName}님, 오늘도 한 걸음`
-              : '오늘도 하나씩, 오래 기억해요'}
-            <span className="text-primary">.</span>
-          </h1>
-          <p className="mt-3 text-sm text-muted-foreground">
-            작은 반복이 쌓여, 확실한 내 지식이 됩니다.
-          </p>
-        </div>
-        <span className="hidden items-center gap-2 rounded-full border border-border bg-card px-4 py-2 text-xs text-muted-foreground sm:inline-flex">
-          <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-          나만의 학습 공간
-        </span>
-      </div>
-      <Card className="flex flex-col justify-between p-6 sm:p-7">
-        <div className="flex items-center justify-between">
-          <h2 className="text-sm font-bold">차곡차곡 쌓은 배움</h2>
-          <span className="rounded-xl bg-secondary p-2 text-primary">
-            <Check className="h-4 w-4" />
-          </span>
-        </div>
-        <div className="my-5 flex items-center gap-5 xl:my-7">
-          <div
-            role="img"
-            aria-label={`전체 학습 달성률 ${progress}%`}
-            className="relative flex h-[88px] w-[88px] shrink-0 items-center justify-center rounded-full"
-            style={{
-              background: `conic-gradient(#6155e8 ${progress}%, #eeecff 0)`,
-            }}
-          >
-            <span className="absolute inset-[7px] rounded-full bg-card" />
-            <span className="relative text-xl font-bold tabular-nums">
-              {progress}
-              <span className="ml-0.5 text-xs text-muted-foreground">%</span>
+
+  const hero = (() => {
+    if (!current) return null;
+    const tally = tallies.get(current.id)!;
+    const left = tally.total - tally.learned;
+    const percent = Math.round((tally.learned / tally.total) * 100);
+    return (
+      <section aria-label="이어서 학습" className="flex flex-col gap-[18px] rounded-sheet bg-hero p-[22px] text-hero-foreground">
+        <button
+          type="button"
+          onClick={() => onNavigateSet(current.id)}
+          aria-label={`${current.title} 세트 열기`}
+          className="flex items-start gap-3 text-left"
+        >
+          <span className="flex min-w-0 flex-1 flex-col gap-1.5">
+            <span className="text-xs font-semibold text-hero-muted">{resumed ? '이어서 학습' : '오늘 시작해 볼 세트'}</span>
+            <span className="line-clamp-2 text-[21px] font-bold leading-7 tracking-[-0.4px]">{current.title}</span>
+            <span className="text-[13px] text-hero-muted">
+              {left ? `${tally.total}장 중 ${left}장 남았어요` : `${tally.total}장 모두 기억했어요`}
             </span>
-          </div>
-          <div>
-            <p className="text-2xl font-bold tabular-nums">
-              {learned.toLocaleString()}
-              <span className="ml-1 text-sm font-medium text-muted-foreground">장</span>
-            </p>
-            <p className="mt-1 text-xs leading-5 text-muted-foreground">
-              내 지식으로
-              <br />
-              만든 카드예요.
-            </p>
-          </div>
+          </span>
+          <SetCover id={current.id} title={current.title} className="h-[52px] w-[52px] rounded-2xl" />
+        </button>
+        <div
+          role="progressbar"
+          aria-label="세트 진도"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={percent}
+          className="h-1.5 overflow-hidden rounded-full bg-hero-track"
+        >
+          <div className="h-full rounded-full bg-hero-bar" style={{ width: `${percent}%` }} />
         </div>
-        <div className="grid grid-cols-3 border-t border-border pt-5 text-center">
-          {[
-            [sets.length, '학습 세트'],
-            [total, '전체 카드'],
-            [unfinished.length, '학습 중'],
-          ].map(([value, label]) => (
-            <div key={label}>
-              <p className="text-lg font-bold tabular-nums">{value}</p>
-              <p className="mt-1 text-[11px] text-muted-foreground">{label}</p>
+        <button
+          type="button"
+          onClick={() => onStartStudy(current.id)}
+          className="flex min-h-[52px] items-center justify-center gap-2 rounded-2xl bg-hero-foreground text-base font-bold text-hero transition-opacity hover:opacity-90 active:scale-[0.98]"
+        >
+          {left ? <Play className="h-[18px] w-[18px]" /> : <RotateCcw className="h-[18px] w-[18px]" />}
+          {left ? '계속하기' : '다시 복습하기'}
+        </button>
+      </section>
+    );
+  })();
+
+  return (
+    <div className="page-container flex flex-col gap-6">
+      <div className="flex flex-col gap-1 pt-2">
+        <p className="text-[13px] font-medium text-muted-foreground">
+          {user?.displayName ? `${user.displayName}님 · ${today}` : today}
+        </p>
+        <h1 className="page-title">오늘의 학습</h1>
+      </div>
+
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+        {hero ?? (
+          <section className="surface flex flex-col gap-3.5 p-5">
+            <div className="flex flex-col gap-1">
+              <h2 className="text-h2">{sets.length ? '카드를 채우면 바로 학습할 수 있어요' : '첫 세트를 만들어 볼까요?'}</h2>
+              <p className="text-[13px] leading-5 text-muted-foreground">
+                {sets.length ? '질문과 답을 입력해 세트를 완성해 보세요.' : '여행 영어 6장으로 가볍게 사용법을 익힐 수도 있어요.'}
+              </p>
             </div>
-          ))}
-        </div>
-      </Card>
-      <section>
-        <div className="mb-5 flex items-center justify-between gap-3">
-          <div className="min-w-0 flex-1">
-            <h2 className="truncate text-lg font-bold tracking-tight">최근 학습 세트</h2>
-            <p className="mt-1 text-xs text-muted-foreground">
-              가장 최근에 다듬은 배움부터 만나보세요.
-            </p>
-          </div>
-          <div className="flex shrink-0 items-center gap-1 sm:gap-2">
-            <CollectionLayoutToggle />
-            <Button
-              variant="ghost"
-              size="sm"
-              aria-label="최근 학습 세트 전체 보기"
-              onClick={onNavigateAllSets}
-              rightIcon={<ArrowRight className="h-4 w-4" />}
-              className="text-xs text-primary"
-            >
-              <span className="hidden sm:inline">전체 보기</span>
-            </Button>
-          </div>
-        </div>
-        {summaries.length ? (
-          <div className={collectionClassName}>
-            {summaries.slice(0, 6).map(({ set: cardSet, total: count, learned: known }) => (
-              <SetCard
-                key={cardSet.id}
-                set={cardSet}
-                cardsCount={count}
-                learnedCount={known}
-                parentFolderTitle={folders.find((folder) => folder.id === cardSet.folderId)?.title}
-                onNavigateSet={onNavigateSet}
-                onStartStudy={onStartStudy}
-              />
-            ))}
-          </div>
-        ) : (
-          <Card className="grid gap-6 p-6 sm:grid-cols-[1fr_auto] sm:items-center sm:p-8">
-            <div className="flex items-start gap-4">
-              <span className="rounded-2xl bg-[#e6f5ef] p-3.5 text-[#21856f]">
-                <BookOpen className="h-6 w-6" />
-              </span>
-              <div>
-                <h3 className="font-bold">처음이라면, 가볍게 체험해 보세요</h3>
-                <p className="mt-2 text-sm leading-6 text-muted-foreground">
-                  여행 영어 6장으로 카드 학습을 경험해 보세요.
-                  <br className="hidden sm:block" />
-                  직접 나만의 세트를 만들어도 좋아요.
-                </p>
+            {sets.length ? (
+              <Button onClick={() => onNavigateSet(recentSets[0].id)}>세트 열기</Button>
+            ) : (
+              <div className="grid gap-2 sm:grid-cols-2">
+                <Button onClick={createSample} isLoading={creatingSample}>샘플 세트로 시작하기</Button>
+                <Button variant="secondary" onClick={onCreateSet} leftIcon={<Plus className="h-[18px] w-[18px]" />}>
+                  새 세트 만들기
+                </Button>
               </div>
-            </div>
-            <Button
-              variant="secondary"
-              onClick={createSample}
-              rightIcon={<ArrowRight className="h-4 w-4" />}
-            >
-              샘플 세트로 시작하기
-            </Button>
-          </Card>
+            )}
+          </section>
         )}
-      </section>
-      <section>
-        <div className="mb-5 flex items-center justify-between">
-          <h2 className="text-lg font-bold tracking-tight">주제별로 모아두기</h2>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={folders.length && onNavigateAllFolders ? onNavigateAllFolders : onCreateFolder}
-            rightIcon={<ArrowRight className="h-4 w-4" />}
-            className="text-xs text-primary"
-          >
-            {folders.length ? '모든 폴더' : '폴더 만들기'}
-          </Button>
-        </div>
-        <div className={collectionClassName}>
-          {folders.slice(0, 5).map((folder) => (
-            <button
-              key={folder.id}
-              type="button"
-              onClick={() => onNavigateFolder?.(folder.id)}
-              className="flex min-w-0 items-center gap-4 rounded-2xl border border-border bg-card p-5 text-left transition-colors hover:border-primary/30"
-            >
-              <span className="rounded-xl bg-[#fff0e7] p-3 text-[#ba7549]">
-                <Folder className="h-5 w-5" />
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm font-bold">{folder.title}</span>
-                <span className="mt-1 block text-xs text-muted-foreground">
-                  세트 {sets.filter((cardSet) => cardSet.folderId === folder.id).length}개
+
+        {cards.length > 0 && (
+          <section aria-label="전체 진도" className="surface flex flex-col gap-3 p-4 lg:h-full lg:justify-center lg:p-5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-col gap-0.5">
+                <span className="text-[13px] leading-5 text-muted-foreground">전체 진도</span>
+                <span className="text-xl font-bold tracking-[-0.3px]">
+                  {learnedCount} / {cards.length}장 기억
                 </span>
-              </span>
-              <ArrowRight className="h-4 w-4 text-muted-foreground" />
+              </div>
+              <span className="text-h2 text-success">{overall}%</span>
+            </div>
+            <Progress value={overall} aria-label="전체 진도" />
+            <span className="text-caption">세트 {sets.length}개</span>
+          </section>
+        )}
+      </div>
+
+      {recentSets.length > 0 && (
+        <section className="flex flex-col gap-3">
+          <div className="flex items-center justify-between">
+            <h2 className="text-h2">최근 세트</h2>
+            <button type="button" onClick={onNavigateAllSets} className="text-action">
+              전체 보기
             </button>
-          ))}
-          <button
-            type="button"
-            onClick={onCreateFolder}
-            className="flex items-center justify-center gap-3 rounded-2xl border border-dashed border-input bg-transparent p-6 text-sm font-medium text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary"
-          >
-            <FolderPlus className="h-5 w-5" />새 폴더 만들기
-          </button>
-        </div>
-      </section>
+          </div>
+          <div className="no-scrollbar -mx-4 flex gap-3 overflow-x-auto px-4 sm:-mx-6 sm:px-6 lg:mx-0 lg:grid lg:grid-cols-[repeat(auto-fill,minmax(148px,1fr))] lg:overflow-visible lg:px-0">
+            {recentSets.slice(0, 8).map((set) => {
+              const tally = tallies.get(set.id) ?? { total: 0, learned: 0 };
+              const percent = tally.total ? Math.round((tally.learned / tally.total) * 100) : 0;
+              return (
+                <button
+                  key={set.id}
+                  type="button"
+                  onClick={() => onNavigateSet(set.id)}
+                  aria-label={`${set.title}, 카드 ${tally.total}장, ${percent}% 기억`}
+                  className="group flex w-[148px] shrink-0 flex-col gap-1.5 text-left lg:w-auto"
+                >
+                  <SetCover
+                    id={set.id}
+                    title={set.title}
+                    className="mb-0.5 h-[100px] w-full items-end justify-start rounded-[20px] p-3.5 text-[22px] transition-transform group-hover:-translate-y-0.5 group-active:scale-[0.97]"
+                  />
+                  <span className="line-clamp-2 text-sm font-semibold leading-5">{set.title}</span>
+                  <span className="text-caption">
+                    {tally.total}장 · {percent}%
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
       {!user && (
-        <p className="text-center text-xs leading-5 text-muted-foreground">
-          게스트 자료는 이 브라우저에 저장돼요. Google 계정을 연결하면 계정의 학습 자료를 불러올 수
-          있어요.
+        <p className="text-caption text-center">
+          게스트 자료는 이 브라우저에 저장돼요. Google 계정을 연결하면 어느 기기에서나 이어서 학습할 수 있어요.
         </p>
       )}
     </div>

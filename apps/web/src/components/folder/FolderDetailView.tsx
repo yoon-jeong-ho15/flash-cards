@@ -8,31 +8,17 @@ import { FolderModal } from './FolderModal';
 import { SetCard } from '../set/SetCard';
 import { EmptyState } from '../common/EmptyState';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import { Card } from '@/components/ui/card';
 import { ConfirmModal } from '../common/ConfirmModal';
 import { ActionMenu } from '../common/ActionMenu';
+import { SortSelect } from '../common/SortSelect';
 import { Input } from '@/components/ui/input';
 import { richTextToText } from '../../utils/search';
-import { ArrowLeft, Search } from 'lucide-react';
-import {
-  Folder,
-  Plus,
-  Edit3,
-  Trash2,
-  Layers,
-  Calendar,
-  ArrowUpDown,
-  ChevronDown,
-  Shuffle,
-} from 'lucide-react';
-import type { SetSortOption } from '../../types';
+import { Edit3, Folder, Play, Plus, Search, Trash2 } from 'lucide-react';
 import { sortSets } from '../../utils/setSort';
 
 interface FolderDetailViewProps {
   folderId: string;
   onNavigateSet: (setId: string) => void;
-  onStartStudy: (setId: string) => void;
   onStartFolderStudy: (folderId: string) => void;
   onCreateSetInFolder: (folderId: string) => void;
   onBack: () => void;
@@ -41,7 +27,6 @@ interface FolderDetailViewProps {
 export const FolderDetailView: React.FC<FolderDetailViewProps> = ({
   folderId,
   onNavigateSet,
-  onStartStudy,
   onStartFolderStudy,
   onCreateSetInFolder,
   onBack,
@@ -52,6 +37,7 @@ export const FolderDetailView: React.FC<FolderDetailViewProps> = ({
   const cards = useFlashcardStore((state) => state.cards);
   const deleteFolder = useFlashcardStore((state) => state.deleteFolder);
   const [query, setQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'in-progress' | 'completed'>('all');
   const cardIndex = useMemo(() => indexCards(cards).bySet, [cards]);
   const [showEditModal, setShowEditModal] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
@@ -70,8 +56,11 @@ export const FolderDetailView: React.FC<FolderDetailViewProps> = ({
 
   const sortedSets = useMemo(() => {
     const q = query.trim().toLocaleLowerCase('ko-KR');
-    const list = folderSets.filter(
-      (cardSet) =>
+    const list = folderSets.filter((cardSet) => {
+      const own = cardIndex.get(cardSet.id) || [];
+      if (statusFilter === 'in-progress' && !own.some((card) => !card.learned)) return false;
+      if (statusFilter === 'completed' && !(own.length && own.every((card) => card.learned))) return false;
+      return (
         !q ||
         `${cardSet.title} ${cardSet.description || ''}`.toLocaleLowerCase('ko-KR').includes(q) ||
         (cardIndex.get(cardSet.id) || []).some((card) =>
@@ -79,17 +68,19 @@ export const FolderDetailView: React.FC<FolderDetailViewProps> = ({
             .toLocaleLowerCase('ko-KR')
             .includes(q)
         )
-    );
+      );
+    });
     return sortSets(list, sortBy);
-  }, [folderSets, sortBy, query, cardIndex]);
+  }, [folderSets, sortBy, query, cardIndex, statusFilter]);
 
   if (!folder) {
     return (
-      <div className="max-w-xl mx-auto py-16 text-center">
-        <p className="text-muted-foreground mb-4">존재하지 않는 폴더입니다.</p>
-        <Button variant="default" onClick={onBack}>
-          대시보드로 돌아가기
-        </Button>
+      <div className="page-container">
+        <EmptyState
+          title="폴더를 찾을 수 없어요"
+          description="다른 기기에서 삭제되었을 수 있습니다."
+          action={<Button onClick={onBack}>돌아가기</Button>}
+        />
       </div>
     );
   }
@@ -101,121 +92,107 @@ export const FolderDetailView: React.FC<FolderDetailViewProps> = ({
   };
 
   return (
-    <div className="page-container space-y-7">
-      <div className="flex items-center justify-between gap-3">
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={onBack}
-          className="-ml-3 text-xs text-muted-foreground"
-          leftIcon={<ArrowLeft className="h-4 w-4" />}
-        >
-          학습 홈
-        </Button>
-        <div className="flex items-center gap-2">
-          <Button
-            onClick={() => onCreateSetInFolder(folder.id)}
-            size="sm"
-            leftIcon={<Plus className="h-4 w-4" />}
-          >
-            새 학습 세트
-          </Button>
-          <ActionMenu
-            label="폴더 관리"
-            actions={[
-              {
-                label: '폴더 수정',
-                icon: <Edit3 className="h-4 w-4" />,
-                onSelect: () => setShowEditModal(true),
-              },
-              {
-                label: '폴더 삭제',
-                icon: <Trash2 className="h-4 w-4" />,
-                onSelect: () => setShowDeleteConfirm(true),
-                destructive: true,
-              },
-            ]}
-          />
-        </div>
-      </div>
-      <section className="rounded-[28px] border border-[#f1e7de] bg-[#fff8f1] p-6 sm:p-8">
-        <div className="flex items-start gap-5">
-          <span className="rounded-[20px] bg-[#ffeadb] p-4 text-[#ba7549]">
-            <Folder className="h-7 w-7" />
-          </span>
-          <div className="min-w-0">
-            <p className="section-label mb-2">MY FOLDER</p>
-            <h1 className="page-title break-words">{folder.title}</h1>
-            {folder.description && (
-              <p className="mt-3 max-w-2xl text-sm leading-6 text-muted-foreground">
-                {folder.description}
-              </p>
-            )}
-            <p className="mt-3 text-xs text-muted-foreground">
-              학습 세트 {folderSets.length}개 · 전체 카드 {folderCardsCount}장
-            </p>
+    <div className="page-container flex flex-col gap-3">
+      <div className="flex items-start gap-2">
+        <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+          <p className="text-label flex items-center gap-2">
+            <Folder className="h-5 w-5 text-icon" />
+            내 폴더
+          </p>
+          <h1 className="page-title break-words">{folder.title}</h1>
+          {folder.description && (
+            <p className="text-[13px] leading-5 text-muted-foreground">{folder.description}</p>
+          )}
+          <p className="text-caption">
+            학습 세트 {folderSets.length}개 · 전체 카드 {folderCardsCount}장
+          </p>
+          <div className="mt-1.5">
+            <Button
+              variant="secondary"
+              onClick={() => onStartFolderStudy(folder.id)}
+              disabled={!folderCardsCount}
+              leftIcon={<Play className="h-[18px] w-[18px]" />}
+            >
+              폴더 전체 학습
+            </Button>
           </div>
         </div>
-        <div className="mt-6 flex flex-col gap-4 border-t border-[#f1e7de] pt-6 sm:flex-row sm:items-center sm:justify-between">
-          <p className="max-w-lg text-xs leading-6 text-muted-foreground">
-            폴더 속 모든 카드를 섞어 복습해 보세요.
-            <br />
-            이미 기억한 카드도 함께 학습해요.
-          </p>
-          <Button
-            onClick={() => onStartFolderStudy(folder.id)}
-            disabled={!folderCardsCount}
-            leftIcon={<Shuffle className="h-4 w-4" />}
-          >
-            폴더 전체 랜덤 학습
-          </Button>
-        </div>
-      </section>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-lg font-bold">
-          폴더의 학습 세트{' '}
-          <span className="ml-1 text-sm font-medium text-muted-foreground">
-            {sortedSets.length}
-          </span>
-        </h2>
-        <select
-          aria-label="학습 세트 정렬 방식"
-          value={sortBy}
-          onChange={(event) => handleSortChange(event.target.value as SetSortOption)}
-          className="filter-select"
-        >
-          <option value="date-desc">최근 수정순</option>
-          <option value="date-asc">오래된 순</option>
-          <option value="name-asc">이름 오름차순</option>
-          <option value="name-desc">이름 내림차순</option>
-        </select>
+        <ActionMenu
+          label="폴더 관리"
+          actions={[
+            {
+              label: '폴더 수정',
+              icon: <Edit3 className="h-4 w-4" />,
+              onSelect: () => setShowEditModal(true),
+            },
+            {
+              label: '폴더 삭제',
+              icon: <Trash2 className="h-4 w-4" />,
+              onSelect: () => setShowDeleteConfirm(true),
+              destructive: true,
+            },
+          ]}
+        />
       </div>
-      <div className="flex items-center gap-2">
-        <div className="min-w-0 flex-1">
-          <Input
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            aria-label="폴더 안 세트와 카드 검색"
-            placeholder="이 폴더에서 세트나 카드를 찾아보세요"
-            leftIcon={<Search className="h-4 w-4" />}
-          />
+      <Input
+        value={query}
+        onChange={(event) => setQuery(event.target.value)}
+        aria-label="폴더 안 세트와 카드 검색"
+        placeholder="제목이나 카드 내용으로 찾아보세요"
+        leftIcon={<Search className="h-[18px] w-[18px]" />}
+      />
+      <div className="flex items-center justify-between gap-2">
+        <div className="no-scrollbar flex min-w-0 shrink items-center gap-1.5 overflow-x-auto">
+          {(
+            [
+              ['all', '전체'],
+              ['in-progress', '학습 중'],
+              ['completed', '완료'],
+            ] as const
+          ).map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              className="filter-chip"
+              aria-pressed={statusFilter === value}
+              onClick={() => setStatusFilter(value)}
+            >
+              {label}
+            </button>
+          ))}
         </div>
+        <SortSelect label="학습 세트 정렬 방식" value={sortBy} onChange={handleSortChange} className="w-[150px] shrink-0" />
+      </div>
+      <div className="mb-1 flex items-center justify-between gap-2">
+        <p role="status" className="text-label min-w-0 flex-1 truncate">
+          학습 세트 {sortedSets.length}개
+        </p>
+        <button type="button" onClick={() => onCreateSetInFolder(folder.id)} className="text-action">
+          <Plus className="h-4 w-4" />
+          새 세트
+        </button>
         <CollectionLayoutToggle />
       </div>
       {!sortedSets.length ? (
         <EmptyState
-          icon={<Layers className="h-8 w-8 text-primary" />}
-          title={query ? '검색 결과가 없어요' : '폴더에 첫 세트를 추가해 보세요'}
+          title={query || statusFilter !== 'all' ? '조건에 맞는 세트가 없어요' : '폴더에 첫 세트를 추가해 보세요'}
           description={
-            query ? '다른 검색어로 다시 찾아보세요.' : '관련된 질문과 답을 한곳에 모아보세요.'
+            query || statusFilter !== 'all' ? '다른 검색어나 학습 상태로 찾아보세요.' : '관련된 질문과 답을 한곳에 모아보세요.'
           }
           action={
-            <Button
-              variant={query ? 'outline' : 'default'}
-              onClick={query ? () => setQuery('') : () => onCreateSetInFolder(folder.id)}
-            >
-              {query ? '검색어 지우기' : '새 학습 세트 만들기'}
-            </Button>
+            query || statusFilter !== 'all' ? (
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setQuery('');
+                  setStatusFilter('all');
+                }}
+              >
+                검색 및 필터 초기화
+              </Button>
+            ) : (
+              <Button onClick={() => onCreateSetInFolder(folder.id)}>학습 세트 만들기</Button>
+            )
           }
         />
       ) : (
@@ -230,7 +207,6 @@ export const FolderDetailView: React.FC<FolderDetailViewProps> = ({
                 learnedCount={own.filter((card) => card.learned).length}
                 showFolderBadge={false}
                 onNavigateSet={onNavigateSet}
-                onStartStudy={onStartStudy}
               />
             );
           })}

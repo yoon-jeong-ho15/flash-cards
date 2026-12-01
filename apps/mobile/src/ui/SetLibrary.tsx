@@ -110,13 +110,21 @@ export function SetLibrary({
               <View style={[s.row, { flexWrap: 'nowrap' }]}>
                 <View style={{ flex: 1, gap: 6 }}>
                   <View style={s.row}>
-                    <Icon name="folder" color={colors.warm} />
+                    <Icon name="folder" color={colors.icon} />
                     <Text style={s.label}>내 폴더</Text>
                   </View>
                   <Text style={s.title}>{currentFolder.title}</Text>
                   {Boolean(currentFolder.description) && (
                     <Text style={s.muted}>{currentFolder.description}</Text>
                   )}
+                  <View style={{ alignSelf: 'flex-start', marginTop: 6 }}>
+                    <Button
+                      title="폴더 전체 학습"
+                      icon="play"
+                      tone="secondary"
+                      onPress={() => nav.go({ type: 'study-folder', folderId: currentFolder.id })}
+                    />
+                  </View>
                 </View>
                 <Pressable
                   accessibilityRole="button"

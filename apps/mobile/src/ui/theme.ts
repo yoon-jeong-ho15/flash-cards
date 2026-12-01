@@ -13,22 +13,29 @@ export const space = { xxs: 2, xs: 4, sm: 8, md: 12, lg: 16, xl: 20, xxl: 24, xx
 
 /** Type scale. Line heights stay on the 4-point grid; uiScale is applied by Typography. */
 export const type = {
-  display: { fontSize: 30, lineHeight: 38, letterSpacing: -1, fontWeight: '800' },
-  title: { fontSize: 24, lineHeight: 32, letterSpacing: -0.8, fontWeight: '800' },
-  h2: { fontSize: 17, lineHeight: 24, letterSpacing: -0.4, fontWeight: '700' },
+  display: { fontSize: 28, lineHeight: 36, letterSpacing: -0.8, fontWeight: '700' },
+  title: { fontSize: 24, lineHeight: 32, letterSpacing: -0.6, fontWeight: '700' },
+  h2: { fontSize: 17, lineHeight: 24, letterSpacing: -0.3, fontWeight: '700' },
   body: { fontSize: 15, lineHeight: 22 },
   muted: { fontSize: 13, lineHeight: 20 },
-  label: { fontSize: 12, lineHeight: 16, fontWeight: '700' },
-  caption: { fontSize: 11, lineHeight: 16, fontWeight: '600' },
+  label: { fontSize: 12, lineHeight: 16, fontWeight: '600' },
+  caption: { fontSize: 11, lineHeight: 16, fontWeight: '500' },
 } as const;
 
-/** Layered shadows: surfaces separate from the background by elevation, not outlines. */
-export const elevation = (colors: Palette) => ({
-  none: 'none',
-  low: `0px 1px 2px ${colors.shadow}`,
-  card: `0px 1px 2px ${colors.shadow}, 0px 4px 14px ${colors.shadowSoft}`,
-  raised: `0px 2px 4px ${colors.shadow}, 0px 12px 28px ${colors.shadowSoft}`,
-});
+/**
+ * Surfaces use one cue each: soft shadows in light mode, a hairline border in dark mode
+ * (where shadows disappear). Never both.
+ */
+export const elevation = (colors: Palette) => colors === darkColors
+  ? { none: 'none', low: 'none', card: 'none', raised: 'none' }
+  : {
+      none: 'none',
+      low: `0px 1px 2px ${colors.shadow}`,
+      card: `0px 1px 2px ${colors.shadow}, 0px 4px 14px ${colors.shadowSoft}`,
+      raised: `0px 2px 4px ${colors.shadow}, 0px 12px 28px ${colors.shadowSoft}`,
+    };
+/** Border color for card surfaces; transparent where elevation already separates them. */
+export const surfaceBorder = (colors: Palette) => colors === darkColors ? colors.border : 'transparent';
 
 const createStyles = (colors: Palette) => {
   const shadow = elevation(colors);
@@ -52,7 +59,7 @@ const createStyles = (colors: Palette) => {
     row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.sm },
     box: {
       backgroundColor: colors.card,
-      borderColor: colors.border,
+      borderColor: surfaceBorder(colors),
       borderWidth: 1,
       padding: space.lg,
       borderRadius: radius.card,

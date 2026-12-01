@@ -1,13 +1,15 @@
 import { radius, useUI, useThemedStyles, type Palette } from '../ui/theme';
 import { appearance, useAppearance } from '../platform/appearance';
 import { Text } from '../ui/Typography';
-import React, { Component, useEffect, useRef, useState } from 'react';
+import React, { Component, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Appearance, AppState, BackHandler, KeyboardAvoidingView, Platform, Pressable, StyleSheet, View } from 'react-native';
-import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaProvider, SafeAreaView, type Edge } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { useFonts } from 'expo-font';
 import NetInfo from '@react-native-community/netinfo';
 import { onAuthStateChanged, type User } from 'firebase/auth';
+import { DarkTheme, DefaultTheme, NavigationContainer, StackActions, useFocusEffect, usePreventRemove, type NavigationAction } from '@react-navigation/native';
+import { createNativeStackNavigator, type NativeStackScreenProps } from '@react-navigation/native-stack';
 import { auth } from '../platform/firebase';
 import { store, useStore } from '../platform/runtime';
 import { Account } from '../ui/Account';
@@ -17,14 +19,13 @@ import { Dashboard } from '../ui/Dashboard';
 import { SetLibrary } from '../ui/SetLibrary';
 import { FolderLibrary } from '../ui/FolderLibrary';
 import { Search } from '../ui/Search';
-import { StudyLibrary } from '../ui/StudyLibrary';
 import { FolderForm } from '../ui/FolderForm';
 import { Study } from '../ui/Study';
-import { StudyBackground } from '../ui/StudyBackground';
 import { StudyFolder, SetStudyOptions } from '../ui/StudySetup';
 import { Button, ImageProvider, showError } from '../ui/kit';
-import type { Navigation, Route } from '../ui/navigation';
+import { useNav, type HomeTab, type StackParams } from '../ui/navigation';
 import { Icon, iconFonts, type IconName } from '../ui/Icon';
+import { useCover } from '../ui/cover';
 
 class ErrorBoundary extends Component<{ children: React.ReactNode }, { failed: boolean }> {
   state = { failed: false };
@@ -35,83 +36,205 @@ function ErrorMessage({ onRetry }: { onRetry: () => void }) {
   const { s } = useUI();
   return <View style={s.page}><Text style={s.title}>화면을 불러오지 못했어요</Text><Button title="화면 다시 열기" onPress={onRetry} /></View>;
 }
-const tabs: Array<[Route, string, IconName]> = [
-  [{ type: 'dashboard' }, '홈', 'home'], [{ type: 'all-folders' }, '라이브러리', 'layers'],
-  [{ type: 'study-library' }, '학습하기', 'play'], [{ type: 'search' }, '검색', 'search'], [{ type: 'account' }, '마이', 'user'],
-];
-function Workspace() {
+
+/** Offline and sync problems, shown under the header of every screen. */
+function SyncNotice({ immersive }: { immersive?: boolean }) {
+  const { colors, s } = useUI();
+  const nav = useNav();
+  const state = useStore();
+  const failed = state.status === 'error';
+  return <>
+    {(!state.online || failed) && <Pressable accessibilityRole="button" disabled={immersive} onPress={() => nav.go({ type: 'account' })} style={{ paddingHorizontal: 16, paddingVertical: 6, backgroundColor: failed ? colors.dangerBg : colors.warmBg }}>
+      <Text style={[s.label, { color: failed ? colors.red : colors.warm }]}>{failed ? '동기화를 확인해 주세요 · 자세히 보기' : '오프라인이에요. 학습 내용은 기기에 저장돼요.'}</Text>
+    </Pressable>}
+    {state.error && !failed && <Text accessibilityRole="alert" style={[s.error, { padding: 12 }]}>{state.error}</Text>}
+  </>;
+}
+function Frame({ children, edges = ['bottom', 'left', 'right'], background, immersive }: { children: React.ReactNode; edges?: Edge[]; background?: string; immersive?: boolean }) {
+  const { colors } = useUI();
+  return <SafeAreaView edges={edges} style={{ flex: 1, backgroundColor: background ?? colors.bg }}>
+    <SyncNotice immersive={immersive} />
+    <View style={{ flex: 1 }}>{children}</View>
+  </SafeAreaView>;
+}
+
+const tabs: Array<[HomeTab, string, IconName]> = [['dashboard', '오늘', 'home'], ['library', '라이브러리', 'layers'], ['account', '나', 'user']];
+const tabTitles: Record<HomeTab, string> = { dashboard: '오늘', library: '라이브러리', account: '나' };
+
+function HomeScreen({ route }: NativeStackScreenProps<StackParams, 'home'>) {
   const { colors, s } = useUI();
   const styles = useThemedStyles(createStyles);
+  const nav = useNav();
   const state = useStore();
-  const [history, setHistory] = useState<Route[]>([{ type: 'dashboard' }]);
+  const [tab, setTab] = useState<HomeTab>('dashboard');
+  const [visited, setVisited] = useState<Set<HomeTab>>(() => new Set(['dashboard']));
+  const [creating, setCreating] = useState(false);
   const [folderForm, setFolderForm] = useState(false);
-  const guard = useRef<(() => void) | null>(null);
-  const route = history[history.length - 1];
-  const pop = () => setHistory(previous => previous.length > 1 ? previous.slice(0, -1) : [{ type: 'dashboard' }]);
-  const nav: Navigation = {
-    go: next => setHistory(previous => [...previous, next]),
-    back: () => { if (guard.current) guard.current(); else pop(); },
-  };
-  useEffect(() => {
+  const select = useCallback((next: HomeTab) => {
+    setCreating(false);
+    setTab(next);
+    setVisited(previous => previous.has(next) ? previous : new Set(previous).add(next));
+  }, []);
+  useEffect(() => { if (route.params?.tab) select(route.params.tab); }, [route.params?.at]);
+  useFocusEffect(useCallback(() => {
     const listener = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (folderForm) { setFolderForm(false); return true; }
-      if (history.length > 1 || guard.current) { nav.back(); return true; }
+      if (creating) { setCreating(false); return true; }
+      if (tab !== 'dashboard') { select('dashboard'); return true; }
       return false;
     });
     return () => listener.remove();
-  }, [history, folderForm]);
-  const isStudying = route.type === 'study' || route.type === 'folder-study';
-  const studyArea = isStudying || ['study-library', 'study-folder', 'study-options'].includes(route.type);
-  const immersive = isStudying || route.type === 'edit-set';
-  const topLevel = ['dashboard', 'all-sets', 'all-folders', 'study-library', 'search', 'account'].includes(route.type);
-  const activeTab = ['study-folder', 'study-options'].includes(route.type) ? 'study-library' : ['all-sets', 'folder', 'set'].includes(route.type) ? 'all-folders' : route.type;
-  const title = ['study-library', 'study-folder', 'study-options'].includes(route.type) ? '학습하기' : route.type === 'dashboard' ? 'Flashcards' : route.type === 'all-sets' || route.type === 'all-folders' ? '라이브러리' : route.type === 'search' ? '검색' : route.type === 'account' ? '마이 페이지' : route.type === 'edit-set' ? '카드 만들기' : route.type === 'folder' ? '폴더' : '학습 세트';
-  return <View style={{ flex: 1 }}>
-    {!isStudying && <View style={[styles.header, studyArea && { backgroundColor: colors.primary, borderBottomColor: colors.primary }]}>
-      {(!topLevel || immersive) && <Pressable accessibilityRole="button" accessibilityLabel="뒤로" onPress={nav.back} style={styles.iconButton}><Icon name={immersive ? 'close' : 'back'} color={studyArea ? colors.onPrimary : colors.icon} /></Pressable>}
-      {route.type === 'dashboard' && <View style={styles.brand}><Icon name="layers" color={colors.onPrimary} size={20} /></View>}
-      <Text numberOfLines={1} style={[styles.headerTitle, { flex: 1 }, studyArea && { color: colors.onPrimary }]}>{title}</Text>
-      {!immersive && <Pressable accessibilityRole="button" accessibilityLabel="계정 및 동기화 상태" onPress={() => nav.go({ type: 'account' })} style={[styles.avatar, studyArea && { borderColor: '#FFFFFF', borderWidth: 2 }]}>
-        <Text style={{ color: colors.primary, fontWeight: '600', fontSize: 14 }}>{(state.user?.displayName || state.user?.email || '나')[0].toUpperCase()}</Text>
-        <View style={[styles.statusDot, { backgroundColor: state.status === 'error' ? colors.red : state.online ? colors.success : colors.muted }, studyArea && { borderColor: '#FFFFFF' }]} />
+  }, [creating, tab, select]));
+  const syncColor = state.status === 'error' ? colors.red : state.online ? null : colors.muted;
+  const pane = (key: HomeTab, content: React.ReactNode) => visited.has(key) && <View key={key} style={[styles.pane, tab !== key && styles.hidden]}>{content}</View>;
+  return <SafeAreaView edges={['top', 'left', 'right']} style={{ flex: 1, backgroundColor: colors.bg }}>
+    {tab !== 'dashboard' && <View style={styles.header}>
+      <Text accessibilityRole="header" numberOfLines={1} style={[s.title, { flex: 1 }]}>{tabTitles[tab]}</Text>
+      {tab === 'library' && <Pressable accessibilityRole="button" accessibilityLabel="검색" onPress={() => nav.go({ type: 'search' })} style={({ pressed }) => [styles.headerButton, pressed && { backgroundColor: colors.subtle }]}>
+        <Icon name="search" color={colors.ink} />
       </Pressable>}
-      {immersive && <View style={[s.row, { gap: 5 }]}><View style={{ width: 5, height: 5, borderRadius: 3, backgroundColor: colors.success }} /><Text style={s.label}>자동 임시 저장</Text></View>}
     </View>}
-    {(!state.online || state.status === 'error') && <Pressable accessibilityRole="button" disabled={immersive} onPress={() => nav.go({ type: 'account' })} style={[styles.notice, state.status === 'error' && { backgroundColor: colors.dangerBg }]}><Text style={[s.label, { color: state.status === 'error' ? colors.red : colors.warm }]}>{state.status === 'error' ? '동기화를 확인해 주세요 · 자세히 보기' : '오프라인이에요. 학습 내용은 기기에 저장돼요.'}</Text></Pressable>}
-    {state.error && state.status !== 'error' && <Text accessibilityRole="alert" style={[s.error, { padding: 12 }]}>{state.error}</Text>}
+    <SyncNotice />
     <View style={{ flex: 1 }}>
-      {studyArea && <StudyBackground />}
-      {route.type === 'dashboard' && <Dashboard nav={nav} onNewFolder={() => setFolderForm(true)} />}
-      {route.type === 'study-library' && <StudyLibrary nav={nav} />}
-      {route.type === 'study-folder' && <StudyFolder key={route.folderId} folderId={route.folderId} nav={nav} />}
-      {route.type === 'study-options' && <SetStudyOptions key={route.setId} setId={route.setId} nav={nav} />}
-      {route.type === 'all-sets' && <SetLibrary nav={nav} onFolders={() => setHistory([{ type: 'all-folders' }])} />}
-      {route.type === 'all-folders' && <FolderLibrary nav={nav} onNewFolder={() => setFolderForm(true)} onSets={() => setHistory([{ type: 'all-sets' }])} />}
-      {route.type === 'folder' && <SetLibrary key={route.folderId} folderId={route.folderId} nav={nav} />}
-      {route.type === 'set' && <SetDetail key={route.setId} setId={route.setId} nav={nav} />}
-      {route.type === 'search' && <Search nav={nav} />}
-      {route.type === 'account' && <Account />}
-      {route.type === 'edit-set' && <SetEditor key={`${route.setId || 'new'}:${route.folderId || ''}`} setId={route.setId} folderId={route.folderId} focusCardId={route.focusCardId} appendCard={route.appendCard} onClose={pop} guard={guard}
-        onSaved={id => setHistory(previous => [...previous.slice(0, -1), { type: 'set', setId: id }])} />}
-      {route.type === 'study' && <Study key={`${route.setId}:${route.shuffle}`} setId={route.setId} shuffle={route.shuffle} unlearnedOnly={route.onlyDifficult}
-        onExit={() => setHistory(previous => {
-          const origin = previous[previous.length - 2]?.type;
-          return origin && ['study-options', 'study-folder', 'study-library', 'set'].includes(origin)
-            ? previous.slice(0, -1)
-            : [...previous.slice(0, -1), { type: 'set', setId: route.setId }];
-        })} />}
-      {route.type === 'folder-study' && <Study key={`folder:${route.folderId}:${route.shuffle ?? true}`} folderId={route.folderId} shuffle={route.shuffle ?? true} onExit={pop} />}
+      {pane('dashboard', <Dashboard nav={nav} />)}
+      {pane('library', <FolderLibrary nav={nav} onNewFolder={() => setFolderForm(true)} />)}
+      {pane('account', <Account />)}
+      {creating && <Pressable accessibilityLabel="만들기 메뉴 닫기" onPress={() => setCreating(false)} style={[StyleSheet.absoluteFill, { backgroundColor: colors.overlay }]} />}
+      {tab !== 'account' && <View pointerEvents="box-none" style={styles.createArea}>
+        {creating && <>
+          <CreateAction icon="layers" label="새 세트" onPress={() => { setCreating(false); nav.go({ type: 'edit-set' }); }} />
+          <CreateAction icon="folder" label="새 폴더" onPress={() => { setCreating(false); setFolderForm(true); }} />
+        </>}
+        <Pressable accessibilityRole="button" accessibilityLabel={creating ? '만들기 메뉴 닫기' : '새로 만들기'} accessibilityState={{ expanded: creating }} onPress={() => setCreating(open => !open)}
+          style={({ pressed }) => [styles.fab, pressed && { backgroundColor: colors.primaryPressed }]}>
+          <Icon name={creating ? 'close' : 'plus'} color={colors.onPrimary} size={26} />
+        </Pressable>
+      </View>}
     </View>
-    {!immersive ? <SafeAreaView edges={['bottom']} style={styles.tabArea}><View style={styles.tabs}>{tabs.map(([target, label, icon]) => {
-      const selected = activeTab === target.type;
-      const study = target.type === 'study-library';
-      return <Pressable key={label} accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{ selected }} onPress={() => setHistory([target])} style={({ pressed }) => [styles.tab, { opacity: pressed ? 0.6 : 1 }]}>
-        <View style={[styles.tabIcon, selected && { backgroundColor: colors.pale }, study && styles.studyTabIcon, study && selected && styles.studyTabSelected]}><Icon name={icon} color={study ? colors.onPrimary : selected ? colors.primary : colors.icon} size={22} /></View>
-        <Text style={{ fontSize: 11, fontWeight: selected ? '700' : study ? '600' : '500', color: selected || study ? colors.primary : colors.muted }}>{label}</Text>
+    <SafeAreaView edges={['bottom']} style={styles.tabArea}><View accessibilityRole="tablist" style={styles.tabs}>{tabs.map(([key, label, icon]) => {
+      const selected = tab === key;
+      return <Pressable key={key} accessibilityRole="tab" accessibilityLabel={key === 'account' && syncColor ? `${label}, 동기화 확인 필요` : label} accessibilityState={{ selected }} onPress={() => select(key)} style={({ pressed }) => [styles.tab, { opacity: pressed ? 0.6 : 1 }]}>
+        <View>
+          <Icon name={icon} color={selected ? colors.ink : colors.icon} size={24} />
+          {key === 'account' && syncColor && <View style={[styles.statusDot, { backgroundColor: syncColor }]} />}
+        </View>
+        <Text style={{ fontSize: 11, fontWeight: selected ? '700' : '500', color: selected ? colors.ink : colors.muted }}>{label}</Text>
       </Pressable>;
-    })}</View></SafeAreaView> : <SafeAreaView edges={['bottom']} style={{ backgroundColor: colors.card }} />}
+    })}</View></SafeAreaView>
     {folderForm && <FolderForm onClose={() => setFolderForm(false)} onSaved={id => { setFolderForm(false); nav.go({ type: 'folder', folderId: id }); }} />}
-  </View>;
+  </SafeAreaView>;
+}
+function CreateAction({ icon, label, onPress }: { icon: IconName; label: string; onPress: () => void }) {
+  const { colors } = useUI();
+  const styles = useThemedStyles(createStyles);
+  return <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [styles.createAction, pressed && { backgroundColor: colors.subtle }]}>
+    <Icon name={icon} color={colors.primary} size={20} />
+    <Text style={{ fontSize: 15, fontWeight: '700', color: colors.ink }}>{label}</Text>
+  </Pressable>;
+}
+
+function AllSetsScreen() {
+  return <Frame><SetLibrary nav={useNav()} /></Frame>;
+}
+function FolderScreen({ route }: NativeStackScreenProps<StackParams, 'folder'>) {
+  return <Frame><SetLibrary folderId={route.params.folderId} nav={useNav()} /></Frame>;
+}
+/** The set's cover color runs from the header into its hero. */
+function SetScreen({ route, navigation }: NativeStackScreenProps<StackParams, 'set'>) {
+  const cover = useCover(route.params.setId);
+  useLayoutEffect(() => { navigation.setOptions({ headerStyle: { backgroundColor: cover } }); }, [navigation, cover]);
+  return <Frame><SetDetail setId={route.params.setId} nav={useNav()} /></Frame>;
+}
+function SearchScreen() {
+  return <Frame><Search nav={useNav()} /></Frame>;
+}
+function StudyFolderScreen({ route }: NativeStackScreenProps<StackParams, 'study-folder'>) {
+  const { colors } = useUI();
+  return <Frame background={colors.studyBg}><StudyFolder folderId={route.params.folderId} nav={useNav()} /></Frame>;
+}
+function StudyOptionsScreen({ route }: NativeStackScreenProps<StackParams, 'study-options'>) {
+  const { colors } = useUI();
+  return <Frame background={colors.studyBg}><SetStudyOptions setId={route.params.setId} nav={useNav()} /></Frame>;
+}
+const studyOrigins = ['study-options', 'study-folder', 'set'];
+function StudyScreen({ route, navigation }: NativeStackScreenProps<StackParams, 'study'>) {
+  const { colors } = useUI();
+  const { setId, shuffle, onlyDifficult } = route.params;
+  const exit = () => {
+    const { routes, index } = navigation.getState();
+    if (studyOrigins.includes(routes[index - 1]?.name)) navigation.goBack();
+    else navigation.dispatch(StackActions.replace('set', { type: 'set', setId }));
+  };
+  return <Frame edges={['top', 'bottom', 'left', 'right']} background={colors.studyBg} immersive>
+    <Study setId={setId} shuffle={shuffle} unlearnedOnly={onlyDifficult} onExit={exit} />
+  </Frame>;
+}
+function FolderStudyScreen({ route, navigation }: NativeStackScreenProps<StackParams, 'folder-study'>) {
+  const { colors } = useUI();
+  return <Frame edges={['top', 'bottom', 'left', 'right']} background={colors.studyBg} immersive>
+    <Study folderId={route.params.folderId} shuffle={route.params.shuffle ?? true} onExit={() => navigation.goBack()} />
+  </Frame>;
+}
+/** The editor keeps unsaved drafts safe from back gestures, the hardware back button and the close button alike. */
+function EditSetScreen({ route, navigation }: NativeStackScreenProps<StackParams, 'edit-set'>) {
+  const { colors, s } = useUI();
+  const { setId, folderId, focusCardId, appendCard } = route.params;
+  const guard = useRef<(() => void) | null>(null);
+  const pending = useRef<NavigationAction | null>(null);
+  const [leaving, setLeaving] = useState(false);
+  const leave = (action?: NavigationAction) => {
+    if (action) pending.current = action;
+    setLeaving(true);
+  };
+  const requestLeave = () => { if (guard.current) guard.current(); else leave(); };
+  usePreventRemove(!leaving, ({ data }) => {
+    pending.current = data.action;
+    requestLeave();
+  });
+  useEffect(() => { if (leaving) navigation.dispatch(pending.current ?? StackActions.pop()); }, [leaving]);
+  useLayoutEffect(() => {
+    navigation.setOptions({
+      headerLeft: () => <Pressable accessibilityRole="button" accessibilityLabel="편집 닫기" onPress={() => { pending.current = null; requestLeave(); }} hitSlop={10}>
+        <Icon name="close" color={colors.ink} />
+      </Pressable>,
+      headerRight: () => <View style={[s.row, { gap: 5 }]}><View style={{ width: 5, height: 5, borderRadius: 3, backgroundColor: colors.success }} /><Text style={s.label}>자동 임시 저장</Text></View>,
+    });
+  }, [navigation, colors, s]);
+  return <Frame immersive>
+    <SetEditor setId={setId} folderId={folderId} focusCardId={focusCardId} appendCard={appendCard} guard={guard}
+      onClose={() => leave()}
+      onSaved={id => leave(StackActions.replace('set', { type: 'set', setId: id }))} />
+  </Frame>;
+}
+
+const Stack = createNativeStackNavigator<StackParams>();
+function Workspace() {
+  const { colors, dark } = useUI();
+  const theme = useMemo(() => {
+    const base = dark ? DarkTheme : DefaultTheme;
+    return { ...base, colors: { ...base.colors, primary: colors.primary, background: colors.bg, card: colors.bg, text: colors.ink, border: colors.border, notification: colors.red } };
+  }, [colors, dark]);
+  return <NavigationContainer theme={theme}>
+    <Stack.Navigator screenOptions={{
+      headerStyle: { backgroundColor: colors.bg },
+      headerShadowVisible: false,
+      headerTintColor: colors.ink,
+      headerTitleStyle: { fontWeight: '700', color: colors.ink },
+      headerBackButtonDisplayMode: 'minimal',
+      contentStyle: { backgroundColor: colors.bg },
+      title: '',
+    }}>
+      <Stack.Screen name="home" component={HomeScreen} options={{ headerShown: false }} />
+      <Stack.Screen name="all-sets" component={AllSetsScreen} options={{ title: '모든 세트' }} />
+      <Stack.Screen name="folder" component={FolderScreen} />
+      <Stack.Screen name="set" component={SetScreen} />
+      <Stack.Screen name="search" component={SearchScreen} options={{ title: '검색' }} />
+      <Stack.Screen name="study-folder" component={StudyFolderScreen} options={{ title: '폴더 학습', headerStyle: { backgroundColor: colors.studyBg } }} />
+      <Stack.Screen name="study-options" component={StudyOptionsScreen} options={{ title: '학습 옵션', headerStyle: { backgroundColor: colors.studyBg } }} />
+      <Stack.Screen name="edit-set" component={EditSetScreen} options={({ route }) => ({ title: route.params.setId ? '세트 편집' : '세트 만들기', headerBackVisible: false })} />
+      <Stack.Screen name="study" component={StudyScreen} options={{ headerShown: false, gestureEnabled: false, animation: 'fade_from_bottom' }} />
+      <Stack.Screen name="folder-study" component={FolderStudyScreen} options={{ headerShown: false, gestureEnabled: false, animation: 'fade_from_bottom' }} />
+    </Stack.Navigator>
+  </NavigationContainer>;
 }
 function Bootstrap() {
   const { colors, s } = useUI();
@@ -127,7 +250,7 @@ function Bootstrap() {
     return () => { unsubscribeAuth(); unsubscribeNet(); active.remove(); };
   }, []);
   if (iconError) throw iconError;
-  if (!state.ready || !iconsReady) return <View style={[s.page, { flex: 1, justifyContent: 'center' }]}>{state.error ? <><Text style={s.error}>{state.error}</Text><Button title="저장 자료 다시 불러오기" onPress={() => { void store.switchUser(state.user).catch(() => {}); }} /></> : <><ActivityIndicator color={colors.primary} /><Text style={s.muted}>학습 자료를 불러오고 있어요…</Text></>}</View>;
+  if (!state.ready || !iconsReady) return <SafeAreaView style={[s.page, { flex: 1, justifyContent: 'center' }]}>{state.error ? <><Text style={s.error}>{state.error}</Text><Button title="저장 자료 다시 불러오기" onPress={() => { void store.switchUser(state.user).catch(() => {}); }} /></> : <><ActivityIndicator color={colors.primary} /><Text style={s.muted}>학습 자료를 불러오고 있어요…</Text></>}</SafeAreaView>;
   return <Workspace key={state.session} />;
 }
 export default function App() {
@@ -136,20 +259,18 @@ export default function App() {
   useEffect(() => { void appearance.load(); }, []);
   useEffect(() => { Appearance.setColorScheme(settings.theme === 'system' ? 'auto' : settings.theme); }, [settings.theme]);
   if (!settings.ready) return null;
-  return <SafeAreaProvider><SafeAreaView edges={['top', 'left', 'right']} style={{ flex: 1, backgroundColor: colors.bg }}><StatusBar style={dark ? "light" : "dark"} /><KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}><ErrorBoundary><ImageProvider><Bootstrap /></ImageProvider></ErrorBoundary></KeyboardAvoidingView></SafeAreaView></SafeAreaProvider>;
+  return <SafeAreaProvider><View style={{ flex: 1, backgroundColor: colors.bg }}><StatusBar style={dark ? "light" : "dark"} /><KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}><ErrorBoundary><ImageProvider><Bootstrap /></ImageProvider></ErrorBoundary></KeyboardAvoidingView></View></SafeAreaProvider>;
 }
 const createStyles = (colors: Palette) => StyleSheet.create({
-  header: { paddingHorizontal: 16, minHeight: 56, paddingVertical: 6, gap: 10, flexDirection: 'row', alignItems: 'center', backgroundColor: colors.bg, borderBottomWidth: 1, borderBottomColor: 'transparent' },
-  headerTitle: { color: colors.ink, fontSize: 19, letterSpacing: -0.6, fontWeight: '800' },
-  brand: { width: 32, height: 32, borderRadius: radius.control, backgroundColor: colors.primary, justifyContent: 'center', alignItems: 'center' },
-  iconButton: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center', marginLeft: -10 },
-  avatar: { width: 38, height: 38, borderRadius: radius.pill, backgroundColor: colors.pale, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.accentBorder },
-  statusDot: { position: 'absolute', bottom: -1, right: -1, width: 10, height: 10, borderRadius: 5, borderWidth: 2, borderColor: colors.bg },
-  notice: { paddingHorizontal: 16, paddingVertical: 6, backgroundColor: colors.warmBg },
-  tabArea: { backgroundColor: colors.card, boxShadow: `0px -1px 0px ${colors.border}, 0px -4px 16px ${colors.shadowSoft}` },
-  tabs: { width: '100%', maxWidth: 720, alignSelf: 'center', flexDirection: 'row', paddingHorizontal: 10, paddingTop: 5, paddingBottom: 4, alignItems: 'center' },
-  tab: { flex: 1, minHeight: 56, gap: 4, alignItems: 'center', justifyContent: 'center' },
-  tabIcon: { width: 52, height: 32, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
-  studyTabIcon: { width: 52, height: 36, borderRadius: radius.pill, backgroundColor: colors.primary, boxShadow: `0px 2px 6px ${colors.ring}` },
-  studyTabSelected: { boxShadow: `0px 0px 0px 3px ${colors.ring}` },
+  header: { paddingHorizontal: 16, minHeight: 56, paddingTop: 8, gap: 8, flexDirection: 'row', alignItems: 'center' },
+  headerButton: { width: 44, height: 44, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', marginRight: -8 },
+  pane: { flex: 1 },
+  hidden: { display: 'none' },
+  createArea: { position: 'absolute', right: 20, bottom: 20, alignItems: 'flex-end', gap: 12 },
+  createAction: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48, paddingHorizontal: 18, borderRadius: radius.pill, backgroundColor: colors.card, boxShadow: `0px 4px 16px ${colors.shadow}` },
+  fab: { width: 56, height: 56, borderRadius: 20, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center', boxShadow: `0px 8px 20px ${colors.ring}` },
+  tabArea: { backgroundColor: colors.card, boxShadow: `0px -1px 0px ${colors.border}` },
+  tabs: { width: '100%', maxWidth: 720, alignSelf: 'center', flexDirection: 'row', paddingHorizontal: 24, paddingTop: 6, paddingBottom: 4 },
+  tab: { flex: 1, minHeight: 52, gap: 3, alignItems: 'center', justifyContent: 'center' },
+  statusDot: { position: 'absolute', top: -1, right: -3, width: 9, height: 9, borderRadius: 5, borderWidth: 2, borderColor: colors.card },
 });

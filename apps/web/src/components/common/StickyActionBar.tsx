@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
@@ -33,13 +33,13 @@ export const StickyActionBar: React.FC<StickyActionBarProps> = ({
   return (
     <div
       className={cn(
-        'sticky top-16 z-30 w-full border-b border-border/80 bg-background/95 backdrop-blur-md supports-[backdrop-filter]:bg-background/80 shadow-2xs',
+        'sticky top-0 z-30 w-full bg-background/90 backdrop-blur-xl',
         className
       )}
     >
       <div
         className={cn(
-          'max-w-[1360px] mx-auto px-5 sm:px-8 lg:px-10 py-4 sm:py-5 flex items-center justify-between gap-3 sm:gap-4',
+          'mx-auto flex min-h-14 max-w-[1120px] items-center justify-between gap-3 px-2 py-2 sm:px-4 lg:px-8',
           contentClassName
         )}
       >
@@ -55,20 +55,20 @@ export const StickyActionBar: React.FC<StickyActionBarProps> = ({
                 onClick={onBack}
                 leftIcon={iconOnlyBack ? undefined : <ArrowLeft className="w-4 h-4" />}
                 className={cn(
-                  'text-muted-foreground hover:text-foreground shrink-0',
-                  iconOnlyBack && 'h-8 w-8'
+                  'shrink-0 text-foreground',
+                  iconOnlyBack && 'h-11 w-11'
                 )}
                 title={backTitle || backLabel}
                 aria-label={backTitle || backLabel}
               >
-                {iconOnlyBack ? <ArrowLeft className="w-5 h-5" /> : <span>{backLabel}</span>}
+                {iconOnlyBack ? <X className="h-6 w-6" /> : <span>{backLabel}</span>}
               </Button>
             )}
 
             {(title || description) && (
               <div className="min-w-0">
                 {typeof title === 'string' ? (
-                  <h1 className="text-lg sm:text-xl font-bold tracking-tight text-foreground truncate">
+                  <h1 className="truncate text-[17px] font-bold tracking-[-0.3px] text-foreground">
                     {title}
                   </h1>
                 ) : (
@@ -76,7 +76,7 @@ export const StickyActionBar: React.FC<StickyActionBarProps> = ({
                 )}
                 {description &&
                   (typeof description === 'string' ? (
-                    <p className="text-xs text-muted-foreground hidden sm:block truncate">
+                    <p className="truncate text-xs font-medium text-muted-foreground">
                       {description}
                     </p>
                   ) : (

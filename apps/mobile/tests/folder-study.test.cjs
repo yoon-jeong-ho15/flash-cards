@@ -6,7 +6,7 @@ const { harness: storeHarness, item, load, tick } = require('./helpers.cjs');
 const { folderCards } = load('core/content.ts');
 
 const externals = ['react-native-safe-area-context', 'react-native-svg', 'react', 'react-native', 'expo-haptics', '../platform/runtime', '../editor/RichText', './kit', './CardComposer', './Icon', './useSwipeMotion', './FolderForm', './FolderPicker', './Typography', './theme'];
-const sources = Object.fromEntries(['Study', 'SetLibrary', 'FolderLibrary', 'Search', 'StudyLibrary', 'SetDetail', 'StudySetup'].map(name => [name, esbuild.buildSync({
+const sources = Object.fromEntries(['Study', 'SetLibrary', 'FolderLibrary', 'Search', 'SetDetail', 'StudySetup'].map(name => [name, esbuild.buildSync({
   entryPoints: [path.resolve(__dirname, `../src/ui/${name}.tsx`)], bundle: true, platform: 'node', format: 'cjs',
   write: false, external: externals, tsconfigRaw: { compilerOptions: { jsx: 'react' } },
 }).outputFiles[0].text]));
@@ -63,9 +63,9 @@ function screenHarness(store, screen, exportName = screen, dimensions = { width:
   };
   const mocks = {
     'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' },
-    'react-native-svg': { __esModule: true, default: 'Svg', Path: 'Svg.Path', Rect: 'Svg.Rect' },
+    'react-native-svg': { __esModule: true, default: 'Svg', Path: 'Svg.Path', Rect: 'Svg.Rect', Circle: 'Svg.Circle' },
     './Typography': { Text: 'Text', TextInput: 'TextInput' },
-    './theme': { useUI: () => ({ colors: {}, s: {}, uiScale: 1, dark: false }), useThemedStyles: factory => factory({}), radius: { control: 10, card: 12, sheet: 20 } },
+    './theme': { useUI: () => ({ colors: {}, s: {}, uiScale: 1, dark: false }), useThemedStyles: factory => factory({}), surfaceBorder: () => 'transparent', radius: { control: 10, card: 12, sheet: 20 } },
     react, 'react-native': native, '../platform/runtime': { store, useStore: () => store.getState() },
     '../editor/RichText': { RichText: 'RichText' }, './CardComposer': { CardComposer: 'CardComposer' },
     './FolderPicker': { FolderPicker: 'FolderPicker' },
@@ -81,7 +81,7 @@ function screenHarness(store, screen, exportName = screen, dimensions = { width:
         navigate: delta => props.onNavigate(delta, props.cardId),
       };
     } },
-    'expo-haptics': { impactAsync: async () => {}, ImpactFeedbackStyle: { Light: 'light' } },
+    'expo-haptics': { impactAsync: async () => {}, selectionAsync: async () => {}, ImpactFeedbackStyle: { Light: 'light' } },
   };
   const module = { exports: {} };
   const deterministicMath = Object.assign(Object.create(Math), { random: () => 0 });
@@ -291,6 +291,25 @@ test('rating marks card as learned without advancing and ignores repeated taps w
   } finally { screen.cleanup(); }
 });
 
+test('study result shows the remembered share and lists the cards left to review', async () => {
+  const f = await fixture();
+  const screen = screenHarness(f.store, 'Study');
+  const props = { setId: f.first, onExit() {} };
+  try {
+    screen.render(props);
+    screen.next();
+    const finished = screen.render(props);
+    const ring = component(finished, 'ResultRing');
+    assert.deepEqual([ring.props.percent, ring.props.label], [50, '1/2']);
+    const shown = text(finished);
+    assert.ok(shown.includes('학습을 마쳤어요'));
+    assert.ok(shown.includes('전체 2장 중 1장을 기억했어요.'));
+    assert.ok(shown.includes('banana'), 'the unlearned card is listed for review');
+    assert.ok(!shown.includes('apple'), 'learned cards are not listed for review');
+    assert.equal(button(finished, '미학습 카드 다시 학습').disabled, false);
+  } finally { screen.cleanup(); }
+});
+
 test('review starts immediately for an already mastered set and Again clears the learned flag', async () => {
   const f = await fixture();
   await f.store.setLearned(f.ids[1], true);
@@ -416,82 +435,31 @@ test('reduced motion flips to the answer immediately and keeps dock navigation w
 });
 
 
-test('study picker separates folder tiles from unfiled sets and preserves setup navigation', async () => {
-  const f = await fixture();
-  const emptySet = await f.store.saveSet(undefined, { title: '빈 미분류 세트' }, [item()]);
-  await f.store.deleteCard(f.store.getState().cards.find(card => card.setId === emptySet).id);
-  const screen = screenHarness(f.store, 'StudyLibrary');
-  let destination;
-  try {
-    const tree = screen.render({ nav: { go: route => { destination = route; } } });
-    const list = nodes(tree).find(node => node.type === 'FlatList');
-    assert.equal(list.props.data.length, 3);
-    const row = item => nodes(list.props.renderItem({ item })).find(node => node.type === 'Pressable').props;
-    const folder = list.props.data.find(item => item.id === f.folder);
-    assert.equal(folder.count, 3, 'folder includes learned cards and cards from all its sets');
-    assert.equal(folder.learned, 1);
-    row(folder).onPress();
-    assert.deepEqual(destination, { type: 'study-folder', folderId: f.folder });
-    row(list.props.data.find(item => item.id === f.empty)).onPress();
-    assert.deepEqual(destination, { type: 'study-folder', folderId: f.empty });
-    const unfiled = nodes(list.props.ListFooterComponent).filter(node => node.type === 'Pressable');
-    assert.equal(unfiled.length, 2);
-    const cardSet = unfiled.find(node => node.props.accessibilityLabel.startsWith('미분류 세트,'));
-    cardSet.props.onPress();
-    const modal = nodes(screen.render({ nav: { go: route => { destination = route; } } })).find(node => node.props?.title === '미분류 세트' && node.props.onChoose);
-    assert.ok(modal, 'the unfiled set opens its study order chooser');
-    modal.props.onChoose(true);
-    assert.deepEqual(destination, { type: 'study', setId: f.store.getState().sets.find(cardSet => cardSet.title === '미분류 세트').id, shuffle: true, onlyDifficult: false });
-    assert.equal(unfiled.find(node => node.props.accessibilityLabel.startsWith('빈 미분류 세트,')).props.disabled, true);
-  } finally { screen.cleanup(); }
-});
 
-test('study picker adapts to narrow screens and enlarged text and supports unfiled-only and empty libraries', async () => {
-  const f = await fixture();
-  const nav = { go() {}, back() {} };
-  for (const [dimensions, columns] of [
-    [{ width: 390, fontScale: 1 }, 2], [{ width: 320, fontScale: 1 }, 1],
-    [{ width: 390, fontScale: 1.5 }, 1], [{ width: 768, fontScale: 1 }, 3],
-  ]) {
-    const screen = screenHarness(f.store, 'StudyLibrary', 'StudyLibrary', dimensions);
-    assert.equal(nodes(screen.render({ nav })).find(node => node.type === 'FlatList').props.numColumns, columns);
-    screen.cleanup();
-  }
-  for (const folder of f.store.getState().folders) await f.store.deleteFolder(folder.id);
-  const screen = screenHarness(f.store, 'StudyLibrary');
-  try {
-    const tree = nodes(screen.render({ nav })).find(node => node.type === 'FlatList');
-    assert.equal(tree.props.data.length, 0);
-    assert.equal(tree.props.ListEmptyComponent, undefined);
-    assert.equal(nodes(tree.props.ListFooterComponent).filter(node => node.type === 'Pressable').length, f.store.getState().sets.length);
-    for (const cardSet of f.store.getState().sets) await f.store.deleteSet(cardSet.id);
-    const empty = nodes(screen.render({ nav })).find(node => node.type === 'FlatList');
-    assert.equal(empty.props.ListFooterComponent, undefined);
-    assert.ok(empty.props.ListEmptyComponent);
-  } finally { screen.cleanup(); }
-});
-
-
-test('set detail prioritizes card management and offers accessible study order choices', async () => {
+test('set detail leads with a cover hero, study toggles and one start button', async () => {
   const f = await fixture();
   const screen = screenHarness(f.store, 'SetDetail');
   let destination;
+  const toggle = (tree, label) => {
+    const found = nodes(tree).find(node => node.type?.name === 'Toggle' && node.props.label === label);
+    assert.ok(found, `Missing toggle: ${label}`);
+    return found.props;
+  };
   try {
     const props = { setId: f.first, nav: { go: route => { destination = route; }, back() {} } };
     let tree = screen.render(props);
-    const displayedText = nodes(tree).filter(node => node.type === 'Text').map(text).join('');
-    assert.ok(displayedText.includes('카드 관리'));
-    assert.ok(!displayedText.includes('어떻게 학습할까요?'));
-    assert.equal(nodes(tree).filter(node => node.props?.accessibilityRole === 'radio').length, 0);
-    assert.equal(nodes(tree).filter(node => node.type === 'Button' && /학습 시작|전체 카드 복습/.test(node.props.title)).length, 0);
-    button(tree, '카드 추가하기').onPress();
-    assert.deepEqual(destination, { type: 'edit-set', setId: f.first, appendCard: true });
-    assert.equal(button(tree, '카드 순서 변경').tone, 'secondary');
-    assert.equal(button(tree, '카드 순서 변경').disabled, false);
+    const shown = nodes(tree).filter(node => node.type === 'Text').map(text).join('');
+    assert.ok(shown.includes('1 / 2 기억'));
+    assert.ok(shown.includes('카드 2장'));
     assert.equal(nodes(tree).some(node => node.type?.name === 'StudyOrderModal'), false);
-    const study = accessible(tree, 'button', '학습하기');
-    assert.equal(study.disabled, false);
-    assert.deepEqual(study.accessibilityState, { disabled: false });
+    accessible(tree, 'button', '카드 추가하기').onPress();
+    assert.deepEqual(destination, { type: 'edit-set', setId: f.first, appendCard: true });
+    assert.equal(accessible(tree, 'button', '카드 순서 변경').disabled, false);
+    assert.equal(toggle(tree, '못 외운 카드만').value, true, 'a partly learned set starts with the unlearned cards');
+    assert.equal(toggle(tree, '섞기').value, false);
+    button(tree, '1장 학습 시작').onPress();
+    assert.deepEqual(destination, { type: 'study', setId: f.first, shuffle: false, onlyDifficult: true });
+
     const list = nodes(tree).find(node => node.type === 'FlatList');
     const card = list.props.data[0];
     const edit = nodes(list.props.renderItem({ item: card })).find(node => node.props?.accessibilityLabel === '카드 수정');
@@ -500,32 +468,14 @@ test('set detail prioritizes card management and offers accessible study order c
     nodes(tree).find(node => node.type === 'Field').props.onChangeText('검색 결과 없음');
     tree = screen.render(props);
     assert.equal(nodes(tree).find(node => node.type === 'FlatList').props.data.length, 0);
-    assert.equal(accessible(tree, 'button', '학습하기').disabled, false, 'search results do not disable a nonempty set');
+    assert.equal(button(tree, '1장 학습 시작').disabled, false, 'search results do not change what is studied');
 
-    destination = undefined;
-    accessible(tree, 'button', '학습하기').onPress();
+    toggle(tree, '못 외운 카드만').onChange(false);
     tree = screen.render(props);
-    let modal = component(tree, 'StudyOrderModal');
-    assert.equal(modal.props.title, '영어');
-    assert.equal(destination, undefined, 'opening the chooser must not navigate');
-    let choices = modal.type(modal.props);
-    assert.ok(nodes(choices).some(node => node.props?.accessibilityViewIsModal));
-    accessible(choices, 'button', '닫기').onPress();
-    tree = screen.render(props);
-    assert.equal(nodes(tree).some(node => node.type?.name === 'StudyOrderModal'), false);
-    assert.equal(destination, undefined, 'closing the chooser must not navigate');
-
-    for (const [shuffle, label] of [
-      [false, '정방향 학습, 카드를 등록된 순서대로 학습해요.'],
-      [true, '랜덤 학습, 카드를 무작위로 섞어서 학습해요.'],
-    ]) {
-      accessible(tree, 'button', '학습하기').onPress();
-      modal = component(screen.render(props), 'StudyOrderModal');
-      choices = modal.type(modal.props);
-      accessible(choices, 'button', label).onPress();
+    for (const shuffle of [false, true]) {
+      if (shuffle) { toggle(tree, '섞기').onChange(true); tree = screen.render(props); }
+      button(tree, '2장 학습 시작').onPress();
       assert.deepEqual(destination, { type: 'study', setId: f.first, shuffle, onlyDifficult: false });
-      tree = screen.render(props);
-      assert.equal(nodes(tree).some(node => node.type?.name === 'StudyOrderModal'), false);
       const studyScreen = screenHarness(f.store, 'Study');
       const studyProps = { setId: destination.setId, shuffle: destination.shuffle, unlearnedOnly: destination.onlyDifficult, onExit() {} };
       try {
@@ -540,11 +490,9 @@ test('set detail prioritizes card management and offers accessible study order c
 
     for (const card of f.store.getState().cards.filter(card => card.setId === f.first)) await f.store.deleteCard(card.id);
     tree = screen.render(props);
-    const disabledStudy = accessible(tree, 'button', '학습하기');
-    assert.equal(disabledStudy.disabled, true);
-    assert.deepEqual(disabledStudy.accessibilityState, { disabled: true });
-    assert.equal(nodes(tree).some(node => node.type?.name === 'StudyOrderModal'), false);
-    assert.equal(button(tree, '카드 순서 변경').disabled, true);
+    assert.equal(button(tree, '학습 시작').disabled, true);
+    assert.equal(accessible(tree, 'button', '카드 순서 변경').disabled, true);
+    assert.equal(toggle(tree, '못 외운 카드만').disabled, true);
   } finally { screen.cleanup(); }
 });
 
@@ -722,7 +670,6 @@ test('switchable study, search and card collections preserve items, order and ac
   const f = await layoutFixture();
   const nav = { go() {}, back() {} };
   for (const [file, name, props] of [
-    ['StudyLibrary', 'StudyLibrary', { nav }],
     ['Search', 'Search', { nav }],
     ['StudySetup', 'StudyFolder', { nav, folderId: f.folder }],
     ['SetDetail', 'SetDetail', { nav, setId: f.first }],
@@ -740,7 +687,6 @@ test('switchable study, search and card collections preserve items, order and ac
         const list = nodes(tree).find(node => node.type === 'FlatList');
         const ids = list.props.data.map(item => item.id);
         assert.equal(list.props.numColumns, 2, name);
-        if (name === 'StudyLibrary') assert.deepEqual(ids, [f.folder, f.empty, f.other]);
         if (name === 'StudyFolder') assert.deepEqual(ids, [f.extra, f.completed, f.first, f.second]);
         if (name === 'Search') assert.deepEqual(new Set(ids), new Set([f.first, f.extra, f.completed]), 'search excludes nonmatching sets');
         if (name === 'SetDetail') {
@@ -751,7 +697,6 @@ test('switchable study, search and card collections preserve items, order and ac
         const content = { folders: f.store.getState().folders, sets: f.store.getState().sets, cards: f.store.getState().cards };
         const footerLabels = tree => nodes(tree).filter(node => node.type === 'Pressable' && node.props.accessibilityLabel?.includes('카드')).map(node => node.props.accessibilityLabel);
         const footer = footerLabels(list.props.ListFooterComponent);
-        if (name === 'StudyLibrary') assert.equal(footer.length, 2, 'unfiled sets are covered along with folder items');
         for (const [layout, columns] of [['list', 1], ['grid', 2]]) {
           await chooseLayout(tree, layout);
           tree = screen.render(props);

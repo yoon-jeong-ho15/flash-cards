@@ -16,7 +16,6 @@ import { ChevronDown, Layers } from 'lucide-react';
 import { ConfirmModal } from '../common/ConfirmModal';
 import { Reorder, AnimatePresence } from 'motion/react';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -161,7 +160,6 @@ export const SetEditor: React.FC<SetEditorProps> = ({
     <div className="relative pb-8">
       {/* 상단 Sticky 메뉴바 */}
       <StickyActionBar
-        className="bg-card/95"
         onBack={handleRequestClose}
         iconOnlyBack
         backTitle="취소하고 뒤로 가기"
@@ -175,23 +173,19 @@ export const SetEditor: React.FC<SetEditorProps> = ({
           <>
             {lastSavedAt && (
               <div
-                className="hidden sm:inline-flex items-center gap-1.5 text-xs text-muted-foreground bg-muted/60 px-2.5 py-1 rounded-full border border-border/60 mr-1 select-none"
+                className="mr-1 hidden select-none items-center gap-1.5 text-xs font-semibold text-muted-foreground md:inline-flex"
                 title="브라우저에 안전하게 임시 저장되었습니다."
               >
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
+                <CheckCircle2 className="h-3.5 w-3.5 text-success" />
                 <span>임시 저장됨 ({formatDraftTime(lastSavedAt)})</span>
               </div>
             )}
-            <Button variant="outline" size="sm" onClick={handleRequestClose}>
-              닫기
-            </Button>
             <Button
               variant="default"
               size="sm"
               onClick={handleSave}
               isLoading={isSaving}
               leftIcon={<Save className="w-4 h-4" />}
-              className="font-semibold shadow-xs"
             >
               <span>저장하기</span>
             </Button>
@@ -203,7 +197,7 @@ export const SetEditor: React.FC<SetEditorProps> = ({
       <div className="page-container max-w-[1280px]">
         <div className="lg:flex lg:gap-8 lg:items-start">
           {/* 좌측 카드 목차 사이드바 (데스크탑 고정 사이드바) */}
-          <div className="hidden lg:block shrink-0 sticky top-44 self-start z-20">
+          <div className="hidden lg:block shrink-0 sticky top-20 self-start z-20">
             <SetEditorOutline
               cards={cardItems}
               activeIndex={activeOutlineIndex}
@@ -230,15 +224,14 @@ export const SetEditor: React.FC<SetEditorProps> = ({
 
             {/* 세트 메타데이터 설정 (제목, 설명, 폴더) */}
             <div className="mb-6">
-              <p className="section-label mb-2">MAKE IT YOURS</p>
-              <h2 className="text-2xl font-bold tracking-tight">
+              <h2 className="page-title">
                 {setId ? '기억을 더 선명하게' : '무엇을 기억하고 싶나요?'}
               </h2>
-              <p className="mt-3 text-sm leading-6 text-muted-foreground">
+              <p className="mt-1 text-[13px] leading-5 text-muted-foreground">
                 질문에는 떠올리고 싶은 내용을, 답변에는 나만의 설명을 적어주세요.
               </p>
             </div>
-            <Card className="p-5 sm:p-7 space-y-4">
+            <Card className="space-y-4 p-4 sm:p-5">
               <div>
                 <Label htmlFor="set-title" required>
                   학습 세트 제목
@@ -300,7 +293,7 @@ export const SetEditor: React.FC<SetEditorProps> = ({
                       id="set-folder"
                       value={selectedFolderId || ''}
                       onChange={(e) => setSelectedFolderId(e.target.value ? e.target.value : null)}
-                      className="w-full h-11 rounded-xl border border-input bg-card px-3 py-2 text-base sm:text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring text-foreground"
+                      className="field"
                     >
                       <option value="">미분류</option>
                       {folders.map((f) => (
@@ -315,7 +308,7 @@ export const SetEditor: React.FC<SetEditorProps> = ({
             </Card>
 
             <div
-              className="no-scrollbar sticky top-40 z-20 -mx-1 flex gap-2 overflow-x-auto rounded-2xl border border-border bg-background/95 p-2 backdrop-blur-lg lg:hidden"
+              className="no-scrollbar sticky top-14 z-20 -mx-1 flex gap-2 overflow-x-auto rounded-card bg-background/95 p-2 shadow-card backdrop-blur-lg lg:hidden"
               aria-label="카드 목차"
             >
               {cardItems.map((card, index) => (
@@ -326,7 +319,7 @@ export const SetEditor: React.FC<SetEditorProps> = ({
                   onClick={() => handleSelectCardFromOutline(index)}
                   aria-label={`카드 ${index + 1}로 이동`}
                   aria-pressed={activeOutlineIndex === index}
-                  className={`flex h-10 min-w-10 items-center justify-center rounded-xl px-3 text-xs font-semibold ${activeOutlineIndex === index ? 'bg-primary text-white' : 'bg-card text-muted-foreground'}`}
+                  className={`flex h-10 min-w-10 items-center justify-center rounded-full px-3 text-xs font-semibold ${activeOutlineIndex === index ? 'bg-primary text-primary-foreground' : 'bg-card text-muted-foreground'}`}
                 >
                   {String(index + 1).padStart(2, '0')}
                 </button>
@@ -345,29 +338,19 @@ export const SetEditor: React.FC<SetEditorProps> = ({
             <div className="space-y-4">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <h2 className="text-base font-semibold text-foreground tracking-tight">
-                    카드 목록
-                  </h2>
-                  <Badge variant="secondary" className="font-mono text-xs">
-                    {cardItems.length}
-                  </Badge>
+                  <h2 className="text-h2">카드 {cardItems.length}장</h2>
                 </div>
 
-                <Button
-                  variant="outline"
-                  size="sm"
-                  tabIndex={-1}
-                  onClick={handleAddCard}
-                  leftIcon={<Plus className="w-4 h-4 text-primary" />}
-                >
-                  <span>카드 추가</span>
-                </Button>
+                <button type="button" tabIndex={-1} onClick={handleAddCard} className="text-action">
+                  <Plus className="h-4 w-4" />
+                  추가
+                </button>
               </div>
 
               {hasExternalChanges && (
                 <div
                   role="status"
-                  className="p-3 mb-4 rounded-lg bg-amber-50 text-amber-900 text-sm"
+                  className="mb-4 rounded-control bg-warm-soft p-3 text-sm text-warm"
                 >
                   다른 곳에서 세트가 변경되었습니다. 작성 중인 내용은 유지됩니다. 저장하면 현재 편집
                   내용이 반영됩니다.
@@ -422,7 +405,7 @@ export const SetEditor: React.FC<SetEditorProps> = ({
                 type="button"
                 tabIndex={0}
                 onClick={handleAddCard}
-                className="w-full py-4 rounded-xl border border-dashed border-border hover:border-primary/50 bg-card hover:bg-muted/30 text-primary font-semibold flex items-center justify-center gap-2 transition-all shadow-2xs text-sm cursor-pointer"
+                className="flex min-h-14 w-full cursor-pointer items-center justify-center gap-2 rounded-card bg-tint text-[15px] font-bold text-primary transition-colors hover:bg-accent"
               >
                 <Plus className="w-4 h-4" />
                 <span>새 카드 추가하기</span>
@@ -430,25 +413,24 @@ export const SetEditor: React.FC<SetEditorProps> = ({
             </div>
 
             {/* 하단 저장 바 */}
-            <div className="sticky bottom-0 z-30 flex items-center justify-between gap-3 rounded-2xl border border-border bg-card/95 p-4 backdrop-blur-lg">
-              <Button variant="outline" size="default" tabIndex={-1} onClick={handleRequestClose}>
+            <div className="sticky bottom-0 z-30 -mx-4 flex items-center gap-3 bg-card px-4 py-3 shadow-[0_-1px_0_rgb(var(--border)),0_-6px_20px_rgb(23_23_28/0.04)] sm:mx-0 sm:rounded-card sm:shadow-card">
+              <Button variant="secondary" tabIndex={-1} onClick={handleRequestClose}>
                 취소
               </Button>
               <Button
                 variant="default"
-                size="default"
                 tabIndex={-1}
                 onClick={handleSave}
                 isLoading={isSaving}
                 leftIcon={<Save className="w-4 h-4" />}
-                className="font-semibold shadow-xs"
+                className="flex-1"
               >
                 <span>{setId ? '변경사항 저장' : '세트 저장'}</span>
               </Button>
             </div>
 
             {/* 팁 안내문 */}
-            <div className="p-4 rounded-xl bg-muted/40 border border-border text-xs text-muted-foreground flex items-start gap-2.5 leading-relaxed">
+            <div className="flex items-start gap-2.5 rounded-card bg-muted p-4 text-xs leading-relaxed text-muted-foreground">
               <HelpCircle className="w-4 h-4 text-muted-foreground shrink-0 mt-0.5" />
               <div>
                 <span className="font-semibold text-foreground">작성 팁:</span> 앞면에는 핵심 단어나

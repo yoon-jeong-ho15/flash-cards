@@ -1,4 +1,6 @@
 /** @type {import('tailwindcss').Config} */
+const token = (name) => `rgb(var(--${name}) / <alpha-value>)`;
+
 export default {
   darkMode: ["class"],
   content: [
@@ -8,60 +10,84 @@ export default {
   theme: {
     extend: {
       colors: {
-        border: "hsl(var(--border) / <alpha-value>)",
-        input: "hsl(var(--input) / <alpha-value>)",
-        ring: "hsl(var(--ring) / <alpha-value>)",
-        background: "hsl(var(--background) / <alpha-value>)",
-        foreground: "hsl(var(--foreground) / <alpha-value>)",
+        border: token("border"),
+        input: token("input"),
+        ring: token("ring"),
+        background: token("background"),
+        foreground: token("foreground"),
+        overlay: token("overlay"),
+        study: token("study"),
+        track: token("track"),
+        icon: token("icon"),
+        tint: token("tint"),
         primary: {
-          DEFAULT: "hsl(var(--primary) / <alpha-value>)",
-          foreground: "hsl(var(--primary-foreground) / <alpha-value>)",
+          DEFAULT: token("primary"),
+          foreground: token("primary-foreground"),
+          pressed: token("primary-pressed"),
         },
         secondary: {
-          DEFAULT: "hsl(var(--secondary) / <alpha-value>)",
-          foreground: "hsl(var(--secondary-foreground) / <alpha-value>)",
+          DEFAULT: token("secondary"),
+          foreground: token("secondary-foreground"),
         },
         destructive: {
-          DEFAULT: "hsl(var(--destructive) / <alpha-value>)",
-          foreground: "hsl(var(--destructive-foreground) / <alpha-value>)",
+          DEFAULT: token("destructive"),
+          foreground: token("destructive-foreground"),
+          soft: token("danger-soft"),
+        },
+        success: {
+          DEFAULT: token("success"),
+          foreground: token("success-foreground"),
+          soft: token("success-soft"),
+          border: token("success-border"),
+        },
+        warm: {
+          DEFAULT: token("warm"),
+          soft: token("warm-soft"),
+        },
+        highlight: {
+          DEFAULT: token("highlight"),
+          foreground: token("highlight-foreground"),
         },
         muted: {
-          DEFAULT: "hsl(var(--muted) / <alpha-value>)",
-          foreground: "hsl(var(--muted-foreground) / <alpha-value>)",
+          DEFAULT: token("muted"),
+          foreground: token("muted-foreground"),
         },
         accent: {
-          DEFAULT: "hsl(var(--accent) / <alpha-value>)",
-          foreground: "hsl(var(--accent-foreground) / <alpha-value>)",
+          DEFAULT: token("accent"),
+          foreground: token("accent-foreground"),
+          border: token("accent-border"),
         },
         popover: {
-          DEFAULT: "hsl(var(--popover) / <alpha-value>)",
-          foreground: "hsl(var(--popover-foreground) / <alpha-value>)",
+          DEFAULT: token("popover"),
+          foreground: token("popover-foreground"),
         },
         card: {
-          DEFAULT: "hsl(var(--card) / <alpha-value>)",
-          foreground: "hsl(var(--card-foreground) / <alpha-value>)",
+          DEFAULT: token("card"),
+          foreground: token("card-foreground"),
         },
-        brand: {
-          50: '#eef2ff',
-          100: '#e0e7ff',
-          200: '#c7d2fe',
-          300: '#a5b4fc',
-          400: '#818cf8',
-          500: '#6366f1',
-          600: '#4f46e5',
-          700: '#4338ca',
-          800: '#3730a3',
-          900: '#312e81',
-          950: '#1e1b4b',
+        hero: {
+          DEFAULT: token("hero"),
+          foreground: token("hero-foreground"),
+          muted: token("hero-muted"),
+          track: token("hero-track"),
+          bar: token("hero-bar"),
         },
       },
       borderColor: {
-        DEFAULT: "hsl(var(--border) / <alpha-value>)",
+        DEFAULT: token("border"),
       },
       borderRadius: {
         lg: "var(--radius)",
-        md: "calc(var(--radius) - 2px)",
-        sm: "calc(var(--radius) - 4px)",
+        md: "calc(var(--radius) - 4px)",
+        sm: "calc(var(--radius) - 6px)",
+        control: "14px",
+        card: "18px",
+        sheet: "28px",
+      },
+      boxShadow: {
+        low: "var(--shadow-low)",
+        card: "var(--shadow-card)",
+        raised: "var(--shadow-raised)",
       },
       fontFamily: {
         sans: [

@@ -89,7 +89,7 @@ export const RichTextViewer: React.FC<RichTextViewerProps> = ({
   }[textSize];
 
   if (!sanitized) {
-    return <span className="text-slate-400 italic text-sm">(내용 없음)</span>;
+    return <span className="text-[13px] italic text-muted-foreground">내용 없음</span>;
   }
 
   return (

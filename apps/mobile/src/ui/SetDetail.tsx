@@ -1,10 +1,9 @@
 import { CollectionLayoutToggle } from './CollectionLayoutToggle';
 import { useCollectionGrid } from './useCollectionGrid';
-import { CollectionIcon } from './CollectionSurface';
 import { type Palette, useUI } from './theme';
 import { Text } from './Typography';
 import React, { useMemo, useState } from "react";
-import { FlatList, Image, Platform, Pressable, View } from 'react-native';
+import { FlatList, Image, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { cardMatches, orderedCards, plainText } from "../core/content";
 import { parseDocument } from 'htmlparser2';
 import { store, useStore } from "../platform/runtime";
@@ -12,7 +11,8 @@ import { Attachment, Button, Chips, Empty, Field, Sheet, attempt, confirm, useIm
 import { Icon } from "./Icon";
 import { FolderPicker } from "./FolderPicker";
 import { CardOrderSheet } from "./CardOrderSheet";
-import { StudyOrderModal } from "./StudyOrderModal";
+import { useCover } from "./cover";
+import type { IconName } from "./Icon";
 import type { Navigation } from "./navigation";
 
 type DomNode = {
@@ -137,9 +137,15 @@ export function SetDetail({
   const [moving, setMoving] = useState(false);
   const [actions, setActions] = useState(false);
   const [ordering, setOrdering] = useState(false);
-  const [studyOptionsOpen, setStudyOptionsOpen] = useState(false);
+  const [shuffle, setShuffle] = useState(false);
+  const [unknownOnly, setUnknownOnly] = useState(true);
+  const cover = useCover(setId);
   const openImage = useImage();
   const own = orderedCards(cards, setId);
+  const learnedCount = own.filter((c) => c.learned).length;
+  const canFilter = learnedCount > 0 && learnedCount < own.length;
+  const onlyUnlearned = unknownOnly && canFilter;
+  const studyCount = onlyUnlearned ? own.length - learnedCount : own.length;
   const visible = own.filter(
     (c) =>
       (filter === "all" || c.learned === (filter === "learned")) &&
@@ -173,70 +179,90 @@ export function SetDetail({
         showsVerticalScrollIndicator={false}
         ListHeaderComponent={
           <View style={{ gap: 12 }}>
-            <View
-              style={[
-                s.row,
-                { justifyContent: "space-between", flexWrap: "nowrap" },
-              ]}
-            >
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={
-                  folder ? `${folder.title} 폴더로 이동` : "미분류 학습 세트"
-                }
-                onPress={() =>
-                  folder && nav.go({ type: "folder", folderId: folder.id })
-                }
-                style={[s.row, { minHeight: 44, flexShrink: 1 }]}
-              >
-                <Icon name="folder" size={16} color={colors.warm} />
-                <Text numberOfLines={1} style={[s.label, { flexShrink: 1 }]}>
-                  {folder?.title || "미분류"}
+            <View style={[styles.hero, { backgroundColor: cover }]}>
+              <View style={[s.row, { justifyContent: "space-between", flexWrap: "nowrap" }]}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={folder ? `${folder.title} 폴더로 이동` : "미분류 학습 세트"}
+                  onPress={() => folder && nav.go({ type: "folder", folderId: folder.id })}
+                  style={[s.row, { minHeight: 44, flexShrink: 1, gap: 6 }]}
+                >
+                  <Icon name="folder" size={15} color={colors.ink} />
+                  <Text numberOfLines={1} style={[s.label, { color: colors.ink, flexShrink: 1 }]}>
+                    {folder?.title || "미분류"}
+                  </Text>
+                  {folder && <Icon name="chevron" size={14} color={colors.ink} />}
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="학습 세트 관리"
+                  onPress={() => setActions(true)}
+                  style={styles.iconButton}
+                >
+                  <Icon name="more" color={colors.ink} />
+                </Pressable>
+              </View>
+              <View style={{ gap: 6 }}>
+                <Text accessibilityRole="header" style={[s.title, { fontSize: 26, lineHeight: 34 }]}>
+                  {cardSet.title}
                 </Text>
-                <Icon name="chevron" size={14} color={colors.icon} />
-              </Pressable>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="학습 세트 관리"
-                onPress={() => setActions(true)}
-                style={{
-                  minWidth: 44,
-                  minHeight: 44,
-                  alignItems: "center",
-                  justifyContent: "center",
-                }}
-              >
-                <Icon name="more" color={colors.icon} />
-              </Pressable>
-            </View>
-            <View style={[s.row, { flexWrap: "nowrap", alignItems: "flex-start", gap: 12 }]}>
-              <CollectionIcon kind="set" size={40} />
-              <View style={{ flex: 1, gap: 4 }}>
-                <Text style={s.title}>{cardSet.title}</Text>
                 {Boolean(cardSet.description) && (
-                  <Text style={s.muted}>{cardSet.description}</Text>
+                  <Text style={[s.text, { color: colors.ink, opacity: 0.8 }]}>{cardSet.description}</Text>
                 )}
-                <Text style={s.label}>
-                  {own.length}장의 카드 ·{" "}
-                  {new Date(cardSet.updatedAt).toLocaleDateString("ko-KR", {
-                    month: "long",
-                    day: "numeric",
-                  })}{" "}
-                  수정
+              </View>
+              <View style={[s.row, { flexWrap: "nowrap", gap: 12 }]}>
+                <View
+                  accessibilityRole="progressbar"
+                  accessibilityLabel="세트 진도"
+                  accessibilityValue={{ min: 0, max: own.length, now: learnedCount }}
+                  style={[styles.heroTrack, { backgroundColor: `${colors.ink}1F` }]}
+                >
+                  <View
+                    style={{
+                      width: own.length ? `${(learnedCount / own.length) * 100}%` : 0,
+                      height: "100%",
+                      borderRadius: 99,
+                      backgroundColor: colors.ink,
+                    }}
+                  />
+                </View>
+                <Text style={[s.label, { color: colors.ink }]}>
+                  {learnedCount} / {own.length} 기억
                 </Text>
               </View>
             </View>
-            <View style={[s.row, { justifyContent: "space-between" }]}>
-              <Text style={s.h2}>카드 관리</Text>
+            <View style={[s.row, { gap: 8 }]}>
+              <Toggle label="섞기" icon="shuffle" value={shuffle} onChange={setShuffle} />
+              <Toggle
+                label="못 외운 카드만"
+                icon="rotate"
+                value={onlyUnlearned}
+                disabled={!canFilter}
+                onChange={setUnknownOnly}
+              />
+            </View>
+            <View style={[s.row, { justifyContent: "space-between", flexWrap: "nowrap", marginTop: 12 }]}>
+              <Text accessibilityRole="header" style={[s.h2, { flex: 1 }]}>
+                카드 {own.length}장
+              </Text>
               <Pressable
                 accessibilityRole="button"
-                onPress={() => nav.go({ type: "edit-set", setId })}
-                style={[s.row, { minHeight: 44 }]}
+                accessibilityLabel="카드 순서 변경"
+                accessibilityState={{ disabled: own.length < 2 }}
+                disabled={own.length < 2}
+                onPress={() => setOrdering(true)}
+                style={[styles.textAction, own.length < 2 && { opacity: 0.4 }]}
               >
-                <Icon name="pencil" size={16} />
-                <Text style={[s.label, { color: colors.primary }]}>
-                  세트 편집
-                </Text>
+                <Text style={[s.label, { color: colors.primary, fontSize: 13 }]}>순서 변경</Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="카드 추가하기"
+                onPress={() => nav.go({ type: "edit-set", setId, appendCard: true })}
+                style={[styles.textAction, s.row, { gap: 4 }]}
+              >
+                <Icon name="plus" size={16} color={colors.primary} />
+                <Text style={[s.label, { color: colors.primary, fontSize: 13 }]}>추가</Text>
               </Pressable>
             </View>
             <Field
@@ -362,45 +388,14 @@ export function SetDetail({
           </View>
         )}
       />
-      <View style={[s.dock, s.row, { flexWrap: "nowrap" }]}>
-        <View style={{ flex: 1 }}>
-          <Button
-            title="카드 추가하기"
-            icon="plus"
-            onPress={() =>
-              nav.go({ type: "edit-set", setId, appendCard: true })
-            }
-          />
-        </View>
-        <View style={{ flex: 1 }}>
-          <Button
-            title="카드 순서 변경"
-            tone="secondary"
-            disabled={own.length < 2}
-            onPress={() => setOrdering(true)}
-          />
-        </View>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="학습하기"
-          accessibilityState={{ disabled: !own.length }}
+      <View style={s.dock}>
+        <Button
+          title={own.length ? `${studyCount}장 학습 시작` : "학습 시작"}
+          icon="play"
           disabled={!own.length}
-          onPress={() => setStudyOptionsOpen(true)}
-          style={{ width: 44, height: 44, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.subtle, opacity: own.length ? 1 : 0.4 }}
-        >
-          <Icon name="play" size={20} color={colors.primary} />
-        </Pressable>
-      </View>
-      {studyOptionsOpen && (
-        <StudyOrderModal
-          title={cardSet.title}
-          onClose={() => setStudyOptionsOpen(false)}
-          onChoose={shuffle => {
-            setStudyOptionsOpen(false);
-            nav.go({ type: 'study', setId, shuffle, onlyDifficult: false });
-          }}
+          onPress={() => nav.go({ type: "study", setId, shuffle, onlyDifficult: onlyUnlearned })}
         />
-      )}
+      </View>
       {ordering && (
         <CardOrderSheet
           cards={own}
@@ -474,3 +469,59 @@ export function SetDetail({
     </>
   );
 }
+
+function Toggle({
+  label,
+  icon,
+  value,
+  disabled = false,
+  onChange,
+}: {
+  label: string;
+  icon: IconName;
+  value: boolean;
+  disabled?: boolean;
+  onChange: (value: boolean) => void;
+}) {
+  const { colors } = useUI();
+  return (
+    <Pressable
+      accessibilityRole="switch"
+      accessibilityLabel={label}
+      accessibilityState={{ checked: value, disabled }}
+      disabled={disabled}
+      onPress={() => onChange(!value)}
+      style={({ pressed }) => [
+        styles.toggle,
+        {
+          borderColor: value ? colors.ink : colors.input,
+          backgroundColor: value ? colors.ink : colors.card,
+          opacity: disabled ? 0.4 : pressed ? 0.8 : 1,
+        },
+      ]}
+    >
+      <Icon name={icon} size={16} color={value ? colors.bg : colors.ink} />
+      <Text style={{ fontSize: 14, fontWeight: value ? "700" : "500", color: value ? colors.bg : colors.ink }}>
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  hero: {
+    marginHorizontal: -16,
+    marginTop: -16,
+    paddingHorizontal: 20,
+    paddingTop: 4,
+    paddingBottom: 24,
+    borderBottomLeftRadius: 32,
+    borderBottomRightRadius: 32,
+    gap: 16,
+    marginBottom: 8,
+  },
+  heroTrack: { flex: 1, height: 8, borderRadius: 99, overflow: "hidden" },
+  iconButton: { minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center", marginRight: -10 },
+  textAction: { minHeight: 44, justifyContent: "center", paddingHorizontal: 6 },
+  toggle: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 40, paddingHorizontal: 14, borderRadius: 999, borderWidth: 1 },
+});

@@ -58,7 +58,7 @@ export const EditCardModal: React.FC<EditCardModalProps> = ({
     >
       <form onSubmit={handleSubmit} className="space-y-4">
         {errorMessage && (
-          <div className="p-3 rounded-lg bg-destructive/10 border border-destructive/20 text-destructive text-xs sm:text-sm font-medium flex items-center gap-2">
+          <div className="flex items-center gap-2 rounded-control bg-destructive-soft p-3 text-sm font-medium text-destructive">
             <AlertCircle className="w-4 h-4 shrink-0" />
             <span>{errorMessage}</span>
           </div>
@@ -122,7 +122,7 @@ export const EditCardModal: React.FC<EditCardModalProps> = ({
               variant="default"
               size="sm"
               leftIcon={<Save className="w-3.5 h-3.5" />}
-              className="h-8 text-xs font-semibold shadow-xs"
+              className="h-10"
             >
               저장하기
             </Button>
