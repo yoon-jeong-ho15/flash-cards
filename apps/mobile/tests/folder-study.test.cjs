@@ -63,9 +63,9 @@ function screenHarness(store, screen, exportName = screen, dimensions = { width:
   };
   const mocks = {
     'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' },
-    'react-native-svg': { __esModule: true, default: 'Svg', Path: 'Svg.Path', Rect: 'Svg.Rect' },
+    'react-native-svg': { __esModule: true, default: 'Svg', Path: 'Svg.Path', Rect: 'Svg.Rect', Circle: 'Svg.Circle' },
     './Typography': { Text: 'Text', TextInput: 'TextInput' },
-    './theme': { useUI: () => ({ colors: {}, s: {}, uiScale: 1, dark: false }), useThemedStyles: factory => factory({}), radius: { control: 10, card: 12, sheet: 20 } },
+    './theme': { useUI: () => ({ colors: {}, s: {}, uiScale: 1, dark: false }), useThemedStyles: factory => factory({}), surfaceBorder: () => 'transparent', radius: { control: 10, card: 12, sheet: 20 } },
     react, 'react-native': native, '../platform/runtime': { store, useStore: () => store.getState() },
     '../editor/RichText': { RichText: 'RichText' }, './CardComposer': { CardComposer: 'CardComposer' },
     './FolderPicker': { FolderPicker: 'FolderPicker' },
@@ -81,7 +81,7 @@ function screenHarness(store, screen, exportName = screen, dimensions = { width:
         navigate: delta => props.onNavigate(delta, props.cardId),
       };
     } },
-    'expo-haptics': { impactAsync: async () => {}, ImpactFeedbackStyle: { Light: 'light' } },
+    'expo-haptics': { impactAsync: async () => {}, selectionAsync: async () => {}, ImpactFeedbackStyle: { Light: 'light' } },
   };
   const module = { exports: {} };
   const deterministicMath = Object.assign(Object.create(Math), { random: () => 0 });
@@ -288,6 +288,25 @@ test('rating marks card as learned without advancing and ignores repeated taps w
     const finished = screen.render(props);
     assert.ok(text(finished).includes('모두 기억했어요!'));
     assert.ok(button(finished, '미학습 카드 다시 학습').disabled);
+  } finally { screen.cleanup(); }
+});
+
+test('study result shows the remembered share and lists the cards left to review', async () => {
+  const f = await fixture();
+  const screen = screenHarness(f.store, 'Study');
+  const props = { setId: f.first, onExit() {} };
+  try {
+    screen.render(props);
+    screen.next();
+    const finished = screen.render(props);
+    const ring = component(finished, 'ResultRing');
+    assert.deepEqual([ring.props.percent, ring.props.label], [50, '1/2']);
+    const shown = text(finished);
+    assert.ok(shown.includes('학습을 마쳤어요'));
+    assert.ok(shown.includes('전체 2장 중 1장을 기억했어요.'));
+    assert.ok(shown.includes('banana'), 'the unlearned card is listed for review');
+    assert.ok(!shown.includes('apple'), 'learned cards are not listed for review');
+    assert.equal(button(finished, '미학습 카드 다시 학습').disabled, false);
   } finally { screen.cleanup(); }
 });
 

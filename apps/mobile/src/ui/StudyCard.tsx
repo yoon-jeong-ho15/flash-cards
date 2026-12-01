@@ -21,7 +21,7 @@ import type { Card } from "../core/types";
 import { RichText } from "../editor/RichText";
 import { Icon } from "./Icon";
 import { Attachment, useImage } from "./kit";
-import { radius, useThemedStyles, useUI, type Palette } from "./theme";
+import { radius, surfaceBorder, useThemedStyles, useUI, type Palette } from "./theme";
 import { Text } from "./Typography";
 import { useSwipeMotion } from "./useSwipeMotion";
 
@@ -202,7 +202,7 @@ export function StudyCard({
           study.card,
           study.faceLayer,
           {
-            borderColor: card.learned ? colors.successBorder : colors.border,
+            borderColor: card.learned ? colors.successBorder : surfaceBorder(colors),
             transform: [
               { perspective: 1200 },
               {
@@ -325,6 +325,24 @@ export function StudyCard({
           {renderFace(true)}
         </Animated.View>
       </View>
+      {swipe.offset && !reduceMotion && (
+        <>
+          {!isFirst && (
+            <SwipeHint
+              label="이전"
+              icon="back"
+              side="left"
+              opacity={swipe.offset.interpolate({ inputRange: [0, swipe.distance * 0.35], outputRange: [0, 1], extrapolate: "clamp" })}
+            />
+          )}
+          <SwipeHint
+            label={isLast ? "결과 보기" : "다음"}
+            icon="arrow"
+            side="right"
+            opacity={swipe.offset.interpolate({ inputRange: [-swipe.distance * 0.35, 0], outputRange: [1, 0], extrapolate: "clamp" })}
+          />
+        </>
+      )}
     </View>
   );
 }
@@ -334,9 +352,9 @@ const createStyles = (colors: Palette) => StyleSheet.create({
     height: "100%",
     backgroundColor: colors.card,
     borderWidth: 1,
-    borderRadius: radius.card,
-    padding: 18,
-    boxShadow: `0px 4px 16px ${colors.shadow}`,
+    borderRadius: 28,
+    padding: 22,
+    boxShadow: `0px 2px 4px ${colors.shadowSoft}, 0px 16px 40px ${colors.shadow}`,
   },
   faceLayer: {
     position: "absolute",
@@ -395,3 +413,41 @@ const createStyles = (colors: Palette) => StyleSheet.create({
     minHeight: 42,
   },
 });
+
+/** Names where a swipe will go once the card moves far enough to uncover it. */
+function SwipeHint({
+  label,
+  icon,
+  side,
+  opacity,
+}: {
+  label: string;
+  icon: "back" | "arrow";
+  side: "left" | "right";
+  opacity: Animated.AnimatedInterpolation<number>;
+}) {
+  const { colors } = useUI();
+  return (
+    <Animated.View
+      pointerEvents="none"
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={{
+        position: "absolute",
+        top: "45%",
+        [side]: 8,
+        flexDirection: side === "left" ? "row" : "row-reverse",
+        alignItems: "center",
+        gap: 6,
+        paddingHorizontal: 14,
+        paddingVertical: 10,
+        borderRadius: 999,
+        backgroundColor: colors.primary,
+        opacity,
+      }}
+    >
+      <Icon name={icon} size={16} color={colors.onPrimary} />
+      <Text style={{ fontSize: 14, fontWeight: "700", color: colors.onPrimary }}>{label}</Text>
+    </Animated.View>
+  );
+}

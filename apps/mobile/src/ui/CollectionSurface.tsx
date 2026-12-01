@@ -75,7 +75,7 @@ export function CollectionSurface({ kind, children, style, pressed = false }: {
   const [size, setSize] = useState({ width: 0, height: 0 });
   if (kind === 'set') {
     return (
-      <View style={[s.box, { flexGrow: 1, borderColor: pressed ? colors.accentBorder : colors.border, boxShadow: pressed ? shadow.low : shadow.card }, style]}>
+      <View style={[s.box, { flexGrow: 1, boxShadow: pressed ? shadow.low : shadow.card }, pressed && { borderColor: colors.accentBorder }, style]}>
         {children}
       </View>
     );
@@ -93,8 +93,8 @@ export function CollectionSurface({ kind, children, style, pressed = false }: {
           <Svg width="100%" height="100%">
             <Path
               d={folderOutline(size.width, size.height)}
-              fill={pressed ? colors.warmPressed : colors.warmBg}
-              stroke={pressed ? colors.warmPressedBorder : colors.warmBorder}
+              fill={pressed ? colors.subtle : colors.card}
+              stroke={pressed ? colors.input : colors.border}
               strokeWidth={1}
             />
           </Svg>
@@ -118,8 +118,8 @@ export function CollectionIcon({ kind, size = 36 }: { kind: 'folder' | 'set'; si
   return (
     <View pointerEvents="none" accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
       style={{ width: size, height: size, flexShrink: 0, borderRadius: size >= 56 ? 16 : radius.control,
-        backgroundColor: kind === 'folder' ? colors.warmBg : colors.infoBg, alignItems: 'center', justifyContent: 'center' }}>
-      <Icon name={kind === 'folder' ? 'folder' : 'layers'} size={Math.round(size * 0.55)} color={kind === 'folder' ? colors.warm : colors.info} />
+        backgroundColor: kind === 'folder' ? colors.subtle : colors.pale, alignItems: 'center', justifyContent: 'center' }}>
+      <Icon name={kind === 'folder' ? 'folder' : 'layers'} size={Math.round(size * 0.55)} color={kind === 'folder' ? colors.ink : colors.primary} />
     </View>
   );
 }

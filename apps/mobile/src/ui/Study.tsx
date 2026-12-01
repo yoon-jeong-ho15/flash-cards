@@ -10,11 +10,12 @@ import React, {
 } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import type { Card, CardInput } from "../core/types";
-import { folderCards, orderedCards, orderedFolderCards } from "../core/content";
+import { folderCards, orderedCards, orderedFolderCards, plainText } from "../core/content";
 import { reconcileSession, startSession, stepSession } from "../core/study";
 import { offsetAfterTouch, type ScrollMetrics } from "../core/studyScroll";
 import { store, useStore } from "../platform/runtime";
-import { Button, Empty, Progress, ProgressRing, Sheet, confirm, showError } from "./kit";
+import { Button, Empty, Sheet, confirm, showError } from "./kit";
+import Svg, { Circle } from "react-native-svg";
 import { CardComposer, type ComposerHandle } from "./CardComposer";
 import { StudyFontSettingsModal } from "./DisplaySettings";
 import { Icon } from "./Icon";
@@ -180,86 +181,103 @@ export function Study({
       ),
     );
   };
-  if (session.finished || !current)
+  if (session.finished || !current) {
+    const percent = own.length ? Math.round((learned / own.length) * 100) : 0;
+    const remaining = own.filter((card) => !card.learned);
+    const complete = learned === own.length && own.length > 0;
     return (
-      <ScrollView contentContainerStyle={[s.page, { paddingTop: 44, gap: 24 }]}>
-        <View style={{ alignItems: "center", gap: 20 }}>
-          <View style={study.celebration}>
-            <Icon name="check" size={42} color={colors.success} />
-          </View>
-          <Text style={s.label}>
-            {source.title} · {session.round}회차
-          </Text>
-          <Text style={[s.title, { textAlign: "center" }]}>
-            {learned === own.length && own.length
-              ? "모두 기억했어요!"
-              : "학습을 마쳤어요"}
-          </Text>
-        </View>
-        <View
-          style={[
-            s.box,
-            { alignItems: "center", gap: 20, paddingVertical: 28 },
-          ]}
-        >
-          <ProgressRing
-            percent={own.length ? Math.round((learned / own.length) * 100) : 0}
-          />
-          <Text style={s.label}>세트 학습 현황 · 전체 {own.length}장</Text>
-          <View
-            style={[s.row, { width: "100%", justifyContent: "space-around" }]}
-          >
-            <View style={{ alignItems: "center", gap: 6 }}>
-              <Text style={[s.title, { color: colors.success }]}>
-                {learned}
-              </Text>
-              <Text style={s.muted}>기억했어요</Text>
-            </View>
-            <View
-              style={{ width: 1, height: 42, backgroundColor: colors.border }}
-            />
-            <View style={{ alignItems: "center", gap: 6 }}>
-              <Text style={[s.title, { color: colors.warm }]}>
-                {own.length - learned}
-              </Text>
-              <Text style={s.muted}>다시 볼 카드</Text>
-            </View>
+      <ScrollView contentContainerStyle={[s.page, { paddingTop: 40, gap: 24 }]}>
+        <View style={{ alignItems: "center", gap: 18 }}>
+          <ResultRing percent={percent} label={`${learned}/${own.length}`} />
+          <View style={{ alignItems: "center", gap: 6 }}>
+            <Text style={s.label}>
+              {source.title} · {session.round}회차
+            </Text>
+            <Text style={[s.title, { textAlign: "center" }]}>
+              {complete ? "모두 기억했어요!" : "학습을 마쳤어요"}
+            </Text>
+            <Text style={[s.muted, { textAlign: "center" }]}>
+              {complete
+                ? "모든 카드를 기억했어요. 가끔 다시 복습해 주세요."
+                : `전체 ${own.length}장 중 ${learned}장을 기억했어요.`}
+            </Text>
           </View>
         </View>
-        <Button
-          title="미학습 카드 다시 학습"
-          disabled={learned === own.length}
-          onPress={() => restart(true)}
-        />
-        <Button
-          title="전체 카드 다시 학습"
-          tone="secondary"
-          disabled={!own.length}
-          onPress={() => restart(false)}
-        />
-        {Boolean(current) && (
-          <Button
-            title="현재 카드로 돌아가기"
-            tone="secondary"
-            onPress={() =>
-              setSession((previous) => ({ ...previous, finished: false }))
-            }
-          />
+        <View style={[s.row, { flexWrap: "nowrap", gap: 10 }]}>
+          <View style={study.stat}>
+            <Text style={s.muted}>기억했어요</Text>
+            <Text style={[s.h2, { fontSize: 20, color: colors.success }]}>{learned}장</Text>
+          </View>
+          <View style={study.stat}>
+            <Text style={s.muted}>다시 볼 카드</Text>
+            <Text style={[s.h2, { fontSize: 20, color: colors.warm }]}>{remaining.length}장</Text>
+          </View>
+        </View>
+        {remaining.length > 0 && (
+          <View style={{ gap: 10 }}>
+            <Text accessibilityRole="header" style={s.h2}>다시 볼 카드</Text>
+            <View style={study.reviewList}>
+              {remaining.slice(0, 5).map((card, index) => (
+                <View key={card.id} style={[study.reviewRow, index > 0 && study.reviewDivider]}>
+                  <View style={study.reviewDot} />
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <Text numberOfLines={1} style={[s.text, { fontWeight: "600" }]}>
+                      {plainText(card.termRichText) || "내용 없음"}
+                    </Text>
+                    <Text numberOfLines={1} style={s.muted}>
+                      {plainText(card.definitionRichText)}
+                    </Text>
+                  </View>
+                </View>
+              ))}
+              {remaining.length > 5 && (
+                <Text style={[s.caption, { padding: 12, textAlign: "center" }]}>
+                  외 {remaining.length - 5}장
+                </Text>
+              )}
+            </View>
+          </View>
         )}
-        <Button
-          title={folderId !== undefined ? "폴더로 돌아가기" : "세트로 돌아가기"}
-          tone="secondary"
-          onPress={onExit}
-        />
+        <View style={{ gap: 10 }}>
+          <Button
+            title="미학습 카드 다시 학습"
+            icon="rotate"
+            disabled={learned === own.length}
+            onPress={() => restart(true)}
+          />
+          <Button
+            title="전체 카드 다시 학습"
+            tone="secondary"
+            disabled={!own.length}
+            onPress={() => restart(false)}
+          />
+          {Boolean(current) && (
+            <Button
+              title="현재 카드로 돌아가기"
+              tone="secondary"
+              onPress={() =>
+                setSession((previous) => ({ ...previous, finished: false }))
+              }
+            />
+          )}
+          <Button
+            title={folderId !== undefined ? "폴더로 돌아가기" : "세트로 돌아가기"}
+            tone="secondary"
+            onPress={onExit}
+          />
+        </View>
       </ScrollView>
     );
+  }
   const last = session.index === session.ids.length - 1;
-  const navigate = (delta: -1 | 1, sourceId: string) =>
+  const navigate = (delta: -1 | 1, sourceId: string) => {
+    void Haptics.selectionAsync().catch(() => {});
     setSession((previous) =>
       !previous.finished && previous.ids[previous.index] === sourceId
         ? stepSession(previous, delta)
         : previous,
     );
+  };
   const rate = (known: boolean) => {
     if (
       ratingInFlight.current ||
@@ -319,42 +337,34 @@ export function Study({
             onPress={onExit}
             style={study.smallButton}
           >
-            <Icon name="close" size={22} color={colors.icon} />
+            <Icon name="close" size={22} color={colors.ink} />
           </Pressable>
-          <View style={{ flex: 1, alignItems: "center", gap: 3 }}>
-            <Text numberOfLines={1} style={[s.text, { fontWeight: "700" }]}>
-              {source.title}
-            </Text>
-            <Text style={s.label}>
-              {shuffle ? "랜덤 학습" : "플래시카드"} · {session.round}회차
-            </Text>
+          <View
+            accessibilityRole="progressbar"
+            accessibilityLabel="학습 진행"
+            accessibilityValue={{ min: 0, max: session.ids.length, now: session.index + 1 }}
+            style={study.track}
+          >
+            <View style={[study.trackFill, { width: `${((session.index + 1) / session.ids.length) * 100}%` }]} />
           </View>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-            <Text accessibilityLiveRegion="polite" style={study.badge}>
-              카드 {session.index + 1}/{session.ids.length}
-            </Text>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="학습 설정"
-              disabled={busy || editing}
-              onPress={() => setSettingsOpen(true)}
-              style={study.smallButton}
-            >
-              <Icon name="settings" size={20} color={colors.icon} />
-            </Pressable>
-          </View>
+          <Text accessibilityLiveRegion="polite" style={study.badge}>
+            카드 {session.index + 1}/{session.ids.length}
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="학습 설정"
+            disabled={busy || editing}
+            onPress={() => setSettingsOpen(true)}
+            style={study.smallButton}
+          >
+            <Icon name="settings" size={20} color={colors.icon} />
+          </Pressable>
         </View>
-        <View style={{ paddingHorizontal: 20, paddingTop: 8, gap: 10 }}>
-          <Progress
-            learned={session.index}
-            total={session.ids.length}
-            compact
-          />
-          <View style={[s.row, { justifyContent: "space-between" }]}>
-            <Text style={[s.label, { color: colors.success }]}>
-              기억한 카드 {learned}장
-            </Text>
-          </View>
+        <View style={[s.row, study.meta]}>
+          <Text numberOfLines={1} style={[s.label, { flex: 1 }]}>
+            {source.title} · {shuffle ? "랜덤" : "순서대로"} · {session.round}회차
+          </Text>
+          <Text style={[s.label, { color: colors.success }]}>기억 {learned}장</Text>
         </View>
         <View style={study.page}>
           {folderId !== undefined && currentSet && (
@@ -362,6 +372,9 @@ export function Study({
               현재 세트: {currentSet.title}
             </Text>
           )}
+          <View style={{ flex: 1 }}>
+          <View pointerEvents="none" style={[study.stackLayer, { left: 24, right: 24, top: 18, bottom: -16, opacity: 0.45 }]} />
+          <View pointerEvents="none" style={[study.stackLayer, { left: 12, right: 12, top: 9, bottom: -8, opacity: 0.7 }]} />
           <StudyCard
             ref={cardView}
             card={current}
@@ -381,6 +394,7 @@ export function Study({
             onTouchActiveChange={setCardTouch}
             onVerticalOverflow={scrollPageBy}
           />
+          </View>
         </View>
         <View style={study.dock}>
           <View
@@ -401,6 +415,9 @@ export function Study({
             >
               <Icon name="back" size={20} color={colors.icon} />
             </Pressable>
+            <Text style={[s.caption, { flex: 1, textAlign: "center" }]}>
+              카드를 옆으로 밀어서 넘길 수 있어요
+            </Text>
 
             <Pressable
               accessibilityRole="button"
@@ -416,6 +433,7 @@ export function Study({
             <View style={{ flex: 1 }}>
               <Button
                 title="다시 볼게요"
+                icon="rotate"
                 tone="secondary"
                 disabled={busy || controlsLocked}
                 onPress={() => rate(false)}
@@ -426,7 +444,7 @@ export function Study({
                 title={current.learned ? "몰라요" : "알아요"}
                 icon={current.learned ? "close" : "check"}
                 iconPosition="end"
-                tone={current.learned ? "secondary" : "primary"}
+                tone={current.learned ? "secondary" : "success"}
                 disabled={busy || controlsLocked}
                 busy={busy}
                 onPress={() => rate(true)}
@@ -442,10 +460,56 @@ export function Study({
     </>
   );
 }
+function ResultRing({ percent, label }: { percent: number; label: string }) {
+  const { colors, s } = useUI();
+  const r = 54;
+  const circumference = 2 * Math.PI * r;
+  return (
+    <View
+      accessible
+      accessibilityLabel={`기억한 카드 ${label}, ${percent}%`}
+      style={{ width: 132, height: 132, alignItems: "center", justifyContent: "center" }}
+    >
+      <Svg width={132} height={132} viewBox="0 0 132 132" style={{ position: "absolute" }}>
+        <Circle cx={66} cy={66} r={r} fill="none" stroke={colors.track} strokeWidth={12} />
+        {percent > 0 && (
+          <Circle
+            cx={66}
+            cy={66}
+            r={r}
+            fill="none"
+            stroke={colors.success}
+            strokeWidth={12}
+            strokeLinecap="round"
+            strokeDasharray={`${(circumference * percent) / 100} ${circumference}`}
+            transform="rotate(-90 66 66)"
+          />
+        )}
+      </Svg>
+      <Text style={[s.title, { fontSize: 28 }]}>{label}</Text>
+      <Text style={s.caption}>기억</Text>
+    </View>
+  );
+}
 const createStyles = (colors: Palette) => StyleSheet.create({
+  track: {
+    flex: 1,
+    height: 6,
+    borderRadius: 99,
+    backgroundColor: colors.track,
+    overflow: "hidden",
+  },
+  trackFill: { height: "100%", borderRadius: 99, backgroundColor: colors.primary },
+  meta: { paddingHorizontal: 20, flexWrap: "nowrap" },
+  stackLayer: { position: "absolute", borderRadius: 28, backgroundColor: colors.card },
+  stat: { flex: 1, backgroundColor: colors.card, borderRadius: radius.card, padding: 14, gap: 2 },
+  reviewList: { backgroundColor: colors.card, borderRadius: radius.card, overflow: "hidden" },
+  reviewRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingVertical: 12 },
+  reviewDivider: { borderTopWidth: 1, borderColor: colors.border },
+  reviewDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.warm },
   bar: {
-    paddingHorizontal: 18,
-    paddingVertical: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
@@ -485,20 +549,10 @@ const createStyles = (colors: Palette) => StyleSheet.create({
     gap: 10,
   },
   navButton: {
-    width: 46,
+    width: 44,
     height: 44,
-    borderRadius: radius.control,
+    borderRadius: radius.pill,
     backgroundColor: colors.card,
-    borderWidth: 1,
-    borderColor: colors.border,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  celebration: {
-    width: 96,
-    height: 96,
-    borderRadius: 24,
-    backgroundColor: colors.successBg,
     alignItems: "center",
     justifyContent: "center",
   },

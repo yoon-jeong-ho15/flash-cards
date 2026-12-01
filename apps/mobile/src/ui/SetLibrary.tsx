@@ -110,7 +110,7 @@ export function SetLibrary({
               <View style={[s.row, { flexWrap: 'nowrap' }]}>
                 <View style={{ flex: 1, gap: 6 }}>
                   <View style={s.row}>
-                    <Icon name="folder" color={colors.warm} />
+                    <Icon name="folder" color={colors.icon} />
                     <Text style={s.label}>내 폴더</Text>
                   </View>
                   <Text style={s.title}>{currentFolder.title}</Text>

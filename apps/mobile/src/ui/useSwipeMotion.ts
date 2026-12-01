@@ -409,5 +409,8 @@ export function useSwipeMotion({
     isMoving: () => phase.current !== "idle",
     onDrag: (event: CardDrag, sourceId: string) => drag(event, sourceId, "web"),
     style,
+    /** Horizontal card offset, for direction hints that follow the finger. */
+    offset: x,
+    distance,
   };
 }
