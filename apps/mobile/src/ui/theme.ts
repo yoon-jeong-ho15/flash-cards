@@ -4,79 +4,99 @@ import { useAppearance } from '../platform/appearance';
 import { lightColors, darkColors, type Palette } from './palette';
 export { type Palette } from './palette';
 export const colors = lightColors;
-export const radius = { control: 10, card: 12, sheet: 20 };
-const createStyles = (colors: Palette) => StyleSheet.create({
-  page: {
-    paddingHorizontal: 16,
-    paddingTop: 16,
-    paddingBottom: 24,
-    gap: 14,
-    width: "100%",
-    maxWidth: 720,
-    alignSelf: "center",
-  },
-  title: {
-    fontSize: 24,
-    lineHeight: 32,
-    letterSpacing: -0.8,
-    fontWeight: "700",
-    color: colors.ink,
-  },
-  h2: {
-    fontSize: 16,
-    lineHeight: 24,
-    letterSpacing: -0.4,
-    fontWeight: "700",
-    color: colors.ink,
-  },
-  text: { fontSize: 15, lineHeight: 22, color: colors.ink },
-  muted: { fontSize: 13, lineHeight: 20, color: colors.muted },
-  label: {
-    fontSize: 12,
-    lineHeight: 18,
-    fontWeight: "600",
-    color: colors.muted,
-  },
-  row: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 },
-  box: {
-    backgroundColor: colors.card,
-    borderColor: colors.border,
-    borderWidth: 1,
-    padding: 14,
-    borderRadius: radius.card,
-    boxShadow: `0px 1px 2px ${colors.shadow}`,
-    gap: 10,
-  },
-  input: {
-    minHeight: 44,
-    borderWidth: 1,
-    borderColor: colors.input,
-    backgroundColor: colors.card,
-    borderRadius: radius.control,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    color: colors.ink,
-    fontSize: 15,
-  },
-  dock: {
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderTopWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.card,
-    gap: 10,
-  },
-  error: { color: colors.red, fontSize: 14, lineHeight: 22 },
+
+/** Corner radii: controls (buttons, inputs), cards, bottom sheets, and fully rounded pills. */
+export const radius = { control: 14, card: 18, sheet: 28, pill: 999 };
+
+/** 4-point spacing scale. Prefer these over ad-hoc numbers for padding, margins, and gaps. */
+export const space = { xxs: 2, xs: 4, sm: 8, md: 12, lg: 16, xl: 20, xxl: 24, xxxl: 32 };
+
+/** Type scale. Line heights stay on the 4-point grid; uiScale is applied by Typography. */
+export const type = {
+  display: { fontSize: 30, lineHeight: 38, letterSpacing: -1, fontWeight: '800' },
+  title: { fontSize: 24, lineHeight: 32, letterSpacing: -0.8, fontWeight: '800' },
+  h2: { fontSize: 17, lineHeight: 24, letterSpacing: -0.4, fontWeight: '700' },
+  body: { fontSize: 15, lineHeight: 22 },
+  muted: { fontSize: 13, lineHeight: 20 },
+  label: { fontSize: 12, lineHeight: 16, fontWeight: '700' },
+  caption: { fontSize: 11, lineHeight: 16, fontWeight: '600' },
+} as const;
+
+/** Layered shadows: surfaces separate from the background by elevation, not outlines. */
+export const elevation = (colors: Palette) => ({
+  none: 'none',
+  low: `0px 1px 2px ${colors.shadow}`,
+  card: `0px 1px 2px ${colors.shadow}, 0px 4px 14px ${colors.shadowSoft}`,
+  raised: `0px 2px 4px ${colors.shadow}, 0px 12px 28px ${colors.shadowSoft}`,
 });
+
+const createStyles = (colors: Palette) => {
+  const shadow = elevation(colors);
+  return StyleSheet.create({
+    page: {
+      paddingHorizontal: space.lg,
+      paddingTop: space.lg,
+      paddingBottom: space.xxl,
+      gap: space.lg,
+      width: '100%',
+      maxWidth: 720,
+      alignSelf: 'center',
+    },
+    display: { ...type.display, color: colors.ink },
+    title: { ...type.title, color: colors.ink },
+    h2: { ...type.h2, color: colors.ink },
+    text: { ...type.body, color: colors.ink },
+    muted: { ...type.muted, color: colors.muted },
+    label: { ...type.label, color: colors.muted },
+    caption: { ...type.caption, color: colors.muted },
+    row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.sm },
+    box: {
+      backgroundColor: colors.card,
+      borderColor: colors.border,
+      borderWidth: 1,
+      padding: space.lg,
+      borderRadius: radius.card,
+      boxShadow: shadow.card,
+      gap: space.md,
+    },
+    input: {
+      minHeight: 48,
+      borderWidth: 1.5,
+      borderColor: 'transparent',
+      backgroundColor: colors.subtle,
+      borderRadius: radius.control,
+      paddingHorizontal: space.lg,
+      paddingVertical: space.md,
+      color: colors.ink,
+      fontSize: 15,
+    },
+    dock: {
+      paddingHorizontal: space.lg,
+      paddingVertical: space.md,
+      backgroundColor: colors.card,
+      boxShadow: `0px -1px 0px ${colors.border}, 0px -6px 20px ${colors.shadowSoft}`,
+      gap: space.md,
+    },
+    error: { color: colors.red, fontSize: 14, lineHeight: 22 },
+  });
+};
 
 export const s = createStyles(lightColors);
 const lightStyles = s;
 const darkStyles = createStyles(darkColors);
+const lightElevation = elevation(lightColors);
+const darkElevation = elevation(darkColors);
 export function useUI() {
   const settings = useAppearance();
   const system = useColorScheme();
   const dark = settings.theme === 'dark' || (settings.theme === 'system' && system === 'dark');
-  return { colors: dark ? darkColors : lightColors, s: dark ? darkStyles : lightStyles, dark, uiScale: settings.uiScale };
+  return {
+    colors: dark ? darkColors : lightColors,
+    s: dark ? darkStyles : lightStyles,
+    shadow: dark ? darkElevation : lightElevation,
+    dark,
+    uiScale: settings.uiScale,
+  };
 }
 export function useThemedStyles<T>(factory: (colors: Palette) => T): T {
   const { colors } = useUI();

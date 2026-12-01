@@ -101,7 +101,7 @@ export function Dashboard({
             weekday: 'long',
           }).format(new Date())}
         </Text>
-        <Text style={s.title}>
+        <Text style={s.display}>
           {user?.displayName ? `${user.displayName}님,` : '반가워요,'}
           {'\n'}오늘도 하나씩 기억해요
           <Text style={{ color: colors.primary }}>.</Text>
@@ -131,7 +131,7 @@ export function Dashboard({
               index > 0 && { borderLeftWidth: 1, borderColor: colors.border },
             ]}
           >
-            <Text style={[s.h2, { fontSize: 22, lineHeight: 28, color }]}>
+            <Text style={[s.title, { color }]}>
               {value}
             </Text>
             <Text style={s.label}>{label}</Text>
@@ -244,22 +244,20 @@ const createStyles = (colors: Palette) =>
   StyleSheet.create({
     searchBar: {
       backgroundColor: colors.card,
-      borderWidth: 1,
-      borderColor: colors.input,
-      paddingHorizontal: 14,
-      minHeight: 44,
-      borderRadius: radius.control,
+      boxShadow: `0px 1px 2px ${colors.shadow}, 0px 4px 14px ${colors.shadowSoft}`,
+      paddingHorizontal: 16,
+      minHeight: 52,
+      borderRadius: radius.pill,
       flexDirection: 'row',
       alignItems: 'center',
       gap: 12,
     },
     statsCard: {
       flexDirection: 'row',
-      paddingVertical: 12,
+      paddingVertical: 16,
       backgroundColor: colors.card,
       borderRadius: radius.card,
-      borderWidth: 1,
-      borderColor: colors.border,
+      boxShadow: `0px 1px 2px ${colors.shadow}, 0px 4px 14px ${colors.shadowSoft}`,
     },
     statColumn: {
       flex: 1,

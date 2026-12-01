@@ -139,17 +139,17 @@ export default function App() {
   return <SafeAreaProvider><SafeAreaView edges={['top', 'left', 'right']} style={{ flex: 1, backgroundColor: colors.bg }}><StatusBar style={dark ? "light" : "dark"} /><KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}><ErrorBoundary><ImageProvider><Bootstrap /></ImageProvider></ErrorBoundary></KeyboardAvoidingView></SafeAreaView></SafeAreaProvider>;
 }
 const createStyles = (colors: Palette) => StyleSheet.create({
-  header: { paddingHorizontal: 16, minHeight: 56, paddingVertical: 6, gap: 10, flexDirection: 'row', alignItems: 'center', backgroundColor: colors.bg, borderBottomWidth: 1, borderBottomColor: colors.border },
-  headerTitle: { color: colors.ink, fontSize: 18, letterSpacing: -0.5, fontWeight: '700' },
+  header: { paddingHorizontal: 16, minHeight: 56, paddingVertical: 6, gap: 10, flexDirection: 'row', alignItems: 'center', backgroundColor: colors.bg, borderBottomWidth: 1, borderBottomColor: 'transparent' },
+  headerTitle: { color: colors.ink, fontSize: 19, letterSpacing: -0.6, fontWeight: '800' },
   brand: { width: 32, height: 32, borderRadius: radius.control, backgroundColor: colors.primary, justifyContent: 'center', alignItems: 'center' },
   iconButton: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center', marginLeft: -10 },
-  avatar: { width: 38, height: 38, borderRadius: 19, backgroundColor: colors.pale, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.accentBorder },
+  avatar: { width: 38, height: 38, borderRadius: radius.pill, backgroundColor: colors.pale, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.accentBorder },
   statusDot: { position: 'absolute', bottom: -1, right: -1, width: 10, height: 10, borderRadius: 5, borderWidth: 2, borderColor: colors.bg },
   notice: { paddingHorizontal: 16, paddingVertical: 6, backgroundColor: colors.warmBg },
-  tabArea: { backgroundColor: colors.card, borderTopWidth: 1, borderColor: colors.border },
+  tabArea: { backgroundColor: colors.card, boxShadow: `0px -1px 0px ${colors.border}, 0px -4px 16px ${colors.shadowSoft}` },
   tabs: { width: '100%', maxWidth: 720, alignSelf: 'center', flexDirection: 'row', paddingHorizontal: 10, paddingTop: 5, paddingBottom: 4, alignItems: 'center' },
   tab: { flex: 1, minHeight: 56, gap: 4, alignItems: 'center', justifyContent: 'center' },
-  tabIcon: { width: 48, height: 32, borderRadius: radius.control, alignItems: 'center', justifyContent: 'center' },
-  studyTabIcon: { width: 52, height: 36, borderRadius: 12, backgroundColor: colors.primary, boxShadow: `0px 2px 6px ${colors.ring}` },
+  tabIcon: { width: 52, height: 32, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
+  studyTabIcon: { width: 52, height: 36, borderRadius: radius.pill, backgroundColor: colors.primary, boxShadow: `0px 2px 6px ${colors.ring}` },
   studyTabSelected: { boxShadow: `0px 0px 0px 3px ${colors.ring}` },
 });
