@@ -5,6 +5,7 @@
   "scripts": {
     "start": "pnpm build:editor && expo start --go",
     "android": "pnpm build:editor && node scripts/android.cjs",
+    "android:release": "pnpm build:editor && node scripts/android-release.cjs",
     "ios": "pnpm build:editor && expo run:ios",
     "build:editor": "node scripts/build-editor.cjs",
     "typecheck": "tsc --noEmit",
