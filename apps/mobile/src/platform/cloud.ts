@@ -80,7 +80,7 @@ async function uploadEmbeddedImages(card: Card, uid: string, active: () => boole
 }
 function readCard(id: string, data: DocumentData, uid: string): Card {
   return {
-    id, userId: uid, setId: data.setId || '', order: data.order == null ? undefined : Number(data.order),
+    id, userId: uid, setId: data.setId || data.deckId || '', order: data.order == null ? undefined : Number(data.order),
     termRichText: data.termRichText || '', definitionRichText: data.definitionRichText || '',
     learned: Boolean(data.learned), frontImageUrl: data.frontImageUrl || undefined,
     backImageUrl: data.backImageUrl || data.imageUrl || undefined,

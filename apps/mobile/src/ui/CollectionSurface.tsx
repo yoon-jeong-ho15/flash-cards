@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
-import Svg, { Path, Rect } from 'react-native-svg';
-import { radius, useUI } from './theme';
+import Svg, { Path } from 'react-native-svg';
+import { radius, space, useUI } from './theme';
 import { Icon } from './Icon';
 import { Text } from './Typography';
 import { Progress } from './kit';
@@ -16,18 +16,25 @@ export function SetSummary({ title, count, learned, detail, description, pressed
   hideDetails?: boolean;
 }) {
   const { colors, s } = useUI();
+  const complete = count > 0 && learned === count;
   return (
-    <CollectionSurface kind="set" pressed={pressed} style={{ minHeight: 152, padding: 10, gap: 8 }}>
-      <SetCardHeader title={title} pressed={pressed} />
-      <View style={{ flex: 1, gap: 4 }}>
-        {hideDetails ? <View style={{ minHeight: 18 }} /> : (
-          <Text style={[s.muted, { fontSize: 12, lineHeight: 18 }]}>{detail || (count ? `카드 ${count}장 · 기억한 카드 ${learned}장` : '학습할 카드가 없어요')}</Text>
+    <CollectionSurface kind="set" pressed={pressed} style={{ minHeight: 152, gap: space.sm }}>
+      <View style={[s.row, { flexWrap: 'nowrap', alignItems: 'flex-start', gap: space.sm }]}>
+        <Text numberOfLines={2} style={[s.h2, { flex: 1, fontSize: 16, lineHeight: 22 }]}>{title}</Text>
+        <CollectionIcon kind="set" size={28} />
+      </View>
+      <View style={{ flex: 1, gap: space.xs }}>
+        {!hideDetails && (
+          <Text numberOfLines={1} style={s.caption}>{detail || (count ? `카드 ${count}장` : '학습할 카드가 없어요')}</Text>
         )}
         {Boolean(description) && <Text numberOfLines={2} style={s.muted}>{description}</Text>}
       </View>
-      <Text style={[s.label, { fontSize: 11, color: count && learned === count ? colors.success : colors.muted }]}>
-        {count && learned === count ? '학습 완료' : `${learned}/${count} 학습`}
-      </Text>
+      <View style={[s.row, { justifyContent: 'space-between', flexWrap: 'nowrap' }]}>
+        <View style={{ paddingHorizontal: space.sm, paddingVertical: space.xxs, borderRadius: radius.pill, backgroundColor: complete ? colors.successBg : colors.subtle }}>
+          <Text style={[s.caption, { color: complete ? colors.success : colors.ink }]}>{complete ? '학습 완료' : `카드 ${count}장`}</Text>
+        </View>
+        {!complete && count > 0 && <Text style={[s.caption, { color: colors.success }]}>{learned}장 기억</Text>}
+      </View>
       <Progress learned={learned} total={count} compact />
     </CollectionSurface>
   );
@@ -57,52 +64,39 @@ function folderOutline(width: number, height: number) {
   ].join(' ');
 }
 
-/** Warm folders and blue set edges keep collection types easy to recognize. */
+/** Folders keep their tabbed outline; sets are clean elevated cards. */
 export function CollectionSurface({ kind, children, style, pressed = false }: {
   kind: 'folder' | 'set';
   pressed?: boolean;
   children: React.ReactNode;
   style?: StyleProp<ViewStyle>;
 }) {
-  const { colors, s } = useUI();
-  const folder = kind === 'folder';
+  const { colors, s, shadow } = useUI();
   const [size, setSize] = useState({ width: 0, height: 0 });
+  if (kind === 'set') {
+    return (
+      <View style={[s.box, { flexGrow: 1, borderColor: pressed ? colors.accentBorder : colors.border, boxShadow: pressed ? shadow.low : shadow.card }, style]}>
+        {children}
+      </View>
+    );
+  }
   return (
     <View
       onLayout={({ nativeEvent: { layout } }) => {
         setSize((previous) => previous.width === layout.width && previous.height === layout.height
           ? previous : { width: layout.width, height: layout.height });
       }}
-      style={{ flexGrow: 1, width: folder ? '100%' : '92%', alignSelf: 'center',
-        paddingTop: folder ? 8 : 0, paddingBottom: folder ? 0 : 8, paddingRight: folder ? 0 : 8 }}
+      style={{ flexGrow: 1, width: '100%', alignSelf: 'center', paddingTop: 8 }}
     >
       <View pointerEvents="none" accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={StyleSheet.absoluteFill}>
         {size.width > 0 && size.height > 0 && (
           <Svg width="100%" height="100%">
-            {folder ? (
-              <Path
-                d={folderOutline(size.width, size.height)}
-                fill={pressed ? colors.warmPressed : colors.warmBg}
-                stroke={pressed ? colors.warmPressedBorder : colors.warmBorder}
-                strokeWidth={1}
-              />
-            ) : (
-              // Draw back to front, leaving two visible edges at four-point intervals.
-              [8, 4, 0].map((offset) => (
-                <Rect
-                  key={offset}
-                  x={offset + 0.5}
-                  y={offset + 0.5}
-                  width={Math.max(0, size.width - 9)}
-                  height={Math.max(0, size.height - 9)}
-                  rx={radius.card}
-                  ry={radius.card}
-                  fill={offset === 0 ? (pressed ? colors.infoBg : colors.card) : colors.infoBg}
-                  stroke={offset === 0 && pressed ? colors.info : colors.infoBorder}
-                  strokeWidth={1}
-                />
-              ))
-            )}
+            <Path
+              d={folderOutline(size.width, size.height)}
+              fill={pressed ? colors.warmPressed : colors.warmBg}
+              stroke={pressed ? colors.warmPressedBorder : colors.warmBorder}
+              strokeWidth={1}
+            />
           </Svg>
         )}
       </View>
@@ -114,28 +108,6 @@ export function CollectionSurface({ kind, children, style, pressed = false }: {
       ]}>
         {children}
       </View>
-    </View>
-  );
-}
-
-/** Full-width heading for the compact set cards, whose content padding is 10. */
-export function SetCardHeader({ title, pressed = false }: { title: string; pressed?: boolean }) {
-  const { colors, s } = useUI();
-  return (
-    <View style={{
-      marginTop: -10,
-      marginHorizontal: -10,
-      paddingHorizontal: 10,
-      paddingVertical: 8,
-      minHeight: 40,
-      justifyContent: 'center',
-      borderTopLeftRadius: radius.card - 1,
-      borderTopRightRadius: radius.card - 1,
-      borderBottomWidth: 1,
-      borderBottomColor: colors.infoBorder,
-      backgroundColor: pressed ? colors.infoPressed : colors.infoBg,
-    }}>
-      <Text numberOfLines={2} style={[s.h2, { fontSize: 14, lineHeight: 20, color: colors.info }]}>{title}</Text>
     </View>
   );
 }

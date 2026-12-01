@@ -12,6 +12,39 @@ const message = (error: unknown) => error instanceof Error ? error.message : '�
 const snapshotOf = (s: State): Snapshot => ({ folders: s.folders, sets: s.sets, cards: s.cards,
   imageCache: s.imageCache, cardConflicts: s.cardConflicts, outbox: s.outbox, revision: s.revision, preferences: s.preferences });
 
+const unreadable = '기기에 저장된 데이터를 읽을 수 없습니다. 저장소를 확인한 뒤 다시 시도해 주세요.';
+type LegacyPreferences = Preferences & { lastStudiedDeckId?: string; deckSort?: Preferences['setSort']; folderDeckSort?: Preferences['folderSetSort'] };
+type LegacySnapshot = Omit<Partial<Snapshot>, 'preferences'> & { decks?: Snapshot['sets']; preferences?: LegacyPreferences };
+const withSetId = (card: Card & { deckId?: string }): Card => {
+  if (!('deckId' in card)) return card;
+  const { deckId, ...rest } = card;
+  return { ...rest, setId: rest.setId ?? deckId ?? '' };
+};
+/** Reads a stored snapshot, upgrading data saved before decks were renamed to sets. */
+export function parseSnapshot(raw: string): Snapshot {
+  const { decks, preferences: legacyPreferences = {}, ...rest } = JSON.parse(raw) as LegacySnapshot;
+  const { lastStudiedDeckId, deckSort, folderDeckSort, ...preferences } = legacyPreferences;
+  const outbox = rest.outbox && Object.fromEntries(Object.entries(rest.outbox).map(([key, operation]) =>
+    (operation.kind as string) === 'decks'
+      ? [`sets:${operation.id}`, { ...operation, kind: 'sets' as const }]
+      : [key, operation]));
+  const snapshot = {
+    ...rest,
+    sets: rest.sets ?? decks,
+    cards: Array.isArray(rest.cards) ? rest.cards.map(withSetId) : rest.cards,
+    cardConflicts: rest.cardConflicts && Object.fromEntries(Object.entries(rest.cardConflicts).map(([id, card]) => [id, withSetId(card)])),
+    outbox,
+    preferences: {
+      ...preferences,
+      ...(preferences.lastStudiedSetId ?? lastStudiedDeckId ? { lastStudiedSetId: preferences.lastStudiedSetId ?? lastStudiedDeckId } : {}),
+      ...(preferences.setSort ?? deckSort ? { setSort: preferences.setSort ?? deckSort } : {}),
+      ...(preferences.folderSetSort ?? folderDeckSort ? { folderSetSort: preferences.folderSetSort ?? folderDeckSort } : {}),
+    },
+  } as Snapshot;
+  if (!kinds.every(k => Array.isArray(snapshot[k])) || !snapshot.outbox || !Number.isFinite(snapshot.revision)) throw new Error(unreadable);
+  return snapshot;
+}
+
 /** Serialized durable mutations. No UI or network write is acknowledged before local persistence. */
 export class FlashcardStore {
   private state: State = { ...emptySnapshot(), user: null, ready: false, online: true,
@@ -45,10 +78,7 @@ export class FlashcardStore {
       this.publish({ ...emptySnapshot(), user, session, ready: false, error: null, status: 'offline', lastSyncedAt: null });
       try {
         const raw = await this.storage.getItem(accountKey(user?.uid));
-        const saved: Snapshot = raw ? JSON.parse(raw) : emptySnapshot();
-        if (!kinds.every(k => Array.isArray(saved[k])) || !saved.outbox || !Number.isFinite(saved.revision)) {
-          throw new Error('기기에 저장된 데이터를 읽을 수 없습니다. 저장소를 확인한 뒤 다시 시도해 주세요.');
-        }
+        const saved: Snapshot = raw ? parseSnapshot(raw) : emptySnapshot();
         this.publish({ folders: saved.folders, sets: saved.sets, cards: saved.cards,
           imageCache: saved.imageCache || {}, cardConflicts: saved.cardConflicts || {}, revision: saved.revision, outbox: saved.outbox, preferences: saved.preferences || {}, ready: true });
       } catch (error) { this.publish({ error: message(error) }); throw error; }
@@ -250,11 +280,8 @@ export class FlashcardStore {
               recorded = true;
               const raw = await this.storage.getItem(accountKey(uid));
               const next: Snapshot = raw
-                ? JSON.parse(raw)
+                ? parseSnapshot(raw)
                 : (this.state.ready && this.state.user?.uid === uid ? snapshotOf(this.state) : emptySnapshot());
-              if (!kinds.every(k => Array.isArray(next[k])) || !next.outbox || !Number.isFinite(next.revision)) {
-                throw new Error('기기에 저장된 데이터를 읽을 수 없습니다. 저장소를 확인한 뒤 다시 시도해 주세요.');
-              }
               const outbox = { ...next.outbox };
               let cards = next.cards;
               const baseConflicts = next.cardConflicts || {};

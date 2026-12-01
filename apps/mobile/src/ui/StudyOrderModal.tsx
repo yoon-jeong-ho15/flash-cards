@@ -13,7 +13,7 @@ export function StudyOrderModal({ title, onClose, onChoose }: {
   const { colors, s } = useUI();
   return (
     <Modal transparent animationType="fade" onRequestClose={onClose}>
-      <View style={{ flex: 1, backgroundColor: '#09090B66' }}>
+      <View style={{ flex: 1, backgroundColor: colors.overlay }}>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="학습 순서 선택 닫기"

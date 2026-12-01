@@ -1,12 +1,44 @@
 import { store, useStore } from '../platform/runtime';
 import { Text, TextInput } from './Typography';
-import React, { createContext, useContext, useState } from "react";
-import { ActivityIndicator, Alert, Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, View, type TextInputProps } from 'react-native';
+import React, { createContext, useContext, useRef, useState } from "react";
+import { ActivityIndicator, Alert, Animated, Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, View, type PressableProps, type StyleProp, type TextInputProps, type ViewStyle } from 'react-native';
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { Icon, type IconName } from "./Icon";
-import { radius, useUI } from "./theme";
+import { radius, space, useUI } from "./theme";
 export { colors, s, useUI } from "./theme";
+/** Pressable that springs down slightly while held, the shared touch feedback for tappable surfaces. */
+export function PressableScale({
+  children,
+  style,
+  scaleTo = 0.97,
+  disabled,
+  onPressIn,
+  onPressOut,
+  ...props
+}: Omit<PressableProps, "style" | "children"> & {
+  children: React.ReactNode | ((state: { pressed: boolean }) => React.ReactNode);
+  style?: StyleProp<ViewStyle> | ((state: { pressed: boolean }) => StyleProp<ViewStyle>);
+  scaleTo?: number;
+}) {
+  const scale = useRef(new Animated.Value(1)).current;
+  const spring = (toValue: number) =>
+    Animated.spring(scale, { toValue, useNativeDriver: true, speed: 40, bounciness: 4 }).start();
+  return (
+    <Pressable
+      {...props}
+      disabled={disabled}
+      onPressIn={(event) => { if (!disabled) spring(scaleTo); onPressIn?.(event); }}
+      onPressOut={(event) => { spring(1); onPressOut?.(event); }}
+    >
+      {(state) => (
+        <Animated.View style={[typeof style === "function" ? style(state) : style, { transform: [{ scale }] }]}>
+          {typeof children === "function" ? children(state) : children}
+        </Animated.View>
+      )}
+    </Pressable>
+  );
+}
 export function Button({
   title,
   onPress,
@@ -24,7 +56,7 @@ export function Button({
   icon?: IconName;
   iconPosition?: "start" | "end";
 }) {
-  const { colors, s } = useUI();
+  const { colors, shadow } = useUI();
   const fgColor = tone === "primary"
     ? colors.onPrimary
     : tone === "success"
@@ -32,75 +64,54 @@ export function Button({
       : tone === "danger"
         ? colors.red
         : colors.primary;
+  const background = (pressed: boolean) =>
+    tone === "primary"
+      ? pressed ? colors.primaryPressed : colors.primary
+      : tone === "success"
+        ? colors.success
+        : tone === "danger"
+          ? colors.dangerBg
+          : pressed ? colors.pale : colors.tint;
   return (
-    <Pressable
+    <PressableScale
       accessibilityRole="button"
       accessibilityLabel={title}
       accessibilityState={{ disabled: disabled || busy, busy }}
       disabled={disabled || busy}
       onPress={onPress}
       style={({ pressed }) => ({
-        minHeight: 44,
-        paddingHorizontal: 14,
-        paddingVertical: 10,
+        minHeight: 48,
+        paddingHorizontal: space.lg,
+        paddingVertical: space.md,
         borderRadius: radius.control,
-        borderWidth: 1,
-        borderColor: tone === "secondary" ? colors.input : "transparent",
         flexDirection: "row",
-        gap: 8,
+        gap: space.sm,
         alignItems: "center",
         justifyContent: "center",
-        opacity: disabled || busy ? 0.45 : pressed ? 0.8 : 1,
-        boxShadow: tone === "danger" ? undefined : `0px 1px 2px ${colors.shadow}`,
-        backgroundColor:
-          tone === "primary"
-            ? colors.primary
-            : tone === "success"
-              ? colors.success
-              : tone === "danger"
-                ? colors.dangerBg
-                : pressed ? colors.subtle : colors.card,
+        opacity: disabled || busy ? 0.45 : 1,
+        boxShadow: tone === "primary" || tone === "success" ? shadow.low : undefined,
+        backgroundColor: background(pressed),
       })}
     >
       {busy ? (
         <ActivityIndicator color={fgColor} />
       ) : (
         <>
-          {icon && iconPosition === "start" && (
-            <Icon
-              name={icon}
-              size={17}
-              color={fgColor}
-            />
-          )}
-          <Text
-            style={{
-              flexShrink: 1,
-              color: fgColor,
-              fontWeight: "600",
-              fontSize: 14,
-              textAlign: "center",
-            }}
-          >
+          {icon && iconPosition === "start" && <Icon name={icon} size={18} color={fgColor} />}
+          <Text style={{ flexShrink: 1, color: fgColor, fontWeight: "700", fontSize: 15, textAlign: "center" }}>
             {title}
           </Text>
-          {icon && iconPosition === "end" && (
-            <Icon
-              name={icon}
-              size={17}
-              color={fgColor}
-            />
-          )}
+          {icon && iconPosition === "end" && <Icon name={icon} size={18} color={fgColor} />}
         </>
       )}
-    </Pressable>
+    </PressableScale>
   );
 }
 export function Field({ label, ...props }: TextInputProps & { label: string }) {
   const { colors, s } = useUI();
   const [focused, setFocused] = useState(false);
   return (
-    <View style={{ gap: 7 }}>
+    <View style={{ gap: space.sm }}>
       <Text style={[s.label, { color: colors.ink }]}>{label}</Text>
       <TextInput
         placeholderTextColor={colors.muted}
@@ -112,7 +123,7 @@ export function Field({ label, ...props }: TextInputProps & { label: string }) {
           s.input,
           props.multiline && { minHeight: 80, textAlignVertical: "top" },
           props.style,
-          focused && { borderColor: colors.primary, boxShadow: `0px 0px 0px 3px ${colors.ring}` },
+          focused && { borderColor: colors.primary, backgroundColor: colors.card, boxShadow: `0px 0px 0px 4px ${colors.ring}` },
         ]}
       />
     </View>
@@ -129,7 +140,7 @@ export function Chips<T extends string>({
 }) {
   const { colors, s } = useUI();
   return (
-    <View style={[s.row, { gap: 4, padding: 4, borderRadius: radius.control + 4, backgroundColor: colors.subtle, alignSelf: "flex-start" }]}>
+    <View style={[s.row, { gap: space.xs, padding: space.xs, borderRadius: radius.pill, backgroundColor: colors.subtle, alignSelf: "flex-start" }]}>
       {options.map(([key, label]) => (
         <Pressable
           key={key}
@@ -137,22 +148,21 @@ export function Chips<T extends string>({
           accessibilityState={{ selected: value === key }}
           onPress={() => onChange(key)}
           style={({ pressed }) => ({
-            minHeight: 44,
-            paddingHorizontal: 14,
-            paddingVertical: 10,
-            borderRadius: radius.control,
-            backgroundColor: key === value ? colors.pale : "transparent",
-            borderWidth: 1,
-            borderColor: key === value ? colors.accentBorder : "transparent",
-            boxShadow: key === value ? `0px 1px 2px ${colors.shadow}` : undefined,
+            minHeight: 40,
+            paddingHorizontal: space.lg,
+            paddingVertical: space.sm,
+            justifyContent: "center",
+            borderRadius: radius.pill,
+            backgroundColor: key === value ? colors.card : "transparent",
+            boxShadow: key === value ? `0px 1px 3px ${colors.shadow}` : undefined,
             opacity: pressed ? 0.7 : 1,
           })}
         >
           <Text
             style={{
               fontSize: 13,
-              fontWeight: "600",
-              color: key === value ? colors.primary : colors.muted,
+              fontWeight: key === value ? "700" : "600",
+              color: key === value ? colors.ink : colors.muted,
             }}
           >
             {label}
@@ -208,7 +218,7 @@ export function Select<T extends string>({
           style={{
             flex: 1,
             justifyContent: "flex-end",
-            backgroundColor: "#09090B66",
+            backgroundColor: colors.overlay,
           }}
         >
           <Pressable
@@ -239,8 +249,8 @@ export function Select<T extends string>({
                   setOpen(false);
                 }}
                 style={{
-                  padding: 14,
-                  borderRadius: 10,
+                  padding: space.lg,
+                  borderRadius: radius.control,
                   backgroundColor: key === value ? colors.pale : colors.card,
                 }}
               >
@@ -308,16 +318,16 @@ export function Progress({
           text: `${percent}%`,
         }}
         style={{
-          height: 4,
-          borderRadius: 4,
+          height: 6,
+          borderRadius: radius.pill,
           backgroundColor: colors.track,
           overflow: "hidden",
         }}
       >
         <View
           style={{
-            height: 4,
-            borderRadius: 4,
+            height: 6,
+            borderRadius: radius.pill,
             width: `${percent}%`,
             backgroundColor: colors.success,
           }}
@@ -373,19 +383,19 @@ export function Empty({
   const { colors, s } = useUI();
   return (
     <View
-      style={[s.box, { paddingVertical: 24, alignItems: "center", gap: 10, borderStyle: "dashed", boxShadow: undefined }]}
+      style={[s.box, { paddingVertical: space.xxxl, alignItems: "center", gap: space.sm, boxShadow: "none", backgroundColor: colors.subtle, borderColor: "transparent" }]}
     >
       <View
         style={{
-          width: 40,
-          height: 40,
-          backgroundColor: colors.iconBg,
-          borderRadius: 12,
+          width: 56,
+          height: 56,
+          backgroundColor: colors.card,
+          borderRadius: radius.card,
           alignItems: "center",
           justifyContent: "center",
           marginBottom: 4,
         }}
-      ><Icon name="layers" size={22} /></View>
+      ><Icon name="layers" size={26} color={colors.primary} /></View>
       <Text style={[s.h2, { textAlign: "center" }]}>{title}</Text>
       <Text style={[s.muted, { textAlign: "center" }]}>{detail}</Text>
     </View>
@@ -414,19 +424,18 @@ export function Sheet({
       <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }}>
         <View
           style={{
-            paddingHorizontal: 16,
-            paddingVertical: 8,
-            borderBottomWidth: 1,
-            borderColor: colors.border,
+            paddingHorizontal: space.lg,
+            paddingTop: space.md,
+            paddingBottom: space.xs,
             flexDirection: "row",
             alignItems: "center",
-            gap: 10,
-            backgroundColor: colors.card,
+            gap: space.md,
+            backgroundColor: colors.bg,
           }}
         >
-          <Text style={[s.h2, { flex: 1 }]}>{title}</Text>
+          <Text accessibilityRole="header" style={[s.title, { flex: 1, fontSize: 20, lineHeight: 28 }]}>{title}</Text>
           <Pressable accessibilityRole="button" accessibilityLabel="닫기" onPress={onClose}
-            style={({ pressed }) => ({ minWidth: 44, minHeight: 44, borderRadius: radius.control, backgroundColor: pressed ? colors.subtle : colors.card, alignItems: "center", justifyContent: "center" })}>
+            style={({ pressed }) => ({ width: 40, height: 40, borderRadius: radius.pill, backgroundColor: pressed ? colors.track : colors.subtle, alignItems: "center", justifyContent: "center" })}>
             <Icon name="close" size={20} color={colors.icon} />
           </Pressable>
         </View>
@@ -545,7 +554,7 @@ export function Attachment({ url }: { url?: string }) {
         source={{ uri: store.resolveImage(url) }}
         accessibilityLabel="첨부 이미지"
         resizeMode="contain"
-        style={{ height: 180, width: "100%", borderRadius: 12 }}
+        style={{ height: 180, width: "100%", borderRadius: radius.control }}
       />
     </Pressable>
   ) : null;
