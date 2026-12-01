@@ -39,7 +39,7 @@ export function FolderLibrary({
       columnWrapperStyle={
         collectionGrid.columns > 1 ? collectionGrid.rowStyle : undefined
       }
-      contentContainerStyle={[s.page, { gap: 0 }]}
+      contentContainerStyle={[s.page, { gap: 0, paddingBottom: 96 }]}
       ListHeaderComponentStyle={{ marginBottom: 12 }}
       data={sortedFolders}
       keyExtractor={(folder) => folder.id}

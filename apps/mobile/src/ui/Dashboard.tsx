@@ -91,7 +91,7 @@ export function Dashboard({
   return (
     <ScrollView
       showsVerticalScrollIndicator={false}
-      contentContainerStyle={[s.page, { gap: 16 }]}
+      contentContainerStyle={[s.page, { gap: 16, paddingBottom: 96 }]}
     >
       <View style={{ gap: 6 }}>
         <Text style={s.muted}>

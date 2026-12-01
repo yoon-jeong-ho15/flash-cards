@@ -6,7 +6,7 @@ const { harness: storeHarness, item, load, tick } = require('./helpers.cjs');
 const { folderCards } = load('core/content.ts');
 
 const externals = ['react-native-safe-area-context', 'react-native-svg', 'react', 'react-native', 'expo-haptics', '../platform/runtime', '../editor/RichText', './kit', './CardComposer', './Icon', './useSwipeMotion', './FolderForm', './FolderPicker', './Typography', './theme'];
-const sources = Object.fromEntries(['Study', 'SetLibrary', 'FolderLibrary', 'Search', 'StudyLibrary', 'SetDetail', 'StudySetup'].map(name => [name, esbuild.buildSync({
+const sources = Object.fromEntries(['Study', 'SetLibrary', 'FolderLibrary', 'Search', 'SetDetail', 'StudySetup'].map(name => [name, esbuild.buildSync({
   entryPoints: [path.resolve(__dirname, `../src/ui/${name}.tsx`)], bundle: true, platform: 'node', format: 'cjs',
   write: false, external: externals, tsconfigRaw: { compilerOptions: { jsx: 'react' } },
 }).outputFiles[0].text]));
@@ -416,61 +416,6 @@ test('reduced motion flips to the answer immediately and keeps dock navigation w
 });
 
 
-test('study picker separates folder tiles from unfiled sets and preserves setup navigation', async () => {
-  const f = await fixture();
-  const emptySet = await f.store.saveSet(undefined, { title: '빈 미분류 세트' }, [item()]);
-  await f.store.deleteCard(f.store.getState().cards.find(card => card.setId === emptySet).id);
-  const screen = screenHarness(f.store, 'StudyLibrary');
-  let destination;
-  try {
-    const tree = screen.render({ nav: { go: route => { destination = route; } } });
-    const list = nodes(tree).find(node => node.type === 'FlatList');
-    assert.equal(list.props.data.length, 3);
-    const row = item => nodes(list.props.renderItem({ item })).find(node => node.type === 'Pressable').props;
-    const folder = list.props.data.find(item => item.id === f.folder);
-    assert.equal(folder.count, 3, 'folder includes learned cards and cards from all its sets');
-    assert.equal(folder.learned, 1);
-    row(folder).onPress();
-    assert.deepEqual(destination, { type: 'study-folder', folderId: f.folder });
-    row(list.props.data.find(item => item.id === f.empty)).onPress();
-    assert.deepEqual(destination, { type: 'study-folder', folderId: f.empty });
-    const unfiled = nodes(list.props.ListFooterComponent).filter(node => node.type === 'Pressable');
-    assert.equal(unfiled.length, 2);
-    const cardSet = unfiled.find(node => node.props.accessibilityLabel.startsWith('미분류 세트,'));
-    cardSet.props.onPress();
-    const modal = nodes(screen.render({ nav: { go: route => { destination = route; } } })).find(node => node.props?.title === '미분류 세트' && node.props.onChoose);
-    assert.ok(modal, 'the unfiled set opens its study order chooser');
-    modal.props.onChoose(true);
-    assert.deepEqual(destination, { type: 'study', setId: f.store.getState().sets.find(cardSet => cardSet.title === '미분류 세트').id, shuffle: true, onlyDifficult: false });
-    assert.equal(unfiled.find(node => node.props.accessibilityLabel.startsWith('빈 미분류 세트,')).props.disabled, true);
-  } finally { screen.cleanup(); }
-});
-
-test('study picker adapts to narrow screens and enlarged text and supports unfiled-only and empty libraries', async () => {
-  const f = await fixture();
-  const nav = { go() {}, back() {} };
-  for (const [dimensions, columns] of [
-    [{ width: 390, fontScale: 1 }, 2], [{ width: 320, fontScale: 1 }, 1],
-    [{ width: 390, fontScale: 1.5 }, 1], [{ width: 768, fontScale: 1 }, 3],
-  ]) {
-    const screen = screenHarness(f.store, 'StudyLibrary', 'StudyLibrary', dimensions);
-    assert.equal(nodes(screen.render({ nav })).find(node => node.type === 'FlatList').props.numColumns, columns);
-    screen.cleanup();
-  }
-  for (const folder of f.store.getState().folders) await f.store.deleteFolder(folder.id);
-  const screen = screenHarness(f.store, 'StudyLibrary');
-  try {
-    const tree = nodes(screen.render({ nav })).find(node => node.type === 'FlatList');
-    assert.equal(tree.props.data.length, 0);
-    assert.equal(tree.props.ListEmptyComponent, undefined);
-    assert.equal(nodes(tree.props.ListFooterComponent).filter(node => node.type === 'Pressable').length, f.store.getState().sets.length);
-    for (const cardSet of f.store.getState().sets) await f.store.deleteSet(cardSet.id);
-    const empty = nodes(screen.render({ nav })).find(node => node.type === 'FlatList');
-    assert.equal(empty.props.ListFooterComponent, undefined);
-    assert.ok(empty.props.ListEmptyComponent);
-  } finally { screen.cleanup(); }
-});
-
 
 test('set detail prioritizes card management and offers accessible study order choices', async () => {
   const f = await fixture();
@@ -722,7 +667,6 @@ test('switchable study, search and card collections preserve items, order and ac
   const f = await layoutFixture();
   const nav = { go() {}, back() {} };
   for (const [file, name, props] of [
-    ['StudyLibrary', 'StudyLibrary', { nav }],
     ['Search', 'Search', { nav }],
     ['StudySetup', 'StudyFolder', { nav, folderId: f.folder }],
     ['SetDetail', 'SetDetail', { nav, setId: f.first }],
@@ -740,7 +684,6 @@ test('switchable study, search and card collections preserve items, order and ac
         const list = nodes(tree).find(node => node.type === 'FlatList');
         const ids = list.props.data.map(item => item.id);
         assert.equal(list.props.numColumns, 2, name);
-        if (name === 'StudyLibrary') assert.deepEqual(ids, [f.folder, f.empty, f.other]);
         if (name === 'StudyFolder') assert.deepEqual(ids, [f.extra, f.completed, f.first, f.second]);
         if (name === 'Search') assert.deepEqual(new Set(ids), new Set([f.first, f.extra, f.completed]), 'search excludes nonmatching sets');
         if (name === 'SetDetail') {
@@ -751,7 +694,6 @@ test('switchable study, search and card collections preserve items, order and ac
         const content = { folders: f.store.getState().folders, sets: f.store.getState().sets, cards: f.store.getState().cards };
         const footerLabels = tree => nodes(tree).filter(node => node.type === 'Pressable' && node.props.accessibilityLabel?.includes('카드')).map(node => node.props.accessibilityLabel);
         const footer = footerLabels(list.props.ListFooterComponent);
-        if (name === 'StudyLibrary') assert.equal(footer.length, 2, 'unfiled sets are covered along with folder items');
         for (const [layout, columns] of [['list', 1], ['grid', 2]]) {
           await chooseLayout(tree, layout);
           tree = screen.render(props);
