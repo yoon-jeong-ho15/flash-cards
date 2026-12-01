@@ -86,7 +86,7 @@ function readCard(id: string, data: DocumentData, userId: string): Card {
   return {
     id: data.id || id,
     userId: data.userId || userId,
-    setId: data.setId || '',
+    setId: data.setId || data.deckId || '',
     order: data.order !== undefined ? Number(data.order) : undefined,
     termRichText: data.termRichText || '',
     definitionRichText: data.definitionRichText || '',

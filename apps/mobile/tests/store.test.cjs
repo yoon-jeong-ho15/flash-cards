@@ -279,3 +279,27 @@ test('delayed push resolution without record callback clears A outbox after logo
   assert.equal(pushed.at(-1).title, 'v2');
   assert.deepEqual(store.getState().outbox, {});
 });
+test('snapshots saved before the deck-to-set rename load as sets and persist in the new shape', async () => {
+  const map = new Map();
+  const legacyCard = { id: 'card-1', deckId: 'deck-1', termRichText: '<p>q</p>', definitionRichText: '<p>a</p>', learned: true, order: 0 };
+  map.set(accountKey(), JSON.stringify({ folders: [], decks: [{ id: 'deck-1', title: '옛 덱', folderId: null, createdAt: 1, updatedAt: 1 }],
+    cards: [legacyCard], cardConflicts: { 'card-1': { ...legacyCard, learned: false } }, imageCache: {}, revision: 3,
+    outbox: { 'decks:deck-1': { kind: 'decks', id: 'deck-1', revision: 3, deleted: false, writeState: 'unsent' } },
+    preferences: { lastStudiedDeckId: 'deck-1', deckSort: 'name-asc', folderDeckSort: 'date-asc' } }));
+  const { store } = harness({}, map); await store.switchUser(null);
+  const state = store.getState();
+  assert.equal(state.error, null);
+  assert.equal(state.sets[0].title, '옛 덱');
+  assert.equal(state.cards[0].setId, 'deck-1'); assert.equal('deckId' in state.cards[0], false);
+  assert.equal(state.cardConflicts['card-1'].setId, 'deck-1');
+  assert.deepEqual(Object.keys(state.outbox), ['sets:deck-1']); assert.equal(state.outbox['sets:deck-1'].kind, 'sets');
+  assert.deepEqual(state.preferences, { lastStudiedSetId: 'deck-1', setSort: 'name-asc', folderSetSort: 'date-asc' });
+  await store.setLearned('card-1', false);
+  const saved = JSON.parse(map.get(accountKey()));
+  assert.equal('decks' in saved, false); assert.equal(saved.sets.length, 1); assert.equal(saved.cards[0].setId, 'deck-1');
+});
+test('snapshots that are missing required collections still report unreadable storage', async () => {
+  const map = new Map([[accountKey(), JSON.stringify({ folders: [], cards: [], revision: 0, outbox: {} })]]);
+  const { store } = harness({}, map);
+  await assert.rejects(store.switchUser(null), /읽을 수 없습니다/);
+});
