@@ -1,5 +1,4 @@
 import React from 'react';
-import { Keyboard } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
 
@@ -9,20 +8,15 @@ interface ShortcutBadgeProps {
 
 export const ShortcutBadge: React.FC<ShortcutBadgeProps> = ({ className }) => {
   const kbdClass =
-    'pointer-events-none inline-flex h-5 select-none items-center gap-1 rounded border border-border bg-muted px-1.5 font-mono text-[10px] font-medium text-foreground shadow-2xs';
+    'pointer-events-none inline-flex h-5 select-none items-center gap-1 rounded-md bg-card px-1.5 font-sans text-[11px] font-semibold text-foreground';
 
   return (
     <div
       className={cn(
-        'hidden md:flex flex-wrap items-center justify-center gap-4 py-3 text-xs text-muted-foreground select-none',
+        'hidden select-none flex-wrap items-center justify-center gap-x-4 gap-y-2 py-2 text-[11px] text-muted-foreground md:flex',
         className
       )}
     >
-      <div className="flex items-center gap-1.5">
-        <Keyboard className="w-3.5 h-3.5 text-muted-foreground" />
-        <span className="font-medium text-foreground">단축키:</span>
-      </div>
-
       <div className="flex items-center gap-1.5">
         <kbd className={kbdClass}>Space / ↑ / ↓</kbd>
         <span>뒤집기</span>

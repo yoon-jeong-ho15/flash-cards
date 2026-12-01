@@ -19,14 +19,14 @@ export const Progress = React.forwardRef<HTMLDivElement, ProgressProps>(
         aria-valuemin={0}
         aria-valuemax={100}
         className={cn(
-          'relative h-2 w-full overflow-hidden rounded-full bg-secondary',
+          'relative h-1.5 w-full overflow-hidden rounded-full bg-track',
           className
         )}
         {...props}
       >
         <div
           className={cn(
-            'h-full rounded-full bg-primary transition-all duration-300 ease-in-out',
+            'h-full rounded-full bg-success transition-all duration-300 ease-in-out',
             indicatorClassName
           )}
           style={{ width: `${clamped}%` }}

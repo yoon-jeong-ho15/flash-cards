@@ -1,11 +1,21 @@
-const accents = [
-  { background: '#EEECFF', color: '#6155E8' },
-  { background: '#E6F5EF', color: '#21856F' },
-  { background: '#FFF0E7', color: '#BA7549' },
-  { background: '#E9F0FF', color: '#4E79C9' },
-];
-export const setAccent = (title: string) =>
-  accents[Array.from(title).reduce((sum, c) => sum + c.charCodeAt(0), 0) % accents.length];
+const hash = (value: string) => {
+  let result = 0;
+  for (let i = 0; i < value.length; i++) result = (result * 31 + value.charCodeAt(i)) >>> 0;
+  return result;
+};
+
+/** A stable soft cover color for a set (same hash as the mobile app), adapting to the theme via CSS variables. */
+export const coverColor = (id: string) => `rgb(var(--cover-${hash(id) % 6}))`;
+
+/** One or two characters that stand for a set on its cover. */
+export function coverGlyph(title: string) {
+  const trimmed = title.trim();
+  if (!trimmed) return '·';
+  const latin = trimmed.match(/^[A-Za-z]{2}/);
+  if (latin) return latin[0][0].toUpperCase() + latin[0][1].toLowerCase();
+  return Array.from(trimmed)[0];
+}
+
 export const travelSample = [
   ['Where is the nearest station?', '가장 가까운 역이 어디인가요?'],
   ['Could I see the menu, please?', '메뉴를 볼 수 있을까요?'],

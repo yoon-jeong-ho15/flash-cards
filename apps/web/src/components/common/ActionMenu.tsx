@@ -60,7 +60,7 @@ export const ActionMenu: React.FC<ActionMenuProps> = ({ label, actions }) => {
           id={id}
           role="group"
           aria-label={label}
-          className="absolute right-0 top-full z-40 mt-2 w-48 rounded-xl border border-border bg-card p-1.5 shadow-lg"
+          className="absolute right-0 top-full z-40 mt-2 w-52 rounded-card border border-border bg-popover p-1.5 shadow-raised"
         >
           {actions.map((action) => (
             <button
@@ -72,8 +72,8 @@ export const ActionMenu: React.FC<ActionMenuProps> = ({ label, actions }) => {
                 action.onSelect();
               }}
               className={cn(
-                'flex w-full items-center gap-2 rounded-lg px-3 py-3 text-left text-xs hover:bg-muted',
-                action.destructive && 'text-destructive hover:bg-destructive/5'
+                'flex min-h-11 w-full items-center gap-2.5 rounded-control px-3 text-left text-sm font-medium hover:bg-muted [&_svg]:h-4 [&_svg]:w-4 [&_svg]:text-icon',
+                action.destructive && 'text-destructive hover:bg-destructive-soft [&_svg]:text-destructive'
               )}
             >
               {action.icon}

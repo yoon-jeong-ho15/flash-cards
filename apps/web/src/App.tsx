@@ -7,7 +7,7 @@ import { Button } from './components/ui/button';
 import { useFlashcardStore } from './store/useFlashcardStore';
 import { useAccountSyncLifecycle } from './hooks/useAccountSyncLifecycle';
 import { BottomNavigation } from './components/common/BottomNavigation';
-import { Navbar } from './components/common/Navbar';
+import { Navbar, isTabRoot } from './components/common/Navbar';
 import { Sidebar } from './components/common/Sidebar';
 import { GlobalSearch } from './components/common/GlobalSearch';
 import { AccountView } from './components/account/AccountView';
@@ -66,7 +66,6 @@ export const App: React.FC = () => {
       return false;
     }
   });
-  const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
 
   useEffect(() => {
@@ -108,7 +107,6 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     setFolderModalState({ isOpen: false });
-    setIsMobileSidebarOpen(false);
     setSearchOpen(false);
   }, [user?.uid, location.key]);
 
@@ -123,6 +121,23 @@ export const App: React.FC = () => {
     navigate(viewUrl({ type: 'edit-set', setId, folderId, focusCardId }));
   const navigateStudy = (setId: string, onlyDifficult = false, shuffle = false) => {
     navigate(viewUrl({ type: 'study', setId, onlyDifficult, shuffle }));
+  };
+  /** Like the mobile stack: go back where you came from, or up to the parent when opened directly. */
+  const goBack = () => {
+    if (location.key !== 'default') {
+      navigate(-1);
+      return;
+    }
+    const view = currentView;
+    const parentFolder =
+      view.type === 'set' || view.type === 'edit-set'
+        ? useFlashcardStore.getState().sets.find((item) => item.id === view.setId)?.folderId
+        : undefined;
+    if (view.type === 'folder-study') navigateFolder(view.folderId);
+    else if ((view.type === 'study' || view.type === 'edit-set') && view.setId) navigateSet(view.setId);
+    else if (parentFolder) navigateFolder(parentFolder);
+    else if (view.type === 'all-sets' || view.type === 'folder' || view.type === 'set') navigateAllFolders();
+    else navigateHome();
   };
 
   const studiedSetId = status === 'ready' && currentView.type === 'study' ? currentView.setId : null;
@@ -140,10 +155,10 @@ export const App: React.FC = () => {
   const closeFolderModal = () => setFolderModalState({ isOpen: false });
 
   const readyView = status === 'ready' ? routeView : null;
-  const showBottomNavigation = readyView &&
-    readyView.type !== 'study' &&
-    readyView.type !== 'folder-study' &&
-    readyView.type !== 'edit-set';
+  // Study is immersive like the mobile app; the editor brings its own header.
+  const immersive = readyView?.type === 'study' || readyView?.type === 'folder-study';
+  const showNavbar = !immersive && readyView?.type !== 'edit-set';
+  const showBottomNavigation = Boolean(readyView && isTabRoot(readyView));
 
   const routeFeedback = status !== 'ready' && (
     <div className="page-container py-16">
@@ -169,68 +184,63 @@ export const App: React.FC = () => {
 
   return (
     <MotionConfig reducedMotion="user">
-      <div className="min-h-screen bg-background text-foreground flex font-sans">
+      <div className={`flex min-h-screen font-sans text-foreground ${immersive ? 'bg-study' : 'bg-background'}`}>
         <a href="#main-content" className="skip-link">
           본문으로 바로가기
         </a>
-        {storageError && <div role="alert" className="fixed top-2 left-1/2 -translate-x-1/2 z-[100] bg-destructive text-destructive-foreground p-3 rounded-lg">
+        {storageError && <div role="alert" className="fixed left-1/2 top-3 z-[100] w-[min(92vw,36rem)] -translate-x-1/2 rounded-control bg-destructive-soft px-4 py-3 text-sm font-semibold text-destructive shadow-raised">
           저장하지 못했습니다: {storageError}
         </div>}
-        {user && syncStatus === 'error' && <div role="alert" className="fixed bottom-20 left-1/2 -translate-x-1/2 z-[100] w-[min(90vw,36rem)] rounded-lg border border-destructive bg-background p-3 text-sm shadow-lg">
-          <p>{syncError || '동기화를 완료하지 못했습니다.'} 원본과 대기 작업은 보관됩니다.</p>
-          <Button variant="outline" size="sm" className="mt-2" onClick={() => void initCloudSync()}>동기화 다시 시도</Button>
+        {user && syncStatus === 'error' && <div role="alert" className="fixed bottom-[calc(80px+env(safe-area-inset-bottom))] left-1/2 z-[100] w-[min(92vw,36rem)] -translate-x-1/2 rounded-card bg-card p-4 text-sm shadow-raised lg:bottom-6">
+          <p className="font-semibold text-destructive">동기화를 확인해 주세요</p>
+          <p className="mt-1 text-[13px] leading-5 text-muted-foreground">{syncError || '동기화를 완료하지 못했습니다.'} 원본과 대기 작업은 보관됩니다.</p>
+          <Button variant="secondary" size="sm" className="mt-3" onClick={() => void initCloudSync()}>동기화 다시 시도</Button>
         </div>}
-        {/* 1. 글로벌 좌측 접이식 사이드바 */}
-        <Sidebar
-          currentView={currentView}
-          isCollapsed={isSidebarCollapsed}
-          isMobileOpen={isMobileSidebarOpen}
-          onToggleCollapse={toggleSidebar}
-          onCloseMobile={() => setIsMobileSidebarOpen(false)}
-          onNavigateHome={navigateHome}
-          onNavigateAccount={navigateAccount}
-          onOpenSearch={() => {
-            if (isMobileSidebarOpen) {
-              // Let the drawer restore focus before the search dialog takes it.
-              requestAnimationFrame(() => setSearchOpen(true));
-            } else {
-              setSearchOpen(true);
-            }
-          }}
-          onChooseStudySet={navigateAllSets}
-          onNavigateFolder={navigateFolder}
-          onNavigateSet={navigateSet}
-          onCreateSet={() => navigateEditSet()}
-          onCreateFolder={openNewFolderModal}
-        />
-
-        {/* 2. 메인 화면 영역 (Navbar + 콘텐츠) */}
-        <div className="flex-1 flex flex-col min-w-0">
-          <Navbar
+        {!immersive && (
+          <Sidebar
             currentView={currentView}
-            isSidebarCollapsed={isSidebarCollapsed}
-            onToggleSidebar={toggleSidebar}
-            onOpenMobileSidebar={() => setIsMobileSidebarOpen(true)}
+            isCollapsed={isSidebarCollapsed}
+            onToggleCollapse={toggleSidebar}
             onNavigateHome={navigateHome}
+            onNavigateLibrary={navigateAllFolders}
+            onNavigateAccount={navigateAccount}
+            onOpenSearch={() => setSearchOpen(true)}
             onNavigateFolder={navigateFolder}
+            onNavigateSet={navigateSet}
+            onCreateSet={() => navigateEditSet()}
+            onCreateFolder={openNewFolderModal}
           />
+        )}
+
+        <div className="flex min-w-0 flex-1 flex-col">
+          {showNavbar && (
+            <Navbar
+              currentView={currentView}
+              onBack={goBack}
+              onOpenSearch={() => setSearchOpen(true)}
+              onNavigateHome={navigateHome}
+              onNavigateLibrary={navigateAllFolders}
+              onNavigateFolder={navigateFolder}
+              onNavigateAccount={navigateAccount}
+            />
+          )}
 
           {/* 메인 뷰 컨테이너 */}
           <main
             id="main-content"
             tabIndex={-1}
             key={`${user?.uid || 'guest'}:${location.pathname}`}
-            className={`flex-1 outline-none ${showBottomNavigation ? 'pb-24 lg:pb-10' : ''}`}
+            className={`flex-1 outline-none ${showBottomNavigation ? 'pb-[calc(88px+env(safe-area-inset-bottom))] lg:pb-10' : ''}`}
           >
             <Suspense
               fallback={
                 <div role="status" className="page-container space-y-5">
                   <span className="sr-only">화면을 불러오는 중…</span>
-                  <div className="h-9 w-48 animate-pulse rounded-lg bg-muted" />
-                  <div className="h-64 animate-pulse rounded-3xl bg-muted" />
-                  <div className="grid grid-cols-2 gap-4">
-                    <div className="h-36 animate-pulse rounded-2xl bg-muted" />
-                    <div className="h-36 animate-pulse rounded-2xl bg-muted" />
+                  <div className="h-8 w-40 animate-pulse rounded-lg bg-muted" />
+                  <div className="h-56 animate-pulse rounded-sheet bg-muted" />
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="h-36 animate-pulse rounded-card bg-muted" />
+                    <div className="h-36 animate-pulse rounded-card bg-muted" />
                   </div>
                 </div>
               }
@@ -256,18 +266,16 @@ export const App: React.FC = () => {
                 <AllFoldersView
                   onNavigateAllSets={navigateAllSets}
                   onNavigateFolder={navigateFolder}
+                  onNavigateSet={navigateSet}
                   onCreateFolder={openNewFolderModal}
-                  onBack={navigateHome}
+                  onCreateSet={() => navigateEditSet()}
                 />
               )}
 
               {readyView?.type === 'all-sets' && (
                 <AllSetsView
-                  onNavigateAllFolders={navigateAllFolders}
                   onNavigateSet={navigateSet}
-                  onStartStudy={(setId) => navigateStudy(setId)}
                   onCreateSet={() => navigateEditSet()}
-                  onBack={navigateHome}
                 />
               )}
 
@@ -275,19 +283,18 @@ export const App: React.FC = () => {
                 <FolderDetailView
                   folderId={readyView.folderId}
                   onNavigateSet={navigateSet}
-                  onStartStudy={(setId) => navigateStudy(setId)}
                   onCreateSetInFolder={(folderId) => navigateEditSet(undefined, folderId)}
                   onStartFolderStudy={(folderId) =>
                     navigate(viewUrl({ type: 'folder-study', folderId }))
                   }
-                  onBack={navigateHome}
+                  onBack={navigateAllFolders}
                 />
               )}
 
               {readyView?.type === 'set' && (
                 <SetDetailView
                   setId={readyView.setId}
-                  onStartStudy={(setId, shuffle) => navigateStudy(setId, false, shuffle)}
+                  onStartStudy={(setId, shuffle, onlyDifficult) => navigateStudy(setId, onlyDifficult, shuffle)}
                   onEditSet={(setId, focusCardId) =>
                     navigateEditSet(setId, undefined, focusCardId)
                   }
@@ -342,9 +349,10 @@ export const App: React.FC = () => {
             <BottomNavigation
               currentView={currentView}
               onHome={navigateHome}
-              onSets={navigateAllSets}
-              onFolders={navigateAllFolders}
-              onCreate={() => navigateEditSet()}
+              onLibrary={navigateAllFolders}
+              onAccount={navigateAccount}
+              onCreateSet={() => navigateEditSet()}
+              onCreateFolder={openNewFolderModal}
             />
           )}
 

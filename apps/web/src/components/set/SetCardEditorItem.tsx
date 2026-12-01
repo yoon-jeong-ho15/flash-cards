@@ -211,7 +211,7 @@ export const SetCardEditorItem: React.FC<SetCardEditorItemProps> = memo(
               type="button"
               tabIndex={-1}
               onClick={() => onInsertAfter(index)}
-              className="mx-2 shrink-0 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium text-muted-foreground hover:text-primary bg-background hover:bg-primary/5 border border-border/80 hover:border-primary/40 shadow-2xs hover:shadow-xs transition-all cursor-pointer select-none active:scale-95"
+              className="mx-2 inline-flex shrink-0 cursor-pointer select-none items-center gap-1 rounded-full bg-tint px-3 py-1 text-xs font-semibold text-primary transition-colors hover:bg-accent active:scale-95"
               title="이 위치에 새 카드 삽입"
             >
               <Plus className="w-3.5 h-3.5 text-muted-foreground group-hover:text-primary transition-colors" />
