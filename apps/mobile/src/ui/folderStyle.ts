@@ -15,6 +15,7 @@ export const folderColors = [
 export const folderIcons = [
   'folder', 'book', 'graduation', 'languages', 'flask', 'code',
   'globe', 'lightbulb', 'briefcase', 'music', 'star', 'heart',
+  'palette', 'camera', 'gamepad', 'dumbbell', 'utensils', 'plane', 'car', 'calculator', 'microscope', 'atom', 'pentool', 'newspaper', 'scale', 'landmark', 'leaf', 'sun', 'moon', 'coffee', 'cart', 'stethoscope', 'trophy', 'rocket', 'brain', 'clock', 'calendar', 'map', 'bookmark', 'flag', 'gift', 'pawprint',
 ] as const satisfies readonly IconName[];
 
 export type FolderIconName = (typeof folderIcons)[number];
@@ -23,8 +24,8 @@ export const folderColorHex = (key?: string) => folderColors.find((c) => c.key =
 export const folderIconName = (key?: string): IconName =>
   (folderIcons as readonly string[]).includes(key || '') ? (key as FolderIconName) : 'folder';
 
-/** Accent-derived colors for the folder icon, pressed fill and pressed border (8-digit hex alpha). */
+/** Accent-derived colors for the folder icon, resting border, pressed fill and pressed border (8-digit hex alpha). */
 export const folderAccent = (key?: string) => {
   const hex = folderColorHex(key);
-  return hex ? { icon: hex, iconBg: `${hex}2E`, pressedFill: `${hex}29`, pressedBorder: `${hex}B3` } : undefined;
+  return hex ? { icon: hex, iconBg: `${hex}2E`, border: `${hex}66`, pressedFill: `${hex}29`, pressedBorder: `${hex}B3` } : undefined;
 };

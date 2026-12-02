@@ -98,7 +98,7 @@ export function CollectionSurface({ kind, children, style, pressed = false, acce
             <Path
               d={folderOutline(size.width, size.height)}
               fill={pressed && !accent ? colors.subtle : colors.card}
-              stroke={pressed ? accent?.pressedBorder ?? colors.input : colors.border}
+              stroke={pressed ? accent?.pressedBorder ?? colors.input : accent?.border ?? colors.border}
               strokeWidth={1}
             />
             {pressed && accent && (
