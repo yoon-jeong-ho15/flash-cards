@@ -215,9 +215,9 @@ export function StudyCard({
           },
         ]}
       >
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="카드 뒤집기"
+        <View
+          accessible
+          accessibilityLabel={back ? "답변 카드" : "질문 카드"}
           accessibilityHint="왼쪽으로 빠르게 밀면 다음 카드, 오른쪽으로 빠르게 밀면 이전 카드"
           accessibilityActions={[
             { name: "increment", label: isLast ? "학습 결과 보기" : "다음 카드" },
@@ -228,7 +228,6 @@ export function StudyCard({
             if (event.nativeEvent.actionName === "decrement")
               swipe.navigate(-1);
           }}
-          onPress={flipOnPress}
           style={study.cardHeader}
         >
           <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
@@ -259,8 +258,8 @@ export function StudyCard({
           >
             <Icon name="pencil" size={17} color={colors.icon} />
           </Pressable>
-        </Pressable>
-        <Pressable onPress={flipOnPress} style={{ flex: 1 }} accessible={false}>
+        </View>
+        <View style={{ flex: 1 }}>
           <ScrollView
             ref={back ? backScroll : frontScroll}
             scrollEnabled={!touchActive}
@@ -283,22 +282,17 @@ export function StudyCard({
               paddingVertical: 12,
             }}
           >
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="카드 뒤집기"
-              onPress={flipOnPress}
-            >
+            <View>
               <Attachment url={image} />
               <RichText
                 html={back ? card.definitionRichText : card.termRichText}
                 presentation={back ? "study-back" : "study-front"}
                 onImage={openImage}
-                onFlip={flip}
                 onCardDrag={(event) => swipe.onDrag(event, card.id)}
               />
-            </Pressable>
+            </View>
           </ScrollView>
-        </Pressable>
+        </View>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="카드 뒤집기"
