@@ -71,7 +71,7 @@ function screenHarness(store, screen, exportName = screen, dimensions = { width:
     './FolderPicker': { FolderPicker: 'FolderPicker' },
     './Icon': { Icon: 'Icon' }, './FolderForm': { FolderForm: 'FolderForm' },
     './kit': { colors: {}, s: {}, useImage: () => () => {}, attempt: fn => fn(), showError: error => { throw error; },
-      ...Object.fromEntries(['Attachment', 'Button', 'Empty', 'Progress', 'Chips', 'Field', 'Select', 'ProgressRing', 'Sheet', 'Dialog'].map(name => [name, name])),
+      ...Object.fromEntries(['Attachment', 'Button', 'Empty', 'Progress', 'Chips', 'Field', 'Select', 'ProgressRing', 'Sheet', 'Dialog', 'NoticeDialog'].map(name => [name, name])),
     },
     './useSwipeMotion': { useSwipeMotion: props => {
       swipeProps = props;
@@ -231,7 +231,7 @@ test('folder study preserves position on edits/progress and reconciles deletion 
     await f.store.moveSet(f.second, f.other); screen.render(props);
     assert.equal(screen.currentId(), f.ids[0]);
     await f.store.deleteCard(f.ids[0]);
-    assert.ok(nodes(screen.render(props)).some(node => node.type === 'Empty' && node.props.title === '학습할 카드가 없어요'));
+    assert.ok(nodes(screen.render(props)).some(node => node.type === 'NoticeDialog' && node.props.title === '학습할 카드가 없어요'));
   } finally { screen.cleanup(); }
 });
 
@@ -528,7 +528,7 @@ test('study folder offers ordered and random study plus compact per-set setup ac
     assert.equal(button(empty, '폴더 전체 정방향 학습').disabled, true);
     assert.equal(button(empty, '폴더 전체 랜덤 학습').disabled, true);
     await f.store.deleteFolder(f.folder);
-    assert.ok(nodes(screen.render(props)).some(node => node.type === 'Empty' && node.props.title === '폴더를 찾을 수 없어요'));
+    assert.ok(nodes(screen.render(props)).some(node => node.type === 'NoticeDialog' && node.props.title === '폴더를 찾을 수 없어요'));
   } finally { screen.cleanup(); }
 });
 
@@ -550,7 +550,7 @@ test('set setup starts all cards in the chosen order and prevents starting an em
     for (const card of f.store.getState().cards.filter(card => card.setId === f.first)) await f.store.deleteCard(card.id);
     assert.equal(button(screen.render(props), '학습 시작하기').disabled, true);
     await f.store.deleteSet(f.first);
-    assert.ok(nodes(screen.render(props)).some(node => node.type === 'Empty' && node.props.title === '세트를 찾을 수 없어요'));
+    assert.ok(nodes(screen.render(props)).some(node => node.type === 'NoticeDialog' && node.props.title === '세트를 찾을 수 없어요'));
   } finally { screen.cleanup(); }
 });
 

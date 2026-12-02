@@ -47,6 +47,9 @@ async function fixture(t) {
   const hidden = () => null;
   const Button = ({ title, disabled, busy, onPress }) =>
     React.createElement('button', { disabled: disabled || busy, onClick: onPress }, title);
+  const NoticeDialog = ({ buttons }) =>
+    React.createElement(React.Fragment, null, buttons.map((button) =>
+      React.createElement('button', { key: button.text, onClick: button.onPress }, button.text)));
   const CardComposer = React.forwardRef(({ card, onChange }, ref) => {
     composer = { card, onChange };
     React.useImperativeHandle(ref, () => ({
@@ -77,7 +80,6 @@ async function fixture(t) {
     react: React,
     'react-native': {
       View: passthrough, ScrollView: passthrough, Pressable: passthrough,
-      Alert: { alert: (_title, _message, buttons) => alerts.push(buttons) },
       AppState: { addEventListener: (_event, listener) => {
         listeners.add(listener);
         return { remove: () => listeners.delete(listener) };
@@ -91,7 +93,8 @@ async function fixture(t) {
     './theme': { useUI: () => ({ colors: {}, s: {} }) },
     './Typography': { Text: passthrough },
     './kit': {
-      Button, Empty: hidden, Field: hidden, Sheet: hidden,
+      Button, NoticeDialog, Empty: hidden, Field: hidden, Sheet: hidden,
+      showDialog: (_title, _message, buttons) => alerts.push(buttons),
       showError: (error) => errors.push(error.message),
       attempt: async (action) => {
         try { await action(); } catch (error) { errors.push(error.message); }

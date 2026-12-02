@@ -5,7 +5,7 @@ import { store, useStore } from '../platform/runtime';
 import { SetTile } from './SetTile';
 import { FolderForm } from './FolderForm';
 import { Icon } from './Icon';
-import { Button, Empty, Dialog, Field, Select, attempt, confirm } from './kit';
+import { Button, Empty, Dialog, Field, NoticeDialog, Select, attempt, confirm } from './kit';
 import { setSortOptions, libraryStyles } from './libraryShared';
 import type { Navigation } from './navigation';
 import { radius, useThemedStyles, useUI, type Palette } from './theme';
@@ -76,13 +76,11 @@ export function SetLibrary({
 
   if (folderId && !currentFolder) {
     return (
-      <View style={s.page}>
-        <Empty
-          title="폴더를 찾을 수 없어요"
-          detail="다른 기기에서 삭제되었을 수 있습니다."
-        />
-        <Button title="돌아가기" icon="back" onPress={nav.back} />
-      </View>
+      <NoticeDialog
+        title="폴더를 찾을 수 없어요"
+        message="다른 기기에서 삭제되었을 수 있습니다."
+        buttons={[{ text: "돌아가기", onPress: nav.back }]}
+      />
     );
   }
 

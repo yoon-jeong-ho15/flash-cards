@@ -14,7 +14,7 @@ import { folderCards, orderedCards, orderedFolderCards, plainText } from "../cor
 import { reconcileSession, startSession, stepSession } from "../core/study";
 import { offsetAfterTouch, type ScrollMetrics } from "../core/studyScroll";
 import { store, useStore } from "../platform/runtime";
-import { Button, Empty, Sheet, confirm, showError } from "./kit";
+import { Button, NoticeDialog, Sheet, confirm, showError } from "./kit";
 import Svg, { Circle } from "react-native-svg";
 import { CardComposer, type ComposerHandle } from "./CardComposer";
 import { StudyFontSettingsModal } from "./DisplaySettings";
@@ -137,30 +137,22 @@ export function Study({
   const learned = own.filter((c) => c.learned).length;
   if (!source)
     return (
-      <View style={s.page}>
-        <Empty
-          title={
-            folderId !== undefined
-              ? "폴더를 찾을 수 없어요"
-              : "세트를 찾을 수 없어요"
-          }
-        />
-        <Button title="학습 나가기" icon="close" onPress={onExit} />
-      </View>
+      <NoticeDialog
+        title={
+          folderId !== undefined
+            ? "폴더를 찾을 수 없어요"
+            : "세트를 찾을 수 없어요"
+        }
+        buttons={[{ text: "학습 나가기", onPress: onExit }]}
+      />
     );
   if (!own.length)
     return (
-      <View style={s.page}>
-        <Empty
-          title="학습할 카드가 없어요"
-          detail={`'${source.title}' ${folderId !== undefined ? "폴더 안의 세트에" : "세트에"} 카드를 추가해 주세요.`}
-        />
-        <Button
-          title={folderId !== undefined ? "폴더로 돌아가기" : "세트로 돌아가기"}
-          icon="back"
-          onPress={onExit}
-        />
-      </View>
+      <NoticeDialog
+        title="학습할 카드가 없어요"
+        message={`'${source.title}' ${folderId !== undefined ? "폴더 안의 세트에" : "세트에"} 카드를 추가해 주세요.`}
+        buttons={[{ text: folderId !== undefined ? "폴더로 돌아가기" : "세트로 돌아가기", onPress: onExit }]}
+      />
     );
   const restart = (unlearned: boolean) => {
     const latest = store.getState();

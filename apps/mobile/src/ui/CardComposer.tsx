@@ -6,11 +6,11 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { Alert, View } from "react-native";
+import { View } from "react-native";
 import type { CardInput } from "../core/types";
 import { RichText, type RichTextHandle } from "../editor/RichText";
 import { chooseImage } from "../platform/images";
-import { Attachment, Button, showError, useImage } from "./kit";
+import { Attachment, Button, showDialog, showError, useImage } from "./kit";
 
 export interface ComposerHandle {
   flush(): Promise<CardInput>;
@@ -53,7 +53,7 @@ export const CardComposer = forwardRef<
   useImperativeHandle(ref, () => ({ flush }), [busy]);
 
   const attach = (targetSide: "front" | "back", inline: boolean) =>
-    Alert.alert("사진 추가", "이미지를 가져올 방법을 선택하세요.", [
+    showDialog("사진 추가", "이미지를 가져올 방법을 선택하세요.", [
       { text: "취소", style: "cancel" },
       ...[false, true].map((camera) => ({
         text: camera ? "카메라" : "사진 보관함",

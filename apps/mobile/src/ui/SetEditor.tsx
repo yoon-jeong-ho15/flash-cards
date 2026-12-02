@@ -1,12 +1,12 @@
 import { useUI } from './theme';
 import { Text } from './Typography';
 import React, { useEffect, useRef, useState } from "react";
-import { Alert, Pressable, ScrollView, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
 import { randomUUID } from "expo-crypto";
 import type { CardInput } from "../core/types";
 import { orderedCards, plainText } from "../core/content";
 import { store, useStore } from "../platform/runtime";
-import { Button, Empty, Field, Sheet, attempt, showError } from "./kit";
+import { Button, Field, NoticeDialog, Sheet, attempt, showDialog, showError } from "./kit";
 import { CardComposer, type ComposerHandle } from "./CardComposer";
 import { FolderPicker } from "./FolderPicker";
 import { Icon } from "./Icon";
@@ -75,6 +75,8 @@ export function SetEditor({
         ),
   );
   const [changingCard, setChangingCard] = useState(false);
+  // Bumping this re-asks the restore question when an answer could not be applied.
+  const [restoreAttempt, setRestoreAttempt] = useState(0);
   const busy = changingCard || draftBusy;
   const [picker, setPicker] = useState(false);
   const [details, setDetails] = useState(false);
@@ -105,7 +107,7 @@ export function SetEditor({
       onClose();
       return;
     }
-    Alert.alert(
+    showDialog(
       "편집을 마칠까요?",
       "작성 중인 내용을 임시 저장하거나 버릴 수 있습니다.",
       [
@@ -145,7 +147,7 @@ export function SetEditor({
   };
   const save = async () => {
     if (external) {
-      Alert.alert(
+      showDialog(
         "원본이 변경되었습니다",
         "최신 원본을 다시 불러오거나 아래의 변경 덮어쓰기 버튼으로 저장해 주세요.",
       );
@@ -171,38 +173,37 @@ export function SetEditor({
     );
   if (setId && !original)
     return (
-      <View style={s.page}>
-        <Empty
-          title="세트가 삭제되었습니다"
-          detail="작성하던 내용은 이 계정의 임시 저장본으로 유지됩니다."
-        />
-        <Button title="돌아가기" icon="back" onPress={onClose} />
-      </View>
+      <NoticeDialog
+        title="세트가 삭제되었습니다"
+        message="작성하던 내용은 이 계정의 임시 저장본으로 유지됩니다."
+        buttons={[{ text: "돌아가기", onPress: onClose }]}
+      />
     );
   if (restore)
     return (
-      <View style={s.page}>
-        <Text style={s.title}>작성 중이던 세트가 있어요</Text>
-        <Text style={s.text}>
-          {new Date(restore.savedAt).toLocaleString("ko-KR")}에 저장된 내용을
-          복원할까요?
-        </Text>
-        <Button
-          title="임시 저장본 복원"
-          icon="restore"
-          disabled={busy}
-          onPress={() => {
-            if (applyRestore()) setSelected(0);
-          }}
-        />
-        <Button
-          title="임시 저장본 버리기"
-          icon="trash"
-          tone="danger"
-          busy={busy}
-          onPress={() => { void attempt(discardRestore); }}
-        />
-      </View>
+      <NoticeDialog
+        key={restoreAttempt}
+        title="작성 중이던 세트가 있어요"
+        message={`${new Date(restore.savedAt).toLocaleString("ko-KR")}에 저장된 내용을 복원할까요?`}
+        buttons={[
+          // Closing (button, backdrop, back) leaves the draft stored and returns to the previous screen.
+          { text: "닫기", style: "cancel", onPress: onClose },
+          {
+            text: "임시 저장본 버리기",
+            style: "destructive",
+            onPress: () => {
+              void attempt(discardRestore).finally(() => setRestoreAttempt((n) => n + 1));
+            },
+          },
+          {
+            text: "임시 저장본 복원",
+            onPress: () => {
+              if (applyRestore()) setSelected(0);
+              else setRestoreAttempt((n) => n + 1);
+            },
+          },
+        ]}
+      />
     );
   if (!ready)
     return (
@@ -261,7 +262,7 @@ export function SetEditor({
               icon="sync"
               tone="secondary"
               onPress={() =>
-                Alert.alert(
+                showDialog(
                   "원본을 불러올까요?",
                   "현재 편집 내용을 최신 원본으로 교체합니다.",
                   [
@@ -292,7 +293,7 @@ export function SetEditor({
               tone="danger"
               busy={busy}
               onPress={() =>
-                Alert.alert(
+                showDialog(
                   "내 편집 내용으로 덮어쓸까요?",
                   "다른 기기의 카드 변경 내용을 대체할 수 있습니다.",
                   [
@@ -585,7 +586,7 @@ export function SetEditor({
             tone="danger"
             disabled={busy || draft.cards.length <= 1}
             onPress={() =>
-              Alert.alert(
+              showDialog(
                 "카드를 삭제할까요?",
                 "세트를 저장하면 이 카드가 삭제됩니다.",
                 [

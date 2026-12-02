@@ -8,7 +8,7 @@ import React, { useState } from "react";
 import { FlatList, Pressable, ScrollView, View } from 'react-native';
 import { folderCards, sortSets } from "../core/content";
 import { useStore } from "../platform/runtime";
-import { Button, Empty } from "./kit";
+import { Button, Empty, NoticeDialog } from "./kit";
 import { Icon } from "./Icon";
 import type { Navigation } from "./navigation";
 
@@ -32,10 +32,10 @@ export function StudyFolder({
   const selectedSet = sets.find((cardSet) => cardSet.id === selectedSetId);
   if (!folder)
     return (
-      <View style={s.page}>
-        <Empty title="폴더를 찾을 수 없어요" />
-        <Button title="돌아가기" icon="back" onPress={nav.back} />
-      </View>
+      <NoticeDialog
+        title="폴더를 찾을 수 없어요"
+        buttons={[{ text: "돌아가기", onPress: nav.back }]}
+      />
     );
   return (
     <>
@@ -142,10 +142,10 @@ export function SetStudyOptions({
   const count = cards.filter((card) => card.setId === setId).length;
   if (!cardSet)
     return (
-      <View style={s.page}>
-        <Empty title="세트를 찾을 수 없어요" />
-        <Button title="돌아가기" icon="back" onPress={nav.back} />
-      </View>
+      <NoticeDialog
+        title="세트를 찾을 수 없어요"
+        buttons={[{ text: "돌아가기", onPress: nav.back }]}
+      />
     );
   return (
     <>

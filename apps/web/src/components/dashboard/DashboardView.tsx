@@ -7,6 +7,7 @@ import { SetCover } from '../common/Cover';
 import { travelSample } from '@/lib/learning';
 import { sortSets } from '../../utils/setSort';
 import type { CardSet } from '../../types';
+import { showAlert } from '../../lib/dialog';
 
 type Tally = { total: number; learned: number };
 
@@ -71,7 +72,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       );
       onNavigateSet(id);
     } catch {
-      window.alert('샘플을 저장하지 못했어요. 브라우저 저장 공간을 확인해 주세요.');
+      void showAlert('샘플을 저장하지 못했어요. 브라우저 저장 공간을 확인해 주세요.', { title: '샘플을 만들지 못했어요' });
     } finally {
       setCreatingSample(false);
     }

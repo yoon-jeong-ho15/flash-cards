@@ -7,7 +7,7 @@ import { FlatList, Image, Platform, Pressable, StyleSheet, View } from 'react-na
 import { cardMatches, orderedCards, plainText } from "../core/content";
 import { parseDocument } from 'htmlparser2';
 import { store, useStore } from "../platform/runtime";
-import { Attachment, Button, Chips, Empty, Dialog, Field, attempt, confirm, useImage } from "./kit";
+import { Attachment, Button, Chips, Empty, Dialog, Field, NoticeDialog, attempt, confirm, useImage } from "./kit";
 import { Icon } from "./Icon";
 import { SetInfoForm } from "./SetInfoForm";
 import { CardOrderSheet } from "./CardOrderSheet";
@@ -178,13 +178,11 @@ export function SetDetail({
   }, [focusCardId, Boolean(cardSet)]);
   if (!cardSet)
     return (
-      <View style={s.page}>
-        <Empty
-          title="세트를 찾을 수 없어요"
-          detail="다른 기기에서 삭제되었을 수 있습니다."
-        />
-        <Button title="돌아가기" icon="back" onPress={nav.back} />
-      </View>
+      <NoticeDialog
+        title="세트를 찾을 수 없어요"
+        message="다른 기기에서 삭제되었을 수 있습니다."
+        buttons={[{ text: "돌아가기", onPress: nav.back }]}
+      />
     );
   const folder = folders.find((f) => f.id === cardSet.folderId);
   return (

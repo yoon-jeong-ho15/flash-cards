@@ -22,7 +22,7 @@ import { Search } from '../ui/Search';
 import { FolderForm } from '../ui/FolderForm';
 import { Study } from '../ui/Study';
 import { StudyFolder, SetStudyOptions } from '../ui/StudySetup';
-import { Button, ImageProvider, showError } from '../ui/kit';
+import { Button, DialogHost, ImageProvider, showError } from '../ui/kit';
 import { useNav, type HomeTab, type StackParams } from '../ui/navigation';
 import { Icon, iconFonts, type IconName } from '../ui/Icon';
 import { useCover } from '../ui/cover';
@@ -278,7 +278,7 @@ export default function App() {
   useEffect(() => { void appearance.load(); }, []);
   useEffect(() => { Appearance.setColorScheme(settings.theme === 'system' ? 'auto' : settings.theme); }, [settings.theme]);
   if (!settings.ready) return null;
-  return <SafeAreaProvider><View style={{ flex: 1, backgroundColor: colors.bg }}><StatusBar style={dark ? "light" : "dark"} />{/* Edge-to-edge Android ignores adjustResize, so avoid the keyboard here on both platforms. */}<KeyboardAvoidingView style={{ flex: 1 }} behavior="padding"><ErrorBoundary><ImageProvider><Bootstrap /></ImageProvider></ErrorBoundary></KeyboardAvoidingView></View></SafeAreaProvider>;
+  return <SafeAreaProvider><View style={{ flex: 1, backgroundColor: colors.bg }}><StatusBar style={dark ? "light" : "dark"} />{/* Edge-to-edge Android ignores adjustResize, so avoid the keyboard here on both platforms. */}<KeyboardAvoidingView style={{ flex: 1 }} behavior="padding"><ErrorBoundary><ImageProvider><Bootstrap /></ImageProvider></ErrorBoundary><DialogHost /></KeyboardAvoidingView></View></SafeAreaProvider>;
 }
 const createStyles = (colors: Palette) => StyleSheet.create({
   header: { paddingHorizontal: 16, minHeight: 56, paddingTop: 8, gap: 8, flexDirection: 'row', alignItems: 'center' },

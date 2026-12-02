@@ -86,6 +86,9 @@ export const iconNames = {
   flag: "flag",
   gift: "gift",
   pawprint: "paw-print",
+  alert: "triangle-alert",
+  info: "info",
+  help: "circle-help",
 } as const satisfies Record<string, LucideIconName>;
 export type IconName = keyof typeof iconNames;
 
