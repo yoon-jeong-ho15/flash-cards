@@ -52,7 +52,7 @@ export type ViewMode =
   | { type: 'all-folders' }
   | { type: 'all-sets' }
   | { type: 'folder'; folderId: string }
-  | { type: 'set'; setId: string }
+  | { type: 'set'; setId: string; focusCardId?: string }
   | { type: 'edit-set'; setId?: string; folderId?: string; focusCardId?: string } // setId가 없으면 신규 생성
   | { type: 'study'; setId: string; onlyDifficult?: boolean; shuffle?: boolean };
 

@@ -1,6 +1,6 @@
 import React, { useDeferredValue, useState } from 'react';
 import { FlatList, Pressable, View } from 'react-native';
-import { cardMatches, matches, sortSets } from '../core/content';
+import { cardMatches, matches, orderedCards, plainText, sortSets } from '../core/content';
 import { useStore } from '../platform/runtime';
 import { CollectionLayoutToggle } from './CollectionLayoutToggle';
 import { SetTile } from './SetTile';
@@ -28,6 +28,14 @@ export function Search({ nav, initialQuery = '' }: { nav: Navigation; initialQue
     ),
     'date-desc'
   );
+  const matchingCards = deferredQuery.trim()
+    ? sets.flatMap((cardSet) =>
+        orderedCards(cards, cardSet.id)
+          .filter((card) => cardMatches(card, deferredQuery))
+          .map((card, index) => ({ card, cardSet, index }))
+      )
+    : [];
+  const shownCards = matchingCards.slice(0, 50);
   const matchingFolders = deferredQuery.trim()
     ? folders.filter((folder) =>
         matches(`${folder.title} ${folder.description || ''}`, deferredQuery)
@@ -108,8 +116,46 @@ export function Search({ nav, initialQuery = '' }: { nav: Navigation; initialQue
           </Text>
         </View>
       }
+      ListFooterComponent={
+        shownCards.length > 0 ? (
+          <View style={{ gap: 8, marginTop: 16 }}>
+            <Text accessibilityLiveRegion="polite" style={s.label}>
+              검색된 카드 {matchingCards.length}장
+            </Text>
+            {shownCards.map(({ card, cardSet, index }) => (
+              <Pressable
+                key={card.id}
+                accessibilityRole="button"
+                accessibilityLabel={`${cardSet.title} 세트의 ${index + 1}번 카드 열기`}
+                onPress={() =>
+                  nav.go({ type: 'set', setId: cardSet.id, focusCardId: card.id })
+                }
+                style={({ pressed }) => [
+                  s.box,
+                  { marginBottom: 0, padding: 14, gap: 4, opacity: pressed ? 0.7 : 1 },
+                ]}
+              >
+                <Text numberOfLines={1} style={s.label}>
+                  {cardSet.title} · {String(index + 1).padStart(2, '0')}
+                </Text>
+                <Text numberOfLines={2} style={s.text}>
+                  {plainText(card.termRichText) || '내용 없음'}
+                </Text>
+                <Text numberOfLines={2} style={[s.text, { opacity: 0.7 }]}>
+                  {plainText(card.definitionRichText)}
+                </Text>
+              </Pressable>
+            ))}
+            {matchingCards.length > shownCards.length && (
+              <Text style={s.label}>
+                {`상위 ${shownCards.length}장만 표시했어요. 검색어를 더 구체적으로 입력해 보세요.`}
+              </Text>
+            )}
+          </View>
+        ) : undefined
+      }
       ListEmptyComponent={
-        !matchingFolders.length ? (
+        !matchingFolders.length && !shownCards.length ? (
           <Empty
             title={
               deferredQuery.trim()

@@ -153,7 +153,7 @@ function FolderScreen({ route }: NativeStackScreenProps<StackParams, 'folder'>) 
 function SetScreen({ route, navigation }: NativeStackScreenProps<StackParams, 'set'>) {
   const cover = useCover(route.params.setId);
   useLayoutEffect(() => { navigation.setOptions({ headerStyle: { backgroundColor: cover } }); }, [navigation, cover]);
-  return <Frame><SetDetail setId={route.params.setId} nav={useNav()} /></Frame>;
+  return <Frame><SetDetail setId={route.params.setId} focusCardId={route.params.focusCardId} nav={useNav()} /></Frame>;
 }
 function SearchScreen({ route }: NativeStackScreenProps<StackParams, 'search'>) {
   return <Frame><Search nav={useNav()} initialQuery={route.params.query} /></Frame>;

@@ -2,7 +2,7 @@ import { CollectionLayoutToggle } from './CollectionLayoutToggle';
 import { useCollectionGrid } from './useCollectionGrid';
 import { type Palette, useUI } from './theme';
 import { Text } from './Typography';
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, Image, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { cardMatches, orderedCards, plainText } from "../core/content";
 import { parseDocument } from 'htmlparser2';
@@ -13,6 +13,7 @@ import { SetInfoForm } from "./SetInfoForm";
 import { CardOrderSheet } from "./CardOrderSheet";
 import { useCover } from "./cover";
 import type { Navigation } from "./navigation";
+import type { Card } from "../core/types";
 
 type DomNode = {
   type: string;
@@ -122,9 +123,11 @@ export function CardPreview({
 
 export function SetDetail({
   setId,
+  focusCardId,
   nav,
 }: {
   setId: string;
+  focusCardId?: string;
   nav: Navigation;
 }) {
   const { colors, s } = useUI();
@@ -151,6 +154,28 @@ export function SetDetail({
       (filter === "all" || c.learned === (filter === "learned")) &&
       cardMatches(c, query),
   );
+  const listRef = useRef<FlatList<Card>>(null);
+  const [highlightId, setHighlightId] = useState(focusCardId);
+  const centerFocused = () => {
+    const at = visible.findIndex((c) => c.id === focusCardId);
+    if (at < 0) return;
+    listRef.current?.scrollToIndex({
+      index: Math.floor(at / grid.columns),
+      viewPosition: 0.5,
+      animated: false,
+    });
+  };
+  useEffect(() => {
+    if (!focusCardId || !cardSet) return;
+    const timer = setTimeout(centerFocused, 60);
+    const fade = setTimeout(() => setHighlightId(undefined), 2200);
+    return () => {
+      clearTimeout(timer);
+      clearTimeout(fade);
+    };
+    // Only on arrival; later edits to the list must not yank the scroll position.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusCardId, Boolean(cardSet)]);
   if (!cardSet)
     return (
       <View style={s.page}>
@@ -165,7 +190,13 @@ export function SetDetail({
   return (
     <>
       <FlatList
+        ref={listRef}
         key={grid.columns}
+        onScrollToIndexFailed={({ index, averageItemLength }) => {
+          // Rows that were never rendered have no measured layout yet: jump close, then retry.
+          listRef.current?.scrollToOffset({ offset: averageItemLength * index, animated: false });
+          setTimeout(centerFocused, 120);
+        }}
         numColumns={grid.columns}
         columnWrapperStyle={grid.columns > 1 ? grid.rowStyle : undefined}
         data={visible}
@@ -313,7 +344,13 @@ export function SetDetail({
         }
         renderItem={({ item }) => (
           <View style={grid.itemStyle}>
-            <View style={[s.box, { flex: 1, marginBottom: 0, padding: 14, gap: 10 }]}>
+            <View
+              style={[
+                s.box,
+                { flex: 1, marginBottom: 0, padding: 14, gap: 10 },
+                item.id === highlightId && { borderColor: colors.primary, borderWidth: 2 },
+              ]}
+            >
               <View style={[s.row, { justifyContent: "space-between" }]}>
                 <Text style={s.label}>
                   {String(own.findIndex((c) => c.id === item.id) + 1).padStart(
