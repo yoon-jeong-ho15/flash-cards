@@ -2,7 +2,7 @@ import { radius, useUI, useThemedStyles, type Palette } from '../ui/theme';
 import { appearance, useAppearance } from '../platform/appearance';
 import { Text } from '../ui/Typography';
 import React, { Component, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Appearance, AppState, BackHandler, KeyboardAvoidingView, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { ActivityIndicator, Appearance, AppState, BackHandler, Keyboard, KeyboardAvoidingView, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView, type Edge } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { useFonts } from 'expo-font';
@@ -71,6 +71,14 @@ function HomeScreen({ route }: NativeStackScreenProps<StackParams, 'home'>) {
   const [creating, setCreating] = useState(false);
   const [folderForm, setFolderForm] = useState(false);
   const [searchText, setSearchText] = useState('');
+  // The root KeyboardAvoidingView would push the tab bar up with the keyboard, so hide it while typing.
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
+  useEffect(() => {
+    const ios = Platform.OS === 'ios';
+    const show = Keyboard.addListener(ios ? 'keyboardWillShow' : 'keyboardDidShow', () => setKeyboardOpen(true));
+    const hide = Keyboard.addListener(ios ? 'keyboardWillHide' : 'keyboardDidHide', () => setKeyboardOpen(false));
+    return () => { show.remove(); hide.remove(); };
+  }, []);
   const submitSearch = () => {
     const query = searchText.trim();
     if (!query) return;
@@ -121,7 +129,7 @@ function HomeScreen({ route }: NativeStackScreenProps<StackParams, 'home'>) {
         </View>
       </View>}
     </View>
-    <SafeAreaView edges={['bottom']} style={styles.tabArea}><View accessibilityRole="tablist" style={styles.tabs}>{tabs.map(([key, label, icon]) => {
+    {!keyboardOpen && <SafeAreaView edges={['bottom']} style={styles.tabArea}><View accessibilityRole="tablist" style={styles.tabs}>{tabs.map(([key, label, icon]) => {
       const selected = tab === key;
       return <Pressable key={key} accessibilityRole="tab" accessibilityLabel={key === 'account' && syncColor ? `${label}, 동기화 확인 필요` : label} accessibilityState={{ selected }} onPress={() => select(key)} style={({ pressed }) => [styles.tab, { opacity: pressed ? 0.6 : 1 }]}>
         <View>
@@ -130,7 +138,7 @@ function HomeScreen({ route }: NativeStackScreenProps<StackParams, 'home'>) {
         </View>
         <Text style={{ fontSize: 11, fontWeight: selected ? '700' : '500', color: selected ? colors.ink : colors.muted }}>{label}</Text>
       </Pressable>;
-    })}</View></SafeAreaView>
+    })}</View></SafeAreaView>}
     {folderForm && <FolderForm onClose={() => setFolderForm(false)} onSaved={id => { setFolderForm(false); nav.go({ type: 'folder', folderId: id }); }} />}
   </SafeAreaView>;
 }
@@ -270,7 +278,7 @@ export default function App() {
   useEffect(() => { void appearance.load(); }, []);
   useEffect(() => { Appearance.setColorScheme(settings.theme === 'system' ? 'auto' : settings.theme); }, [settings.theme]);
   if (!settings.ready) return null;
-  return <SafeAreaProvider><View style={{ flex: 1, backgroundColor: colors.bg }}><StatusBar style={dark ? "light" : "dark"} /><KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}><ErrorBoundary><ImageProvider><Bootstrap /></ImageProvider></ErrorBoundary></KeyboardAvoidingView></View></SafeAreaProvider>;
+  return <SafeAreaProvider><View style={{ flex: 1, backgroundColor: colors.bg }}><StatusBar style={dark ? "light" : "dark"} />{/* Edge-to-edge Android ignores adjustResize, so avoid the keyboard here on both platforms. */}<KeyboardAvoidingView style={{ flex: 1 }} behavior="padding"><ErrorBoundary><ImageProvider><Bootstrap /></ImageProvider></ErrorBoundary></KeyboardAvoidingView></View></SafeAreaProvider>;
 }
 const createStyles = (colors: Palette) => StyleSheet.create({
   header: { paddingHorizontal: 16, minHeight: 56, paddingTop: 8, gap: 8, flexDirection: 'row', alignItems: 'center' },
