@@ -12,7 +12,6 @@ import { Icon } from "./Icon";
 import { SetInfoForm } from "./SetInfoForm";
 import { CardOrderSheet } from "./CardOrderSheet";
 import { useCover } from "./cover";
-import type { IconName } from "./Icon";
 import type { Navigation } from "./navigation";
 
 type DomNode = {
@@ -137,15 +136,16 @@ export function SetDetail({
   const [editingInfo, setEditingInfo] = useState(false);
   const [actions, setActions] = useState(false);
   const [ordering, setOrdering] = useState(false);
-  const [shuffle, setShuffle] = useState(false);
-  const [unknownOnly, setUnknownOnly] = useState(true);
+  const [choosing, setChoosing] = useState(false);
   const cover = useCover(setId);
   const openImage = useImage();
   const own = orderedCards(cards, setId);
   const learnedCount = own.filter((c) => c.learned).length;
-  const canFilter = learnedCount > 0 && learnedCount < own.length;
-  const onlyUnlearned = unknownOnly && canFilter;
-  const studyCount = onlyUnlearned ? own.length - learnedCount : own.length;
+  const hasUnlearned = learnedCount < own.length;
+  const startStudy = (shuffle: boolean, onlyDifficult: boolean) => {
+    setChoosing(false);
+    nav.go({ type: "study", setId, shuffle, onlyDifficult });
+  };
   const visible = own.filter(
     (c) =>
       (filter === "all" || c.learned === (filter === "learned")) &&
@@ -231,39 +231,39 @@ export function SetDetail({
                 </Text>
               </View>
             </View>
-            <View style={[s.row, { gap: 8 }]}>
-              <Toggle label="섞기" icon="shuffle" value={shuffle} onChange={setShuffle} />
-              <Toggle
-                label="못 외운 카드만"
-                icon="rotate"
-                value={onlyUnlearned}
-                disabled={!canFilter}
-                onChange={setUnknownOnly}
-              />
-            </View>
             <View style={[s.row, { justifyContent: "space-between", flexWrap: "nowrap", marginTop: 12 }]}>
               <Text accessibilityRole="header" style={[s.h2, { flex: 1 }]}>
                 카드 {own.length}장
               </Text>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="카드 순서 변경"
-                accessibilityState={{ disabled: own.length < 2 }}
-                disabled={own.length < 2}
-                onPress={() => setOrdering(true)}
-                style={[styles.textAction, own.length < 2 && { opacity: 0.4 }]}
-              >
-                <Text style={[s.label, { color: colors.primary, fontSize: 13 }]}>순서 변경</Text>
-              </Pressable>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="카드 추가하기"
-                onPress={() => nav.go({ type: "edit-set", setId, appendCard: true })}
-                style={[styles.textAction, s.row, { gap: 4 }]}
-              >
-                <Icon name="plus" size={16} color={colors.primary} />
-                <Text style={[s.label, { color: colors.primary, fontSize: 13 }]}>추가</Text>
-              </Pressable>
+              <View style={[s.row, { flexWrap: "nowrap", gap: 8 }]}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="카드 순서 변경"
+                  accessibilityState={{ disabled: own.length < 2 }}
+                  disabled={own.length < 2}
+                  onPress={() => setOrdering(true)}
+                  style={({ pressed }) => [
+                    styles.pill,
+                    { borderColor: colors.border, backgroundColor: pressed ? colors.subtle : colors.card },
+                    own.length < 2 && { opacity: 0.4 },
+                  ]}
+                >
+                  <Icon name="arrow-up" size={15} color={colors.ink} />
+                  <Text style={[s.label, { color: colors.ink, fontSize: 13 }]}>순서 변경</Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="카드 추가하기"
+                  onPress={() => nav.go({ type: "edit-set", setId, appendCard: true })}
+                  style={({ pressed }) => [
+                    styles.pill,
+                    { borderColor: colors.primary, backgroundColor: colors.primary, opacity: pressed ? 0.85 : 1 },
+                  ]}
+                >
+                  <Icon name="plus" size={15} color={colors.onPrimary ?? colors.bg} />
+                  <Text style={[s.label, { color: colors.onPrimary ?? colors.bg, fontSize: 13 }]}>추가</Text>
+                </Pressable>
+              </View>
             </View>
             <Field
               label="카드 내용 검색"
@@ -390,12 +390,25 @@ export function SetDetail({
       />
       <View style={s.dock}>
         <Button
-          title={own.length ? `${studyCount}장 학습 시작` : "학습 시작"}
+          title="학습하기"
           icon="play"
           disabled={!own.length}
-          onPress={() => nav.go({ type: "study", setId, shuffle, onlyDifficult: onlyUnlearned })}
+          onPress={() => setChoosing(true)}
         />
       </View>
+      {choosing && (
+        <Dialog title="학습 방식 선택" onClose={() => setChoosing(false)}>
+          <Button title="순서대로" icon="layers" tone="secondary" onPress={() => startStudy(false, false)} />
+          <Button title="섞기" icon="shuffle" tone="secondary" onPress={() => startStudy(true, false)} />
+          <Button
+            title="못 외운 카드만"
+            icon="rotate"
+            tone="secondary"
+            disabled={!hasUnlearned}
+            onPress={() => startStudy(false, true)}
+          />
+        </Dialog>
+      )}
       {ordering && (
         <CardOrderSheet
           cards={own}
@@ -462,44 +475,6 @@ export function SetDetail({
   );
 }
 
-function Toggle({
-  label,
-  icon,
-  value,
-  disabled = false,
-  onChange,
-}: {
-  label: string;
-  icon: IconName;
-  value: boolean;
-  disabled?: boolean;
-  onChange: (value: boolean) => void;
-}) {
-  const { colors } = useUI();
-  return (
-    <Pressable
-      accessibilityRole="switch"
-      accessibilityLabel={label}
-      accessibilityState={{ checked: value, disabled }}
-      disabled={disabled}
-      onPress={() => onChange(!value)}
-      style={({ pressed }) => [
-        styles.toggle,
-        {
-          borderColor: value ? colors.ink : colors.input,
-          backgroundColor: value ? colors.ink : colors.card,
-          opacity: disabled ? 0.4 : pressed ? 0.8 : 1,
-        },
-      ]}
-    >
-      <Icon name={icon} size={16} color={value ? colors.bg : colors.ink} />
-      <Text style={{ fontSize: 14, fontWeight: value ? "700" : "500", color: value ? colors.bg : colors.ink }}>
-        {label}
-      </Text>
-    </Pressable>
-  );
-}
-
 const styles = StyleSheet.create({
   hero: {
     marginHorizontal: -16,
@@ -514,6 +489,6 @@ const styles = StyleSheet.create({
   },
   heroTrack: { flex: 1, height: 8, borderRadius: 99, overflow: "hidden" },
   iconButton: { minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center", marginRight: -10 },
+  pill: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, height: 36, paddingHorizontal: 14, borderRadius: 999, borderWidth: 1 },
   textAction: { minHeight: 44, justifyContent: "center", paddingHorizontal: 6 },
-  toggle: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 40, paddingHorizontal: 14, borderRadius: 999, borderWidth: 1 },
 });

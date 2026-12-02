@@ -71,7 +71,7 @@ function screenHarness(store, screen, exportName = screen, dimensions = { width:
     './FolderPicker': { FolderPicker: 'FolderPicker' },
     './Icon': { Icon: 'Icon' }, './FolderForm': { FolderForm: 'FolderForm' },
     './kit': { colors: {}, s: {}, useImage: () => () => {}, attempt: fn => fn(), showError: error => { throw error; },
-      ...Object.fromEntries(['Attachment', 'Button', 'Empty', 'Progress', 'Chips', 'Field', 'Select', 'ProgressRing', 'Sheet'].map(name => [name, name])),
+      ...Object.fromEntries(['Attachment', 'Button', 'Empty', 'Progress', 'Chips', 'Field', 'Select', 'ProgressRing', 'Sheet', 'Dialog'].map(name => [name, name])),
     },
     './useSwipeMotion': { useSwipeMotion: props => {
       swipeProps = props;
@@ -436,14 +436,14 @@ test('reduced motion flips to the answer immediately and keeps dock navigation w
 
 
 
-test('set detail leads with a cover hero, study toggles and one start button', async () => {
+test('set detail leads with a cover hero and a study button that opens a mode dialog', async () => {
   const f = await fixture();
   const screen = screenHarness(f.store, 'SetDetail');
   let destination;
-  const toggle = (tree, label) => {
-    const found = nodes(tree).find(node => node.type?.name === 'Toggle' && node.props.label === label);
-    assert.ok(found, `Missing toggle: ${label}`);
-    return found.props;
+  const dialogButton = (tree, title) => {
+    const dialog = nodes(tree).find(node => node.type === 'Dialog' && node.props.title === '학습 방식 선택');
+    assert.ok(dialog, 'study mode dialog is open');
+    return nodes(dialog).find(node => node.type === 'Button' && node.props.title === title).props;
   };
   try {
     const props = { setId: f.first, nav: { go: route => { destination = route; }, back() {} } };
@@ -451,14 +451,39 @@ test('set detail leads with a cover hero, study toggles and one start button', a
     const shown = nodes(tree).filter(node => node.type === 'Text').map(text).join('');
     assert.ok(shown.includes('1 / 2 기억'));
     assert.ok(shown.includes('카드 2장'));
-    assert.equal(nodes(tree).some(node => node.type?.name === 'StudyOrderModal'), false);
+    assert.equal(nodes(tree).some(node => node.type?.name === 'Toggle'), false, 'no inline study toggles');
     accessible(tree, 'button', '카드 추가하기').onPress();
     assert.deepEqual(destination, { type: 'edit-set', setId: f.first, appendCard: true });
     assert.equal(accessible(tree, 'button', '카드 순서 변경').disabled, false);
-    assert.equal(toggle(tree, '못 외운 카드만').value, true, 'a partly learned set starts with the unlearned cards');
-    assert.equal(toggle(tree, '섞기').value, false);
-    button(tree, '1장 학습 시작').onPress();
-    assert.deepEqual(destination, { type: 'study', setId: f.first, shuffle: false, onlyDifficult: true });
+
+    const modes = [
+      ['순서대로', false, false],
+      ['섞기', true, false],
+      ['못 외운 카드만', false, true],
+    ];
+    for (const [title, shuffle, onlyDifficult] of modes) {
+      destination = undefined;
+      button(tree, '학습하기').onPress();
+      tree = screen.render(props);
+      dialogButton(tree, title).onPress();
+      assert.deepEqual(destination, { type: 'study', setId: f.first, shuffle, onlyDifficult });
+      tree = screen.render(props);
+      assert.equal(nodes(tree).some(node => node.type === 'Dialog' && node.props.title === '학습 방식 선택'), false);
+
+      const studyScreen = screenHarness(f.store, 'Study');
+      const studyProps = { setId: destination.setId, shuffle: destination.shuffle, unlearnedOnly: destination.onlyDifficult, onExit() {} };
+      try {
+        studyScreen.render(studyProps);
+        const seen = [studyScreen.currentId()];
+        if (!onlyDifficult) {
+          studyScreen.next();
+          studyScreen.render(studyProps);
+          seen.push(studyScreen.currentId());
+        }
+        const expected = onlyDifficult ? [f.ids[1]] : shuffle ? [f.ids[1], f.ids[0]] : [f.ids[0], f.ids[1]];
+        assert.deepEqual(seen, expected);
+      } finally { studyScreen.cleanup(); }
+    }
 
     const list = nodes(tree).find(node => node.type === 'FlatList');
     const card = list.props.data[0];
@@ -468,31 +493,12 @@ test('set detail leads with a cover hero, study toggles and one start button', a
     nodes(tree).find(node => node.type === 'Field').props.onChangeText('검색 결과 없음');
     tree = screen.render(props);
     assert.equal(nodes(tree).find(node => node.type === 'FlatList').props.data.length, 0);
-    assert.equal(button(tree, '1장 학습 시작').disabled, false, 'search results do not change what is studied');
-
-    toggle(tree, '못 외운 카드만').onChange(false);
-    tree = screen.render(props);
-    for (const shuffle of [false, true]) {
-      if (shuffle) { toggle(tree, '섞기').onChange(true); tree = screen.render(props); }
-      button(tree, '2장 학습 시작').onPress();
-      assert.deepEqual(destination, { type: 'study', setId: f.first, shuffle, onlyDifficult: false });
-      const studyScreen = screenHarness(f.store, 'Study');
-      const studyProps = { setId: destination.setId, shuffle: destination.shuffle, unlearnedOnly: destination.onlyDifficult, onExit() {} };
-      try {
-        studyScreen.render(studyProps);
-        const seen = [studyScreen.currentId()];
-        studyScreen.next();
-        studyScreen.render(studyProps);
-        seen.push(studyScreen.currentId());
-        assert.deepEqual(seen, shuffle ? [f.ids[1], f.ids[0]] : [f.ids[0], f.ids[1]], 'study includes learned cards despite the detail search');
-      } finally { studyScreen.cleanup(); }
-    }
+    assert.equal(button(tree, '학습하기').disabled, false, 'search results do not change what is studied');
 
     for (const card of f.store.getState().cards.filter(card => card.setId === f.first)) await f.store.deleteCard(card.id);
     tree = screen.render(props);
-    assert.equal(button(tree, '학습 시작').disabled, true);
+    assert.equal(button(tree, '학습하기').disabled, true);
     assert.equal(accessible(tree, 'button', '카드 순서 변경').disabled, true);
-    assert.equal(toggle(tree, '못 외운 카드만').disabled, true);
   } finally { screen.cleanup(); }
 });
 
