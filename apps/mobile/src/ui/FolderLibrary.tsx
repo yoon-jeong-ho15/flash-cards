@@ -1,11 +1,11 @@
 import React, { useState } from 'react';
-import { FlatList, Modal, Pressable, View } from 'react-native';
+import { FlatList, Pressable, View } from 'react-native';
 import { sortSets } from '../core/content';
 import { store, useStore } from '../platform/runtime';
 import { CollectionIcon, CollectionSurface } from './CollectionSurface';
 import { SetTile } from './SetTile';
 import { Icon } from './Icon';
-import { Button, Empty, Select, attempt } from './kit';
+import { Button, Dialog, Empty, Select, attempt } from './kit';
 import { FolderForm } from './FolderForm';
 import { setSortOptions } from './libraryShared';
 import type { Navigation } from './navigation';
@@ -133,6 +133,7 @@ export function FolderLibrary({
               <CollectionSurface
                 pressed={pressed}
                 kind="folder"
+                accentColor={folder.color}
                 style={{ minHeight: 144 }}
               >
                 <View style={{ flex: 1, gap: 10 }}>
@@ -142,7 +143,7 @@ export function FolderLibrary({
                       { justifyContent: 'space-between', flexWrap: 'nowrap' },
                     ]}
                   >
-                    <CollectionIcon kind="folder" />
+                    <CollectionIcon kind="folder" color={folder.color} icon={folder.icon} />
                     <Icon name="chevron" size={18} color={colors.icon} />
                   </View>
                   <View style={{ flex: 1, gap: 4 }}>
@@ -162,42 +163,19 @@ export function FolderLibrary({
         </View>
       )}
     />
-    <Modal
-      visible={Boolean(menuFolder)}
-      transparent
-      animationType="fade"
-      onRequestClose={() => setMenuFolderId(null)}
-    >
-      <Pressable
-        style={{ flex: 1, backgroundColor: colors.overlay, justifyContent: 'center', padding: 32 }}
-        onPress={() => setMenuFolderId(null)}
-      >
-        <View style={{ backgroundColor: colors.bg, borderRadius: 16, overflow: 'hidden' }}>
-          <Text numberOfLines={1} style={[s.h2, { padding: 16, paddingBottom: 8 }]}>
-            {menuFolder?.title}
-          </Text>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="폴더 수정"
-            onPress={() => {
-              setEditFolderId(menuFolderId);
-              setMenuFolderId(null);
-            }}
-            style={({ pressed }) => ({
-              minHeight: 52,
-              flexDirection: 'row',
-              alignItems: 'center',
-              gap: 10,
-              paddingHorizontal: 16,
-              backgroundColor: pressed ? colors.track : 'transparent',
-            })}
-          >
-            <Icon name="pencil" size={18} color={colors.icon} />
-            <Text style={s.text}>폴더 수정</Text>
-          </Pressable>
-        </View>
-      </Pressable>
-    </Modal>
+    {menuFolder && (
+      <Dialog title={menuFolder.title} onClose={() => setMenuFolderId(null)}>
+        <Button
+          title="폴더 정보 수정"
+          icon="edit"
+          tone="secondary"
+          onPress={() => {
+            setEditFolderId(menuFolder.id);
+            setMenuFolderId(null);
+          }}
+        />
+      </Dialog>
+    )}
     {editFolderId && (
       <FolderForm
         id={editFolderId}

@@ -46,6 +46,16 @@ export const iconNames = {
   zoomIn: "zoom-in",
   zoomOut: "zoom-out",
   restore: "history",
+  star: "star",
+  heart: "heart",
+  briefcase: "briefcase",
+  graduation: "graduation-cap",
+  languages: "languages",
+  flask: "flask-conical",
+  code: "code",
+  globe: "globe",
+  lightbulb: "lightbulb",
+  music: "music",
 } as const satisfies Record<string, LucideIconName>;
 export type IconName = keyof typeof iconNames;
 

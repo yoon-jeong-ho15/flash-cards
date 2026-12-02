@@ -267,8 +267,8 @@ export function SetLibrary({
       {isFolderActionsOpen && currentFolder && (
         <Dialog title="폴더 관리" onClose={() => setIsFolderActionsOpen(false)}>
           <Button
-            title="폴더 수정"
-            icon="pencil"
+            title="폴더 정보 수정"
+            icon="edit"
             tone="secondary"
             onPress={() => {
               setIsFolderActionsOpen(false);

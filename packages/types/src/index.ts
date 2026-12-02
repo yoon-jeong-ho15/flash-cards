@@ -39,6 +39,10 @@ export interface Folder {
   userId?: string;
   title: string;
   description?: string;
+  /** Key of a muted preset color, see the mobile folderStyle presets. */
+  color?: string;
+  /** Key of a preset icon. */
+  icon?: string;
   createdAt: number;
 }
 

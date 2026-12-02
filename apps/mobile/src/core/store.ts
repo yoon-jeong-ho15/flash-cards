@@ -142,12 +142,12 @@ export class FlashcardStore {
       return result;
     }).then(result => { void this.sync(false); return result; });
   }
-  saveFolder = (id: string | undefined, title: string, description: string) => this.mutate(s => {
+  saveFolder = (id: string | undefined, title: string, description: string, style: { color?: string | null; icon?: string | null } = {}) => this.mutate(s => {
     if (!title.trim()) throw new Error('폴더 제목을 입력해 주세요.');
     if (id && !s.folders.some(f => f.id === id)) throw new Error('폴더를 찾을 수 없습니다.');
     const folderId = id || `folder-${this.uuid()}`;
-    return { data: { ...s, folders: id ? s.folders.map(f => f.id === id ? { ...f, title: title.trim(), description: description.trim() } : f) :
-      [...s.folders, { id: folderId, title: title.trim(), description: description.trim(), createdAt: Date.now(), userId: s.user?.uid }] }, result: folderId };
+    return { data: { ...s, folders: id ? s.folders.map(f => f.id === id ? { ...f, title: title.trim(), description: description.trim(), color: style.color || undefined, icon: style.icon || undefined } : f) :
+      [...s.folders, { id: folderId, title: title.trim(), description: description.trim(), color: style.color || undefined, icon: style.icon || undefined, createdAt: Date.now(), userId: s.user?.uid }] }, result: folderId };
   });
   deleteFolder = (id: string, deleteContents = false) => this.mutate(s => {
     const ids = new Set(s.sets.filter(item => item.folderId === id).map(item => item.id));
