@@ -5,7 +5,7 @@ import { store, useStore } from '../platform/runtime';
 import { SetTile } from './SetTile';
 import { FolderForm } from './FolderForm';
 import { Icon } from './Icon';
-import { Button, Empty, Field, Select, Sheet, attempt, confirm } from './kit';
+import { Button, Empty, Dialog, Field, Select, attempt, confirm } from './kit';
 import { setSortOptions, libraryStyles } from './libraryShared';
 import type { Navigation } from './navigation';
 import { radius, useThemedStyles, useUI, type Palette } from './theme';
@@ -263,7 +263,7 @@ export function SetLibrary({
         )}
       />
       {isFolderActionsOpen && currentFolder && (
-        <Sheet title="폴더 관리" onClose={() => setIsFolderActionsOpen(false)}>
+        <Dialog title="폴더 관리" onClose={() => setIsFolderActionsOpen(false)}>
           <Button
             title="폴더 수정"
             tone="secondary"
@@ -287,7 +287,7 @@ export function SetLibrary({
               )
             }
           />
-        </Sheet>
+        </Dialog>
       )}
       {isEditFolderOpen && (
         <FolderForm

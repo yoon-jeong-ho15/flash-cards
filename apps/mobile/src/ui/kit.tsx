@@ -457,6 +457,39 @@ export function Sheet({
     </Modal>
   );
 }
+/** Centered modal dialog over a dimmed backdrop; tapping outside closes it. */
+export function Dialog({
+  title,
+  children,
+  onClose,
+}: {
+  title: string;
+  children: React.ReactNode;
+  onClose: () => void;
+}) {
+  const { colors, s } = useUI();
+  return (
+    <Modal visible transparent animationType="fade" onRequestClose={onClose}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+        <Pressable
+          accessibilityLabel="닫기"
+          onPress={onClose}
+          style={{ flex: 1, backgroundColor: colors.overlay, justifyContent: "center", padding: space.lg }}
+        >
+          <Pressable
+            onPress={() => {}}
+            style={{ backgroundColor: colors.bg, borderRadius: radius.card, padding: space.lg, gap: space.md, maxHeight: "100%" }}
+          >
+            <Text accessibilityRole="header" style={s.h2}>{title}</Text>
+            <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: space.md }}>
+              {children}
+            </ScrollView>
+          </Pressable>
+        </Pressable>
+      </KeyboardAvoidingView>
+    </Modal>
+  );
+}
 export const showError = (error: unknown) =>
   Alert.alert(
     "작업을 완료하지 못했어요",

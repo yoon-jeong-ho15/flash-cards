@@ -7,9 +7,9 @@ import { FlatList, Image, Platform, Pressable, StyleSheet, View } from 'react-na
 import { cardMatches, orderedCards, plainText } from "../core/content";
 import { parseDocument } from 'htmlparser2';
 import { store, useStore } from "../platform/runtime";
-import { Attachment, Button, Chips, Empty, Field, Sheet, attempt, confirm, useImage } from "./kit";
+import { Attachment, Button, Chips, Empty, Dialog, Field, attempt, confirm, useImage } from "./kit";
 import { Icon } from "./Icon";
-import { FolderPicker } from "./FolderPicker";
+import { SetInfoForm } from "./SetInfoForm";
 import { CardOrderSheet } from "./CardOrderSheet";
 import { useCover } from "./cover";
 import type { IconName } from "./Icon";
@@ -134,7 +134,7 @@ export function SetDetail({
   const cardSet = sets.find((d) => d.id === setId);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<"all" | "learned" | "unlearned">("all");
-  const [moving, setMoving] = useState(false);
+  const [editingInfo, setEditingInfo] = useState(false);
   const [actions, setActions] = useState(false);
   const [ordering, setOrdering] = useState(false);
   const [shuffle, setShuffle] = useState(false);
@@ -404,35 +404,23 @@ export function SetDetail({
           onSave={ids => store.reorderCards(setId, ids)}
         />
       )}
-      {moving && (
-        <FolderPicker
-          value={cardSet.folderId || null}
-          onClose={() => setMoving(false)}
-          onSelect={(folderId) => {
-            void attempt(async () => {
-              await store.moveSet(setId, folderId);
-              setMoving(false);
-            });
-          }}
-        />
-      )}
+      {editingInfo && <SetInfoForm id={setId} onClose={() => setEditingInfo(false)} />}
       {actions && (
-        <Sheet title="학습 세트 관리" onClose={() => setActions(false)}>
-          <Text style={s.h2}>{cardSet.title}</Text>
+        <Dialog title={cardSet.title} onClose={() => setActions(false)}>
+          <Button
+            title="세트 정보 수정"
+            tone="secondary"
+            onPress={() => {
+              setActions(false);
+              setEditingInfo(true);
+            }}
+          />
           <Button
             title="세트 편집"
             tone="secondary"
             onPress={() => {
               setActions(false);
               nav.go({ type: "edit-set", setId });
-            }}
-          />
-          <Button
-            title="폴더 이동"
-            tone="secondary"
-            onPress={() => {
-              setActions(false);
-              setMoving(true);
             }}
           />
           <Button
@@ -464,7 +452,7 @@ export function SetDetail({
               )
             }
           />
-        </Sheet>
+        </Dialog>
       )}
     </>
   );
