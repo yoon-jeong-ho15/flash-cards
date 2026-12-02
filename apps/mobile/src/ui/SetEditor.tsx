@@ -324,7 +324,7 @@ export function SetEditor({
             onPress={() => setDetails(!details)}
             style={[s.row, { minHeight: 44, justifyContent: "space-between" }]}
           >
-            <Text style={s.muted}>
+            <Text style={[s.muted, { flex: 1 }]}>
               {details ? "상세 정보 접기" : "설명과 폴더 추가하기"}
             </Text>
             <Icon
@@ -460,7 +460,8 @@ export function SetEditor({
             />
           </View>
         )}
-        <View style={[s.row, { justifyContent: "space-between" }]}>
+        <View style={[s.row, { flexWrap: "nowrap" }]}>
+          <View style={{ flex: 1 }}>
           <Button
             title="이전 카드"
             icon="back"
@@ -468,6 +469,8 @@ export function SetEditor({
             disabled={busy || selected === 0}
             onPress={() => selectCard(selected - 1)}
           />
+          </View>
+          <View style={{ flex: 1 }}>
           <Button
             title="다음 카드"
             icon={selected === draft.cards.length - 1 ? "plus" : "arrow"}
@@ -480,6 +483,7 @@ export function SetEditor({
                 : selectCard(selected + 1)
             }
           />
+          </View>
         </View>
         <Text style={[s.muted, { textAlign: "center", fontSize: 11 }]}>
           빈 카드는 저장하지 않습니다.
@@ -512,7 +516,8 @@ export function SetEditor({
           title={`카드 ${selected + 1} 관리`}
           onClose={() => setCardActions(false)}
         >
-          <View style={s.row}>
+          <View style={[s.row, { flexWrap: "nowrap" }]}>
+            <View style={{ flex: 1 }}>
             <Button
               title="앞으로 이동"
               icon="arrow-up"
@@ -530,6 +535,8 @@ export function SetEditor({
                 });
               }}
             />
+            </View>
+            <View style={{ flex: 1 }}>
             <Button
               title="뒤로 이동"
               icon="arrow-down"
@@ -547,6 +554,7 @@ export function SetEditor({
                 });
               }}
             />
+            </View>
           </View>
           <Button
             title="카드 복제"

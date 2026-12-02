@@ -98,7 +98,7 @@ export function Button({
       ) : (
         <>
           {icon && iconPosition === "start" && <Icon name={icon} size={18} color={fgColor} />}
-          <Text style={{ flexShrink: 1, color: fgColor, fontWeight: "700", fontSize: 15, textAlign: "center" }}>
+          <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={{ flexShrink: 1, color: fgColor, fontWeight: "700", fontSize: 15, textAlign: "center" }}>
             {title}
           </Text>
           {icon && iconPosition === "end" && <Icon name={icon} size={18} color={fgColor} />}
@@ -140,7 +140,7 @@ export function Chips<T extends string>({
 }) {
   const { colors, s } = useUI();
   return (
-    <View style={[s.row, { gap: space.xs, padding: space.xs, borderRadius: radius.pill, backgroundColor: colors.subtle, alignSelf: "flex-start" }]}>
+    <View style={[s.row, { gap: space.xs, padding: space.xs, borderRadius: radius.pill, backgroundColor: colors.subtle, alignSelf: "flex-start", maxWidth: "100%" }]}>
       {options.map(([key, label]) => (
         <Pressable
           key={key}
@@ -149,7 +149,8 @@ export function Chips<T extends string>({
           onPress={() => onChange(key)}
           style={({ pressed }) => ({
             minHeight: 40,
-            paddingHorizontal: space.lg,
+            flexShrink: 1,
+            paddingHorizontal: space.md,
             paddingVertical: space.sm,
             justifyContent: "center",
             borderRadius: radius.pill,
@@ -159,6 +160,9 @@ export function Chips<T extends string>({
           })}
         >
           <Text
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.75}
             style={{
               fontSize: 13,
               fontWeight: key === value ? "700" : "600",
@@ -203,7 +207,7 @@ export function Select<T extends string>({
           },
         ]}
       >
-        <Text style={[s.muted, { color: colors.ink, flexShrink: 1 }]}>
+        <Text numberOfLines={1} style={[s.muted, { color: colors.ink, flexShrink: 1 }]}>
           {options.find(([key]) => key === value)?.[1]}
         </Text>
         <Icon name="chevron-down" size={16} color={colors.icon} />
@@ -434,7 +438,7 @@ export function Sheet({
             backgroundColor: colors.bg,
           }}
         >
-          <Text accessibilityRole="header" style={[s.title, { flex: 1, fontSize: 20, lineHeight: 28 }]}>{title}</Text>
+          <Text accessibilityRole="header" numberOfLines={2} style={[s.title, { flex: 1, fontSize: 20, lineHeight: 28 }]}>{title}</Text>
           <Pressable accessibilityRole="button" accessibilityLabel="닫기" onPress={onClose}
             style={({ pressed }) => ({ width: 40, height: 40, borderRadius: radius.pill, backgroundColor: pressed ? colors.track : colors.subtle, alignItems: "center", justifyContent: "center" })}>
             <Icon name="close" size={20} color={colors.icon} />

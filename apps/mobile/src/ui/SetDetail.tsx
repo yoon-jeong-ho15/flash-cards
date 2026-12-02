@@ -255,16 +255,16 @@ export function SetDetail({
                     }}
                   />
                 </View>
-                <Text style={[s.label, { color: colors.ink }]}>
+                <Text numberOfLines={1} style={[s.label, { color: colors.ink, flexShrink: 0 }]}>
                   {learnedCount} / {own.length} 기억
                 </Text>
               </View>
             </View>
             <View style={[s.row, { justifyContent: "space-between", flexWrap: "nowrap", marginTop: 12 }]}>
-              <Text accessibilityRole="header" style={[s.h2, { flex: 1 }]}>
+              <Text accessibilityRole="header" numberOfLines={1} style={[s.h2, { flex: 1, minWidth: 0 }]}>
                 카드 {own.length}장
               </Text>
-              <View style={[s.row, { flexWrap: "nowrap", gap: 8 }]}>
+              <View style={[s.row, { flexWrap: "nowrap", gap: 8, flexShrink: 0 }]}>
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel="카드 순서 변경"
@@ -278,7 +278,7 @@ export function SetDetail({
                   ]}
                 >
                   <Icon name="arrow-up" size={15} color={colors.ink} />
-                  <Text style={[s.label, { color: colors.ink, fontSize: 13 }]}>순서 변경</Text>
+                  <Text numberOfLines={1} style={[s.label, { color: colors.ink, fontSize: 13 }]}>순서 변경</Text>
                 </Pressable>
                 <Pressable
                   accessibilityRole="button"
@@ -290,7 +290,7 @@ export function SetDetail({
                   ]}
                 >
                   <Icon name="plus" size={15} color={colors.onPrimary ?? colors.bg} />
-                  <Text style={[s.label, { color: colors.onPrimary ?? colors.bg, fontSize: 13 }]}>추가</Text>
+                  <Text numberOfLines={1} style={[s.label, { color: colors.onPrimary ?? colors.bg, fontSize: 13 }]}>추가</Text>
                 </Pressable>
               </View>
             </View>
@@ -413,7 +413,7 @@ export function SetDetail({
                 <Text
                   style={[
                     s.label,
-                    { color: item.learned ? colors.success : colors.muted },
+                    { color: item.learned ? colors.success : colors.muted, flexShrink: 1 },
                   ]}
                 >
                   {item.learned ? "기억했어요" : "기억한 카드로 표시"}
@@ -524,6 +524,6 @@ const styles = StyleSheet.create({
   },
   heroTrack: { flex: 1, height: 8, borderRadius: 99, overflow: "hidden" },
   iconButton: { minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center", marginRight: -10 },
-  pill: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, height: 36, paddingHorizontal: 14, borderRadius: 999, borderWidth: 1 },
+  pill: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, minHeight: 36, paddingVertical: 4, paddingHorizontal: 14, borderRadius: 999, borderWidth: 1 },
   textAction: { minHeight: 44, justifyContent: "center", paddingHorizontal: 6 },
 });

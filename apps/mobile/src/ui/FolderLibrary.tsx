@@ -61,7 +61,9 @@ export function FolderLibrary({
                 void attempt(() => store.setPreferences({ folderSort: value }));
               }}
             />
-            <Button title="새 폴더" icon="plus" onPress={onNewFolder} />
+            <View style={{ flexShrink: 0 }}>
+              <Button title="새 폴더" icon="plus" onPress={onNewFolder} />
+            </View>
           </View>
           <View
             style={[
@@ -107,7 +109,7 @@ export function FolderLibrary({
               }}
             >
               <Icon name="plus" size={16} />
-              <Text style={[s.label, { color: colors.primary }]}>새 세트</Text>
+              <Text numberOfLines={1} style={[s.label, { color: colors.primary }]}>새 세트</Text>
             </Pressable>
           </View>
           <View style={collectionGrid.wrapStyle}>
@@ -147,15 +149,15 @@ export function FolderLibrary({
                     <Icon name="chevron" size={18} color={colors.icon} />
                   </View>
                   <View style={{ flex: 1, gap: 4 }}>
-                    <Text style={s.h2}>{folder.title}</Text>
-                    <Text style={s.muted}>
+                    <Text numberOfLines={2} style={s.h2}>{folder.title}</Text>
+                    <Text numberOfLines={1} style={s.muted}>
                       학습 세트{' '}
                       {sets.filter((cardSet) => cardSet.folderId === folder.id).length}개
                     </Text>
                   </View>
                 </View>
                 {Boolean(folder.description) && (
-                  <Text style={s.muted}>{folder.description}</Text>
+                  <Text numberOfLines={2} style={s.muted}>{folder.description}</Text>
                 )}
               </CollectionSurface>
             )}

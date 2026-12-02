@@ -345,7 +345,7 @@ export function Study({
           >
             <View style={[study.trackFill, { width: `${((session.index + 1) / session.ids.length) * 100}%` }]} />
           </View>
-          <Text accessibilityLiveRegion="polite" style={study.badge}>
+          <Text accessibilityLiveRegion="polite" numberOfLines={1} style={study.badge}>
             카드 {session.index + 1}/{session.ids.length}
           </Text>
           <Pressable
@@ -362,7 +362,7 @@ export function Study({
           <Text numberOfLines={1} style={[s.label, { flex: 1 }]}>
             {source.title} · {shuffle ? "랜덤" : "순서대로"} · {session.round}회차
           </Text>
-          <Text style={[s.label, { color: colors.success }]}>기억 {learned}장</Text>
+          <Text numberOfLines={1} style={[s.label, { color: colors.success, flexShrink: 0 }]}>기억 {learned}장</Text>
         </View>
         <View style={study.page}>
           {folderId !== undefined && currentSet && (
@@ -413,7 +413,7 @@ export function Study({
             >
               <Icon name="back" size={20} color={colors.icon} />
             </Pressable>
-            <Text style={[s.caption, { flex: 1, textAlign: "center" }]}>
+            <Text numberOfLines={2} style={[s.caption, { flex: 1, textAlign: "center" }]}>
               카드를 옆으로 밀어서 넘길 수 있어요
             </Text>
 
@@ -484,7 +484,7 @@ function ResultRing({ percent, label }: { percent: number; label: string }) {
           />
         )}
       </Svg>
-      <Text style={[s.title, { fontSize: 28 }]}>{label}</Text>
+      <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5} style={[s.title, { fontSize: 28, maxWidth: 88, textAlign: "center" }]}>{label}</Text>
       <Text style={s.caption}>기억</Text>
     </View>
   );
@@ -521,6 +521,7 @@ const createStyles = (colors: Palette) => StyleSheet.create({
     fontWeight: "700",
     color: colors.primary,
     overflow: "hidden",
+    flexShrink: 0,
   },
   page: {
     flex: 1,

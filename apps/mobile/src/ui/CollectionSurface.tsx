@@ -31,10 +31,10 @@ export function SetSummary({ title, count, learned, detail, description, pressed
         {Boolean(description) && <Text numberOfLines={2} style={s.muted}>{description}</Text>}
       </View>
       <View style={[s.row, { justifyContent: 'space-between', flexWrap: 'nowrap' }]}>
-        <View style={{ paddingHorizontal: space.sm, paddingVertical: space.xxs, borderRadius: radius.pill, backgroundColor: complete ? colors.successBg : colors.subtle }}>
-          <Text style={[s.caption, { color: complete ? colors.success : colors.ink }]}>{complete ? '학습 완료' : `카드 ${count}장`}</Text>
+        <View style={{ flexShrink: 1, paddingHorizontal: space.sm, paddingVertical: space.xxs, borderRadius: radius.pill, backgroundColor: complete ? colors.successBg : colors.subtle }}>
+          <Text numberOfLines={1} style={[s.caption, { color: complete ? colors.success : colors.ink }]}>{complete ? '학습 완료' : `카드 ${count}장`}</Text>
         </View>
-        {!complete && count > 0 && <Text style={[s.caption, { color: colors.success }]}>{learned}장 기억</Text>}
+        {!complete && count > 0 && <Text numberOfLines={1} style={[s.caption, { color: colors.success, flexShrink: 0 }]}>{learned}장 기억</Text>}
       </View>
       <Progress learned={learned} total={count} compact />
     </CollectionSurface>

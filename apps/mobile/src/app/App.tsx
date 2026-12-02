@@ -136,7 +136,7 @@ function HomeScreen({ route }: NativeStackScreenProps<StackParams, 'home'>) {
           <Icon name={icon} color={selected ? colors.ink : colors.icon} size={24} />
           {key === 'account' && syncColor && <View style={[styles.statusDot, { backgroundColor: syncColor }]} />}
         </View>
-        <Text style={{ fontSize: 11, fontWeight: selected ? '700' : '500', color: selected ? colors.ink : colors.muted }}>{label}</Text>
+        <Text numberOfLines={1} style={{ fontSize: 11, fontWeight: selected ? '700' : '500', color: selected ? colors.ink : colors.muted }}>{label}</Text>
       </Pressable>;
     })}</View></SafeAreaView>}
     {folderForm && <FolderForm onClose={() => setFolderForm(false)} onSaved={id => { setFolderForm(false); nav.go({ type: 'folder', folderId: id }); }} />}
@@ -147,7 +147,7 @@ function CreateAction({ icon, label, onPress }: { icon: IconName; label: string;
   const styles = useThemedStyles(createStyles);
   return <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [styles.createAction, pressed && { backgroundColor: colors.subtle }]}>
     <Icon name={icon} color={colors.primary} size={20} />
-    <Text style={{ fontSize: 15, fontWeight: '700', color: colors.ink }}>{label}</Text>
+    <Text numberOfLines={1} style={{ fontSize: 15, fontWeight: '700', color: colors.ink }}>{label}</Text>
   </Pressable>;
 }
 
@@ -215,7 +215,7 @@ function EditSetScreen({ route, navigation }: NativeStackScreenProps<StackParams
       headerLeft: () => <Pressable accessibilityRole="button" accessibilityLabel="편집 닫기" onPress={() => { pending.current = null; requestLeave(); }} hitSlop={10}>
         <Icon name="close" color={colors.ink} />
       </Pressable>,
-      headerRight: () => <View style={[s.row, { gap: 5 }]}><View style={{ width: 5, height: 5, borderRadius: 3, backgroundColor: colors.success }} /><Text style={s.label}>자동 임시 저장</Text></View>,
+      headerRight: () => <View style={[s.row, { gap: 5 }]}><View style={{ width: 5, height: 5, borderRadius: 3, backgroundColor: colors.success }} /><Text numberOfLines={1} style={s.label}>자동 임시 저장</Text></View>,
     });
   }, [navigation, colors, s]);
   return <Frame immersive>
