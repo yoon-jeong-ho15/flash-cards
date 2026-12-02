@@ -158,7 +158,7 @@ export function SetDetail({
           title="세트를 찾을 수 없어요"
           detail="다른 기기에서 삭제되었을 수 있습니다."
         />
-        <Button title="돌아가기" onPress={nav.back} />
+        <Button title="돌아가기" icon="back" onPress={nav.back} />
       </View>
     );
   const folder = folders.find((f) => f.id === cardSet.folderId);
@@ -409,6 +409,7 @@ export function SetDetail({
         <Dialog title={cardSet.title} onClose={() => setActions(false)}>
           <Button
             title="세트 정보 수정"
+            icon="edit"
             tone="secondary"
             onPress={() => {
               setActions(false);
@@ -417,6 +418,7 @@ export function SetDetail({
           />
           <Button
             title="세트 편집"
+            icon="pencil"
             tone="secondary"
             onPress={() => {
               setActions(false);
@@ -425,6 +427,7 @@ export function SetDetail({
           />
           <Button
             title="진행도 초기화"
+            icon="reset"
             tone="secondary"
             onPress={() =>
               confirm(
@@ -439,6 +442,7 @@ export function SetDetail({
           />
           <Button
             title="세트 삭제"
+            icon="trash"
             tone="danger"
             onPress={() =>
               confirm(

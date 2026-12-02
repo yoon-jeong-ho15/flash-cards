@@ -176,7 +176,7 @@ export function SetEditor({
           title="세트가 삭제되었습니다"
           detail="작성하던 내용은 이 계정의 임시 저장본으로 유지됩니다."
         />
-        <Button title="돌아가기" onPress={onClose} />
+        <Button title="돌아가기" icon="back" onPress={onClose} />
       </View>
     );
   if (restore)
@@ -189,6 +189,7 @@ export function SetEditor({
         </Text>
         <Button
           title="임시 저장본 복원"
+          icon="restore"
           disabled={busy}
           onPress={() => {
             if (applyRestore()) setSelected(0);
@@ -196,6 +197,7 @@ export function SetEditor({
         />
         <Button
           title="임시 저장본 버리기"
+          icon="trash"
           tone="danger"
           busy={busy}
           onPress={() => { void attempt(discardRestore); }}
@@ -211,6 +213,7 @@ export function SetEditor({
         {draftError && (
           <Button
             title="임시 저장 확인 다시 시도"
+            icon="sync"
             onPress={() => { void read(); }}
           />
         )}
@@ -255,6 +258,7 @@ export function SetEditor({
             </Text>
             <Button
               title="최신 원본 다시 불러오기"
+              icon="sync"
               tone="secondary"
               onPress={() =>
                 Alert.alert(
@@ -284,6 +288,7 @@ export function SetEditor({
             />
             <Button
               title="변경 덮어쓰기"
+              icon="save"
               tone="danger"
               busy={busy}
               onPress={() =>
@@ -338,6 +343,7 @@ export function SetEditor({
               />
               <Button
                 title={`폴더 · ${state.folders.find((f) => f.id === draft.folderId)?.title || "미분류"}`}
+                icon="folder"
                 tone="secondary"
                 onPress={() => setPicker(true)}
               />
@@ -491,6 +497,7 @@ export function SetEditor({
         <View style={{ flex: 1.3 }}>
           <Button
             title="세트 저장"
+            icon="save"
             busy={busy}
             disabled={!draft.title.trim()}
             onPress={() => {
@@ -542,6 +549,7 @@ export function SetEditor({
           </View>
           <Button
             title="카드 복제"
+            icon="copy"
             tone="secondary"
             disabled={busy}
             onPress={() => {
@@ -559,6 +567,7 @@ export function SetEditor({
           />
           <Button
             title="이 뒤에 빈 카드 삽입"
+            icon="insert"
             tone="secondary"
             disabled={busy}
             onPress={() => {
@@ -572,6 +581,7 @@ export function SetEditor({
           />
           <Button
             title="카드 삭제"
+            icon="trash"
             tone="danger"
             disabled={busy || draft.cards.length <= 1}
             onPress={() =>

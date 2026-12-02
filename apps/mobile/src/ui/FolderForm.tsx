@@ -47,7 +47,7 @@ export function FolderForm({
     return (
       <Sheet title="새 폴더" onClose={onClose}>
         {fields}
-        <Button title="저장" busy={busy} onPress={save} />
+        <Button title="저장" icon="save" busy={busy} onPress={save} />
       </Sheet>
     );
   }
@@ -55,7 +55,7 @@ export function FolderForm({
   return (
     <Dialog title="폴더 수정" onClose={onClose}>
       {fields}
-      <Button title="저장" busy={busy} onPress={save} />
+      <Button title="저장" icon="save" busy={busy} onPress={save} />
     </Dialog>
   );
 }

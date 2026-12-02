@@ -34,7 +34,7 @@ export function StudyFolder({
     return (
       <View style={s.page}>
         <Empty title="폴더를 찾을 수 없어요" />
-        <Button title="돌아가기" onPress={nav.back} />
+        <Button title="돌아가기" icon="back" onPress={nav.back} />
       </View>
     );
   return (
@@ -144,7 +144,7 @@ export function SetStudyOptions({
     return (
       <View style={s.page}>
         <Empty title="세트를 찾을 수 없어요" />
-        <Button title="돌아가기" onPress={nav.back} />
+        <Button title="돌아가기" icon="back" onPress={nav.back} />
       </View>
     );
   return (

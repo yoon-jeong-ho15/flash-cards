@@ -87,6 +87,7 @@ export function Search({ nav }: { nav: Navigation }) {
                   <View key={folder.id} style={collectionGrid.itemStyle}>
                     <Button
                       title={`폴더 · ${folder.title}`}
+                      icon="folder"
                       tone="secondary"
                       onPress={() =>
                         nav.go({ type: 'folder', folderId: folder.id })

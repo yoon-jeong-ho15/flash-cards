@@ -31,6 +31,7 @@ function EditCard({ card, onClose }: { card: Card; onClose: () => void }) {
       <CardComposer ref={editor} card={value} onChange={setValue} />
       <Button
         title="수정 저장"
+        icon="save"
         busy={busy}
         onPress={() => {
           setBusy(true);
@@ -46,6 +47,7 @@ function EditCard({ card, onClose }: { card: Card; onClose: () => void }) {
       />
       <Button
         title="카드 삭제"
+        icon="trash"
         tone="danger"
         disabled={busy}
         onPress={() =>
@@ -143,7 +145,7 @@ export function Study({
               : "세트를 찾을 수 없어요"
           }
         />
-        <Button title="학습 나가기" onPress={onExit} />
+        <Button title="학습 나가기" icon="close" onPress={onExit} />
       </View>
     );
   if (!own.length)
@@ -155,6 +157,7 @@ export function Study({
         />
         <Button
           title={folderId !== undefined ? "폴더로 돌아가기" : "세트로 돌아가기"}
+          icon="back"
           onPress={onExit}
         />
       </View>
@@ -247,6 +250,7 @@ export function Study({
           />
           <Button
             title="전체 카드 다시 학습"
+            icon="rotate"
             tone="secondary"
             disabled={!own.length}
             onPress={() => restart(false)}
@@ -254,6 +258,7 @@ export function Study({
           {Boolean(current) && (
             <Button
               title="현재 카드로 돌아가기"
+              icon="back"
               tone="secondary"
               onPress={() =>
                 setSession((previous) => ({ ...previous, finished: false }))
@@ -262,6 +267,7 @@ export function Study({
           )}
           <Button
             title={folderId !== undefined ? "폴더로 돌아가기" : "세트로 돌아가기"}
+            icon="back"
             tone="secondary"
             onPress={onExit}
           />

@@ -277,6 +277,7 @@ export function Select<T extends string>({
             ))}
             <Button
               title="닫기"
+              icon="close"
               tone="secondary"
               onPress={() => setOpen(false)}
             />
@@ -540,17 +541,19 @@ export function ImageProvider({ children }: { children: React.ReactNode }) {
             <View style={[s.row, { padding: 16, justifyContent: "flex-end" }]}>
               <Button
                 title="축소"
+                icon="zoomOut"
                 disabled={zoom <= 1}
                 tone="secondary"
                 onPress={() => setZoom(Math.max(1, zoom - 0.5))}
               />
               <Button
                 title="확대"
+                icon="zoomIn"
                 disabled={zoom >= 3}
                 tone="secondary"
                 onPress={() => setZoom(Math.min(3, zoom + 0.5))}
               />
-              <Button title="닫기" onPress={() => setURL(null)} />
+              <Button title="닫기" icon="close" onPress={() => setURL(null)} />
             </View>
             <ScrollView horizontal contentContainerStyle={{ flexGrow: 1 }}>
               <ScrollView

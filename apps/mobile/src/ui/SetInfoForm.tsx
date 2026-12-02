@@ -55,6 +55,7 @@ export function SetInfoForm({ id, onClose }: { id: string; onClose: () => void }
       </View>
       <Button
         title="저장"
+        icon="save"
         busy={busy}
         onPress={() => {
           setBusy(true);

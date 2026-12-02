@@ -116,6 +116,7 @@ export const CardComposer = forwardRef<
           {Boolean(card.frontImageUrl) && (
             <Button
               title="사진 제거"
+              icon="imageOff"
               tone="danger"
               disabled={busy}
               onPress={() => update({ frontImageUrl: undefined })}
@@ -163,6 +164,7 @@ export const CardComposer = forwardRef<
           {Boolean(card.backImageUrl || card.imageUrl) && (
             <Button
               title="사진 제거"
+              icon="imageOff"
               tone="danger"
               disabled={busy}
               onPress={() => update({ backImageUrl: undefined, imageUrl: undefined })}

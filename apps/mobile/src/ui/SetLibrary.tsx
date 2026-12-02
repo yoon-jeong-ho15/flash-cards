@@ -81,7 +81,7 @@ export function SetLibrary({
           title="폴더를 찾을 수 없어요"
           detail="다른 기기에서 삭제되었을 수 있습니다."
         />
-        <Button title="돌아가기" onPress={nav.back} />
+        <Button title="돌아가기" icon="back" onPress={nav.back} />
       </View>
     );
   }
@@ -242,6 +242,7 @@ export function SetLibrary({
             {query || statusFilter !== 'all' ? (
               <Button
                 title="검색 및 필터 초기화"
+                icon="rotate"
                 tone="secondary"
                 onPress={() => {
                   setQuery('');
@@ -251,6 +252,7 @@ export function SetLibrary({
             ) : (
               <Button
                 title="학습 세트 만들기"
+                icon="plus"
                 onPress={() => nav.go({ type: 'edit-set', folderId })}
               />
             )}
@@ -266,6 +268,7 @@ export function SetLibrary({
         <Dialog title="폴더 관리" onClose={() => setIsFolderActionsOpen(false)}>
           <Button
             title="폴더 수정"
+            icon="pencil"
             tone="secondary"
             onPress={() => {
               setIsFolderActionsOpen(false);
@@ -274,6 +277,7 @@ export function SetLibrary({
           />
           <Button
             title="폴더 삭제"
+            icon="trash"
             tone="danger"
             onPress={() =>
               confirm(

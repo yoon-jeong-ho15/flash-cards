@@ -42,6 +42,7 @@ export function SetTile({ set: cardSet, nav }: { set: CardSet; nav: Navigation }
       <Dialog title={cardSet.title} onClose={() => setMenu(false)}>
         <Button
           title="세트 정보 수정"
+          icon="edit"
           tone="secondary"
           onPress={() => {
             setMenu(false);
@@ -50,6 +51,7 @@ export function SetTile({ set: cardSet, nav }: { set: CardSet; nav: Navigation }
         />
         <Button
           title="세트 편집"
+          icon="pencil"
           tone="secondary"
           onPress={() => {
             setMenu(false);

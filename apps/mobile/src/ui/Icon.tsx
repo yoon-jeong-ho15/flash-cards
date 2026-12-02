@@ -33,6 +33,19 @@ export const iconNames = {
   settings: "settings",
   grid: "layout-grid",
   list: "list",
+  logout: "log-out",
+  login: "log-in",
+  sync: "refresh-cw",
+  image: "image-plus",
+  imageOff: "image-off",
+  copy: "copy",
+  insert: "list-plus",
+  save: "save",
+  edit: "square-pen",
+  reset: "list-restart",
+  zoomIn: "zoom-in",
+  zoomOut: "zoom-out",
+  restore: "history",
 } as const satisfies Record<string, LucideIconName>;
 export type IconName = keyof typeof iconNames;
 

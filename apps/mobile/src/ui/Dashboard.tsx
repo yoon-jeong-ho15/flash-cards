@@ -106,10 +106,10 @@ export function Dashboard({ nav }: { nav: Navigation }) {
             <Text style={s.muted}>{sets.length ? '질문과 답을 입력해 세트를 완성해 보세요.' : '여행 영어 6장으로 가볍게 사용법을 익힐 수도 있어요.'}</Text>
           </View>
           {sets.length ? (
-            <Button title="세트 열기" onPress={() => nav.go({ type: 'set', setId: recentSets[0].id })} />
+            <Button title="세트 열기" icon="book" onPress={() => nav.go({ type: 'set', setId: recentSets[0].id })} />
           ) : (
             <>
-              <Button title="샘플 세트로 시작하기" busy={creatingSample} onPress={createSample} />
+              <Button title="샘플 세트로 시작하기" icon="sparkles" busy={creatingSample} onPress={createSample} />
               <Button title="새 세트 만들기" tone="secondary" icon="plus" onPress={() => nav.go({ type: 'edit-set' })} />
             </>
           )}
