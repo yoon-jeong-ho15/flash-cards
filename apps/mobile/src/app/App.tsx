@@ -2,7 +2,7 @@ import { radius, useUI, useThemedStyles, type Palette } from '../ui/theme';
 import { appearance, useAppearance } from '../platform/appearance';
 import { Text } from '../ui/Typography';
 import React, { Component, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Appearance, AppState, BackHandler, KeyboardAvoidingView, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Appearance, AppState, BackHandler, KeyboardAvoidingView, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView, type Edge } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { useFonts } from 'expo-font';
@@ -70,6 +70,13 @@ function HomeScreen({ route }: NativeStackScreenProps<StackParams, 'home'>) {
   const [visited, setVisited] = useState<Set<HomeTab>>(() => new Set(['dashboard']));
   const [creating, setCreating] = useState(false);
   const [folderForm, setFolderForm] = useState(false);
+  const [searchText, setSearchText] = useState('');
+  const submitSearch = () => {
+    const query = searchText.trim();
+    if (!query) return;
+    setSearchText('');
+    nav.go({ type: 'search', query });
+  };
   const select = useCallback((next: HomeTab) => {
     setCreating(false);
     setTab(next);
@@ -89,9 +96,6 @@ function HomeScreen({ route }: NativeStackScreenProps<StackParams, 'home'>) {
   return <SafeAreaView edges={['top', 'left', 'right']} style={{ flex: 1, backgroundColor: colors.bg }}>
     {tab !== 'dashboard' && <View style={styles.header}>
       <Text accessibilityRole="header" numberOfLines={1} style={[s.title, { flex: 1 }]}>{tabTitles[tab]}</Text>
-      {tab === 'library' && <Pressable accessibilityRole="button" accessibilityLabel="검색" onPress={() => nav.go({ type: 'search' })} style={({ pressed }) => [styles.headerButton, pressed && { backgroundColor: colors.subtle }]}>
-        <Icon name="search" color={colors.ink} />
-      </Pressable>}
     </View>}
     <SyncNotice />
     <View style={{ flex: 1 }}>
@@ -99,15 +103,22 @@ function HomeScreen({ route }: NativeStackScreenProps<StackParams, 'home'>) {
       {pane('library', <FolderLibrary nav={nav} onNewFolder={() => setFolderForm(true)} />)}
       {pane('account', <Account />)}
       {creating && <Pressable accessibilityLabel="만들기 메뉴 닫기" onPress={() => setCreating(false)} style={[StyleSheet.absoluteFill, { backgroundColor: colors.overlay }]} />}
-      {tab !== 'account' && <View pointerEvents="box-none" style={styles.createArea}>
+      {tab === 'library' && <View pointerEvents="box-none" style={styles.createArea}>
         {creating && <>
           <CreateAction icon="layers" label="새 세트" onPress={() => { setCreating(false); nav.go({ type: 'edit-set' }); }} />
           <CreateAction icon="folder" label="새 폴더" onPress={() => { setCreating(false); setFolderForm(true); }} />
         </>}
-        <Pressable accessibilityRole="button" accessibilityLabel={creating ? '만들기 메뉴 닫기' : '새로 만들기'} accessibilityState={{ expanded: creating }} onPress={() => setCreating(open => !open)}
-          style={({ pressed }) => [styles.fab, pressed && { backgroundColor: colors.primaryPressed }]}>
-          <Icon name={creating ? 'close' : 'plus'} color={colors.onPrimary} size={26} />
-        </Pressable>
+        <View style={styles.bottomRow}>
+          {!creating && <View style={styles.searchBox}>
+            <Icon name="search" color={colors.icon} size={20} />
+            <TextInput accessibilityLabel="세트·폴더·카드 검색" placeholder="검색" placeholderTextColor={colors.muted} value={searchText} onChangeText={setSearchText}
+              returnKeyType="search" onSubmitEditing={submitSearch} style={styles.searchInput} />
+          </View>}
+          <Pressable accessibilityRole="button" accessibilityLabel={creating ? '만들기 메뉴 닫기' : '새로 만들기'} accessibilityState={{ expanded: creating }} onPress={() => setCreating(open => !open)}
+            style={({ pressed }) => [styles.fab, pressed && { backgroundColor: colors.primaryPressed }]}>
+            <Icon name={creating ? 'close' : 'plus'} color={colors.onPrimary} size={26} />
+          </Pressable>
+        </View>
       </View>}
     </View>
     <SafeAreaView edges={['bottom']} style={styles.tabArea}><View accessibilityRole="tablist" style={styles.tabs}>{tabs.map(([key, label, icon]) => {
@@ -144,8 +155,8 @@ function SetScreen({ route, navigation }: NativeStackScreenProps<StackParams, 's
   useLayoutEffect(() => { navigation.setOptions({ headerStyle: { backgroundColor: cover } }); }, [navigation, cover]);
   return <Frame><SetDetail setId={route.params.setId} nav={useNav()} /></Frame>;
 }
-function SearchScreen() {
-  return <Frame><Search nav={useNav()} /></Frame>;
+function SearchScreen({ route }: NativeStackScreenProps<StackParams, 'search'>) {
+  return <Frame><Search nav={useNav()} initialQuery={route.params.query} /></Frame>;
 }
 function StudyFolderScreen({ route }: NativeStackScreenProps<StackParams, 'study-folder'>) {
   const { colors } = useUI();
@@ -263,10 +274,12 @@ export default function App() {
 }
 const createStyles = (colors: Palette) => StyleSheet.create({
   header: { paddingHorizontal: 16, minHeight: 56, paddingTop: 8, gap: 8, flexDirection: 'row', alignItems: 'center' },
-  headerButton: { width: 44, height: 44, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', marginRight: -8 },
+  bottomRow: { flexDirection: 'row', alignItems: 'center', gap: 12, alignSelf: 'stretch', justifyContent: 'flex-end' },
+  searchBox: { flex: 1, minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, borderRadius: 20, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, boxShadow: `0px 4px 16px ${colors.shadow}` },
+  searchInput: { flex: 1, fontSize: 15, color: colors.ink, paddingVertical: 8 },
   pane: { flex: 1 },
   hidden: { display: 'none' },
-  createArea: { position: 'absolute', right: 20, bottom: 20, alignItems: 'flex-end', gap: 12 },
+  createArea: { position: 'absolute', left: 20, right: 20, bottom: 20, alignItems: 'flex-end', gap: 12 },
   createAction: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48, paddingHorizontal: 18, borderRadius: radius.pill, backgroundColor: colors.card, boxShadow: `0px 4px 16px ${colors.shadow}` },
   fab: { width: 56, height: 56, borderRadius: 20, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center', boxShadow: `0px 8px 20px ${colors.ring}` },
   tabArea: { backgroundColor: colors.card, boxShadow: `0px -1px 0px ${colors.border}` },

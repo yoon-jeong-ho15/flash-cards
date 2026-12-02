@@ -8,7 +8,7 @@ export type Route =
   | { type: "folder-study"; folderId: string; shuffle?: boolean }
   | { type: "study-folder"; folderId: string }
   | { type: "study-options"; setId: string }
-  | { type: "search" }
+  | { type: "search"; query?: string }
   | { type: "account" };
 export interface Navigation {
   go(route: Route): void;

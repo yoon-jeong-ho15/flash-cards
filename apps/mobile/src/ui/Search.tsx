@@ -12,11 +12,11 @@ import { Text } from './Typography';
 import { useCollectionGrid } from './useCollectionGrid';
 
 /** Searches across folders, sets, and card content. */
-export function Search({ nav }: { nav: Navigation }) {
+export function Search({ nav, initialQuery = '' }: { nav: Navigation; initialQuery?: string }) {
   const { s } = useUI();
   const { sets, folders, cards } = useStore();
   const collectionGrid = useCollectionGrid();
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(initialQuery);
   const deferredQuery = useDeferredValue(query);
   const matchingSets = sortSets(
     sets.filter(
@@ -66,7 +66,7 @@ export function Search({ nav }: { nav: Navigation }) {
             placeholder="세트, 폴더, 카드 내용 검색"
             value={query}
             onChangeText={setQuery}
-            autoFocus
+            autoFocus={!initialQuery}
             returnKeyType="search"
             clearButtonMode="while-editing"
           />
