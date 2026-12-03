@@ -1,7 +1,7 @@
 import { store, useStore } from '../platform/runtime';
 import { Text, TextInput } from './Typography';
-import React, { createContext, useContext, useRef, useState } from "react";
-import { ActivityIndicator, Alert, Animated, Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, View, type PressableProps, type StyleProp, type TextInputProps, type ViewStyle } from 'react-native';
+import React, { createContext, useContext, useEffect, useRef, useState } from "react";
+import { ActivityIndicator, Animated, Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, View, type PressableProps, type StyleProp, type TextInputProps, type ViewStyle } from 'react-native';
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { Icon, type IconName } from "./Icon";
@@ -98,7 +98,7 @@ export function Button({
       ) : (
         <>
           {icon && iconPosition === "start" && <Icon name={icon} size={18} color={fgColor} />}
-          <Text style={{ flexShrink: 1, color: fgColor, fontWeight: "700", fontSize: 15, textAlign: "center" }}>
+          <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={{ flexShrink: 1, color: fgColor, fontWeight: "700", fontSize: 15, textAlign: "center" }}>
             {title}
           </Text>
           {icon && iconPosition === "end" && <Icon name={icon} size={18} color={fgColor} />}
@@ -140,7 +140,7 @@ export function Chips<T extends string>({
 }) {
   const { colors, s } = useUI();
   return (
-    <View style={[s.row, { gap: space.xs, padding: space.xs, borderRadius: radius.pill, backgroundColor: colors.subtle, alignSelf: "flex-start" }]}>
+    <View style={[s.row, { gap: space.xs, padding: space.xs, borderRadius: radius.pill, backgroundColor: colors.subtle, alignSelf: "flex-start", maxWidth: "100%" }]}>
       {options.map(([key, label]) => (
         <Pressable
           key={key}
@@ -149,7 +149,8 @@ export function Chips<T extends string>({
           onPress={() => onChange(key)}
           style={({ pressed }) => ({
             minHeight: 40,
-            paddingHorizontal: space.lg,
+            flexShrink: 1,
+            paddingHorizontal: space.md,
             paddingVertical: space.sm,
             justifyContent: "center",
             borderRadius: radius.pill,
@@ -159,6 +160,9 @@ export function Chips<T extends string>({
           })}
         >
           <Text
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.75}
             style={{
               fontSize: 13,
               fontWeight: key === value ? "700" : "600",
@@ -203,7 +207,7 @@ export function Select<T extends string>({
           },
         ]}
       >
-        <Text style={[s.muted, { color: colors.ink, flexShrink: 1 }]}>
+        <Text numberOfLines={1} style={[s.muted, { color: colors.ink, flexShrink: 1 }]}>
           {options.find(([key]) => key === value)?.[1]}
         </Text>
         <Icon name="chevron-down" size={16} color={colors.icon} />
@@ -277,6 +281,7 @@ export function Select<T extends string>({
             ))}
             <Button
               title="닫기"
+              icon="close"
               tone="secondary"
               onPress={() => setOpen(false)}
             />
@@ -433,7 +438,7 @@ export function Sheet({
             backgroundColor: colors.bg,
           }}
         >
-          <Text accessibilityRole="header" style={[s.title, { flex: 1, fontSize: 20, lineHeight: 28 }]}>{title}</Text>
+          <Text accessibilityRole="header" numberOfLines={2} style={[s.title, { flex: 1, fontSize: 20, lineHeight: 28 }]}>{title}</Text>
           <Pressable accessibilityRole="button" accessibilityLabel="닫기" onPress={onClose}
             style={({ pressed }) => ({ width: 40, height: 40, borderRadius: radius.pill, backgroundColor: pressed ? colors.track : colors.subtle, alignItems: "center", justifyContent: "center" })}>
             <Icon name="close" size={20} color={colors.icon} />
@@ -457,8 +462,138 @@ export function Sheet({
     </Modal>
   );
 }
+/** Centered modal dialog over a dimmed backdrop; tapping outside closes it. */
+export function Dialog({
+  title,
+  children,
+  onClose,
+}: {
+  title: string;
+  children: React.ReactNode;
+  onClose: () => void;
+}) {
+  const { colors, s } = useUI();
+  return (
+    <Modal visible transparent animationType="fade" onRequestClose={onClose}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+        <Pressable
+          accessibilityLabel="닫기"
+          onPress={onClose}
+          style={{ flex: 1, backgroundColor: colors.overlay, justifyContent: "center", padding: space.lg }}
+        >
+          <Pressable
+            onPress={() => {}}
+            style={{ backgroundColor: colors.bg, borderRadius: radius.card, padding: space.lg, gap: space.md, maxHeight: "100%" }}
+          >
+            <Text accessibilityRole="header" style={s.h2}>{title}</Text>
+            <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: space.md }}>
+              {children}
+            </ScrollView>
+          </Pressable>
+        </Pressable>
+      </KeyboardAvoidingView>
+    </Modal>
+  );
+}
+/* ---- Alert / confirm modals (replaces the OS-native Alert.alert) ---- */
+export type DialogButton = {
+  text: string;
+  style?: "default" | "cancel" | "destructive";
+  onPress?: () => void;
+};
+type DialogRequest = { id: number; title: string; message?: string; buttons: DialogButton[]; tone: "info" | "danger" | "ask"; };
+let dialogQueue: DialogRequest[] = [];
+let dialogId = 0;
+const dialogListeners = new Set<() => void>();
+const emitDialogs = () => dialogListeners.forEach((listener) => listener());
+/** Drop-in for Alert.alert: shows a themed modal; the host is mounted once in <DialogHost />. */
+export function showDialog(title: string, message?: string, buttons?: DialogButton[]) {
+  const list = buttons?.length ? buttons : [{ text: "확인" }];
+  const tone = list.some((button) => button.style === "destructive")
+    ? "danger"
+    : list.length > 1 ? "ask" : "info";
+  dialogQueue = [...dialogQueue, { id: ++dialogId, title, message, buttons: list, tone }];
+  emitDialogs();
+}
+/** A blank page that asks its question in a modal instead; shown when a screen cannot continue (missing data, draft to resume). */
+export function NoticeDialog({ title, message, buttons }: { title: string; message?: string; buttons: DialogButton[] }) {
+  const { s } = useUI();
+  const latest = useRef(buttons);
+  latest.current = buttons;
+  useEffect(() => {
+    showDialog(
+      title,
+      message,
+      buttons.map((button, index) => ({ ...button, onPress: () => latest.current[index]?.onPress?.() })),
+    );
+    // Asked once per mount; a remount (new key) asks again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return <View style={s.page} />;
+}
+export function DialogHost() {
+  const { colors, s, shadow } = useUI();
+  const [, rerender] = useState(0);
+  useEffect(() => {
+    const listener = () => rerender((n) => n + 1);
+    dialogListeners.add(listener);
+    return () => {
+      dialogListeners.delete(listener);
+    };
+  }, []);
+  const request = dialogQueue[0];
+  if (!request) return null;
+  const run = (button?: DialogButton) => {
+    dialogQueue = dialogQueue.filter((item) => item.id !== request.id);
+    emitDialogs();
+    button?.onPress?.();
+  };
+  const cancel = request.buttons.find((button) => button.style === "cancel");
+  const dismiss = () => { run(cancel ?? (request.buttons.length === 1 ? request.buttons[0] : undefined)); };
+  const dangerous = request.tone === "danger";
+  const accent = dangerous ? colors.red : colors.primary;
+  const tone = (button: DialogButton): "primary" | "secondary" | "danger" =>
+    button.style === "cancel" ? "secondary" : button.style === "destructive" ? "danger" : "primary";
+  const horizontal = request.buttons.length === 2;
+  return (
+    <Modal key={request.id} visible transparent animationType="fade" onRequestClose={dismiss} statusBarTranslucent>
+      <View style={{ flex: 1, backgroundColor: colors.overlay, justifyContent: "center", padding: space.xl }}>
+        <Pressable accessibilityLabel="닫기" onPress={dismiss} style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0 }} />
+        <View
+          accessibilityViewIsModal
+          accessibilityRole="alert"
+          style={{
+            backgroundColor: colors.bg,
+            borderRadius: radius.card,
+            padding: space.lg,
+            gap: space.lg,
+            alignSelf: "center",
+            width: "100%",
+            maxWidth: 360,
+            boxShadow: shadow.raised,
+          }}
+        >
+          <View style={{ alignItems: "center", gap: space.sm }}>
+            <View style={{ width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center", backgroundColor: dangerous ? colors.dangerBg : colors.tint }}>
+              <Icon name={dangerous ? "alert" : request.tone === "ask" ? "help" : "info"} size={24} color={accent} />
+            </View>
+            <Text accessibilityRole="header" style={[s.h2, { textAlign: "center" }]}>{request.title}</Text>
+            {!!request.message && <Text style={[s.muted, { textAlign: "center", fontSize: 14, lineHeight: 21 }]}>{request.message}</Text>}
+          </View>
+          <View style={{ flexDirection: horizontal ? "row" : "column-reverse", gap: space.sm }}>
+            {request.buttons.map((button, index) => (
+              <View key={index} style={{ flex: horizontal ? 1 : undefined }}>
+                <Button title={button.text} tone={tone(button)} onPress={() => run(button)} />
+              </View>
+            ))}
+          </View>
+        </View>
+      </View>
+    </Modal>
+  );
+}
 export const showError = (error: unknown) =>
-  Alert.alert(
+  showDialog(
     "작업을 완료하지 못했어요",
     error instanceof Error ? error.message : String(error),
   );
@@ -474,7 +609,7 @@ export const confirm = (
   detail: string,
   action: () => Promise<unknown>,
 ) =>
-  Alert.alert(title, detail, [
+  showDialog(title, detail, [
     { text: "취소", style: "cancel" },
     {
       text: "확인",
@@ -507,17 +642,19 @@ export function ImageProvider({ children }: { children: React.ReactNode }) {
             <View style={[s.row, { padding: 16, justifyContent: "flex-end" }]}>
               <Button
                 title="축소"
+                icon="zoomOut"
                 disabled={zoom <= 1}
                 tone="secondary"
                 onPress={() => setZoom(Math.max(1, zoom - 0.5))}
               />
               <Button
                 title="확대"
+                icon="zoomIn"
                 disabled={zoom >= 3}
                 tone="secondary"
                 onPress={() => setZoom(Math.min(3, zoom + 0.5))}
               />
-              <Button title="닫기" onPress={() => setURL(null)} />
+              <Button title="닫기" icon="close" onPress={() => setURL(null)} />
             </View>
             <ScrollView horizontal contentContainerStyle={{ flexGrow: 1 }}>
               <ScrollView

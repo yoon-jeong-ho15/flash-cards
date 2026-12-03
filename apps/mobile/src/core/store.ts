@@ -142,12 +142,12 @@ export class FlashcardStore {
       return result;
     }).then(result => { void this.sync(false); return result; });
   }
-  saveFolder = (id: string | undefined, title: string, description: string) => this.mutate(s => {
+  saveFolder = (id: string | undefined, title: string, description: string, style: { color?: string | null; icon?: string | null } = {}) => this.mutate(s => {
     if (!title.trim()) throw new Error('폴더 제목을 입력해 주세요.');
     if (id && !s.folders.some(f => f.id === id)) throw new Error('폴더를 찾을 수 없습니다.');
     const folderId = id || `folder-${this.uuid()}`;
-    return { data: { ...s, folders: id ? s.folders.map(f => f.id === id ? { ...f, title: title.trim(), description: description.trim() } : f) :
-      [...s.folders, { id: folderId, title: title.trim(), description: description.trim(), createdAt: Date.now(), userId: s.user?.uid }] }, result: folderId };
+    return { data: { ...s, folders: id ? s.folders.map(f => f.id === id ? { ...f, title: title.trim(), description: description.trim(), color: style.color || undefined, icon: style.icon || undefined } : f) :
+      [...s.folders, { id: folderId, title: title.trim(), description: description.trim(), color: style.color || undefined, icon: style.icon || undefined, createdAt: Date.now(), userId: s.user?.uid }] }, result: folderId };
   });
   deleteFolder = (id: string, deleteContents = false) => this.mutate(s => {
     const ids = new Set(s.sets.filter(item => item.folderId === id).map(item => item.id));
@@ -192,6 +192,13 @@ export class FlashcardStore {
       cards: [...s.cards.filter(c => c.setId !== setId), ...cards] }, result: setId };
   });
   deleteSet = (id: string) => this.mutate(s => ({ data: { ...s, sets: s.sets.filter(item => item.id !== id), cards: s.cards.filter(c => c.setId !== id) }, result: undefined }));
+  updateSetInfo = (id: string, input: SetInput) => this.mutate(s => {
+    if (!input.title.trim()) throw new Error('세트 제목을 입력해 주세요.');
+    if (!s.sets.some(item => item.id === id)) throw new Error('세트를 찾을 수 없습니다. 다른 기기에서 삭제되었을 수 있습니다.');
+    if (input.folderId && !s.folders.some(f => f.id === input.folderId)) throw new Error('선택한 폴더가 삭제되었습니다. 다른 폴더를 선택해 주세요.');
+    return { data: { ...s, sets: s.sets.map(item => item.id === id ? { ...item, title: input.title.trim(),
+      description: input.description?.trim(), folderId: input.folderId || null, updatedAt: Date.now() } : item) }, result: undefined };
+  });
   moveSet = (id: string, folderId: string | null) => this.mutate(s => {
     if (folderId && !s.folders.some(f => f.id === folderId)) throw new Error('폴더를 찾을 수 없습니다.');
     return { data: { ...s, sets: s.sets.map(item => item.id === id ? { ...item, folderId, updatedAt: Date.now() } : item) }, result: undefined };

@@ -6,11 +6,11 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { Alert, View } from "react-native";
+import { View } from "react-native";
 import type { CardInput } from "../core/types";
 import { RichText, type RichTextHandle } from "../editor/RichText";
 import { chooseImage } from "../platform/images";
-import { Attachment, Button, showError, useImage } from "./kit";
+import { Attachment, Button, showDialog, showError, useImage } from "./kit";
 
 export interface ComposerHandle {
   flush(): Promise<CardInput>;
@@ -53,7 +53,7 @@ export const CardComposer = forwardRef<
   useImperativeHandle(ref, () => ({ flush }), [busy]);
 
   const attach = (targetSide: "front" | "back", inline: boolean) =>
-    Alert.alert("사진 추가", "이미지를 가져올 방법을 선택하세요.", [
+    showDialog("사진 추가", "이미지를 가져올 방법을 선택하세요.", [
       { text: "취소", style: "cancel" },
       ...[false, true].map((camera) => ({
         text: camera ? "카메라" : "사진 보관함",
@@ -106,20 +106,25 @@ export const CardComposer = forwardRef<
         </View>
         <Attachment url={card.frontImageUrl} />
         <View style={s.row}>
-          <Button
-            title={busy ? "처리 중" : card.frontImageUrl ? "질문 사진 변경" : "질문 사진 첨부"}
-            icon="plus"
-            tone="secondary"
-            disabled={busy}
-            onPress={() => attach("front", false)}
-          />
-          {Boolean(card.frontImageUrl) && (
+          <View style={{ flexGrow: 1, flexBasis: 150 }}>
             <Button
-              title="사진 제거"
-              tone="danger"
+              title={busy ? "처리 중" : card.frontImageUrl ? "질문 사진 변경" : "질문 사진 첨부"}
+              icon="plus"
+              tone="secondary"
               disabled={busy}
-              onPress={() => update({ frontImageUrl: undefined })}
+              onPress={() => attach("front", false)}
             />
+          </View>
+          {Boolean(card.frontImageUrl) && (
+            <View style={{ flexGrow: 1, flexBasis: 120 }}>
+              <Button
+                title="사진 제거"
+                icon="imageOff"
+                tone="danger"
+                disabled={busy}
+                onPress={() => update({ frontImageUrl: undefined })}
+              />
+            </View>
           )}
         </View>
       </View>
@@ -153,20 +158,25 @@ export const CardComposer = forwardRef<
         </View>
         <Attachment url={card.backImageUrl || card.imageUrl} />
         <View style={s.row}>
-          <Button
-            title={busy ? "처리 중" : (card.backImageUrl || card.imageUrl) ? "답변 사진 변경" : "답변 사진 첨부"}
-            icon="plus"
-            tone="secondary"
-            disabled={busy}
-            onPress={() => attach("back", false)}
-          />
-          {Boolean(card.backImageUrl || card.imageUrl) && (
+          <View style={{ flexGrow: 1, flexBasis: 150 }}>
             <Button
-              title="사진 제거"
-              tone="danger"
+              title={busy ? "처리 중" : (card.backImageUrl || card.imageUrl) ? "답변 사진 변경" : "답변 사진 첨부"}
+              icon="plus"
+              tone="secondary"
               disabled={busy}
-              onPress={() => update({ backImageUrl: undefined, imageUrl: undefined })}
+              onPress={() => attach("back", false)}
             />
+          </View>
+          {Boolean(card.backImageUrl || card.imageUrl) && (
+            <View style={{ flexGrow: 1, flexBasis: 120 }}>
+              <Button
+                title="사진 제거"
+                icon="imageOff"
+                tone="danger"
+                disabled={busy}
+                onPress={() => update({ backImageUrl: undefined, imageUrl: undefined })}
+              />
+            </View>
           )}
         </View>
       </View>

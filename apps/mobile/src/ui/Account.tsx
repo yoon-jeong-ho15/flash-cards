@@ -59,6 +59,7 @@ export function Account() {
                   ? "테스트 계정으로 로그인"
                   : "Google 계정으로 시작하기"
               }
+              icon="login"
               busy={busy}
               onPress={() => {
                 setBusy(true);
@@ -161,6 +162,7 @@ export function Account() {
               title={
                 state.status === "error" ? "동기화 다시 시도" : "지금 동기화"
               }
+              icon="sync"
               tone="secondary"
               disabled={!state.user || !state.online}
               busy={state.status === "syncing"}
@@ -174,6 +176,7 @@ export function Account() {
       {state.user && (
         <Button
           title="로그아웃"
+          icon="logout"
           tone="secondary"
           onPress={() =>
             confirm(

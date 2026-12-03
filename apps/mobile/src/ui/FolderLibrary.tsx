@@ -1,11 +1,12 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { FlatList, Pressable, View } from 'react-native';
 import { sortSets } from '../core/content';
 import { store, useStore } from '../platform/runtime';
 import { CollectionIcon, CollectionSurface } from './CollectionSurface';
 import { SetTile } from './SetTile';
 import { Icon } from './Icon';
-import { Button, Empty, Select, attempt } from './kit';
+import { Button, Dialog, Empty, Select, attempt } from './kit';
+import { FolderForm } from './FolderForm';
 import { setSortOptions } from './libraryShared';
 import type { Navigation } from './navigation';
 import { useUI } from './theme';
@@ -23,6 +24,9 @@ export function FolderLibrary({
 }) {
   const { colors, s } = useUI();
   const { folders, sets, preferences } = useStore();
+  const [menuFolderId, setMenuFolderId] = useState<string | null>(null);
+  const [editFolderId, setEditFolderId] = useState<string | null>(null);
+  const menuFolder = folders.find((folder) => folder.id === menuFolderId);
   const collectionGrid = useCollectionGrid('list');
   const folderSortOption = preferences.folderSort || 'date-desc';
   const sortedFolders = sortSets(folders, folderSortOption);
@@ -33,6 +37,7 @@ export function FolderLibrary({
   );
 
   return (
+    <>
     <FlatList
       key={collectionGrid.columns}
       numColumns={collectionGrid.columns}
@@ -56,7 +61,9 @@ export function FolderLibrary({
                 void attempt(() => store.setPreferences({ folderSort: value }));
               }}
             />
-            <Button title="새 폴더" icon="plus" onPress={onNewFolder} />
+            <View style={{ flexShrink: 0 }}>
+              <Button title="새 폴더" icon="plus" onPress={onNewFolder} />
+            </View>
           </View>
           <View
             style={[
@@ -102,7 +109,7 @@ export function FolderLibrary({
               }}
             >
               <Icon name="plus" size={16} />
-              <Text style={[s.label, { color: colors.primary }]}>새 세트</Text>
+              <Text numberOfLines={1} style={[s.label, { color: colors.primary }]}>새 세트</Text>
             </Pressable>
           </View>
           <View style={collectionGrid.wrapStyle}>
@@ -121,11 +128,14 @@ export function FolderLibrary({
             accessibilityRole="button"
             accessibilityLabel={`${folder.title} 폴더 열기`}
             onPress={() => nav.go({ type: 'folder', folderId: folder.id })}
+            onLongPress={() => setMenuFolderId(folder.id)}
+            delayLongPress={400}
           >
             {({ pressed }) => (
               <CollectionSurface
                 pressed={pressed}
                 kind="folder"
+                accentColor={folder.color}
                 style={{ minHeight: 144 }}
               >
                 <View style={{ flex: 1, gap: 10 }}>
@@ -135,19 +145,19 @@ export function FolderLibrary({
                       { justifyContent: 'space-between', flexWrap: 'nowrap' },
                     ]}
                   >
-                    <CollectionIcon kind="folder" />
+                    <CollectionIcon kind="folder" color={folder.color} icon={folder.icon} />
                     <Icon name="chevron" size={18} color={colors.icon} />
                   </View>
                   <View style={{ flex: 1, gap: 4 }}>
-                    <Text style={s.h2}>{folder.title}</Text>
-                    <Text style={s.muted}>
+                    <Text numberOfLines={2} style={s.h2}>{folder.title}</Text>
+                    <Text numberOfLines={1} style={s.muted}>
                       학습 세트{' '}
                       {sets.filter((cardSet) => cardSet.folderId === folder.id).length}개
                     </Text>
                   </View>
                 </View>
                 {Boolean(folder.description) && (
-                  <Text style={s.muted}>{folder.description}</Text>
+                  <Text numberOfLines={2} style={s.muted}>{folder.description}</Text>
                 )}
               </CollectionSurface>
             )}
@@ -155,5 +165,26 @@ export function FolderLibrary({
         </View>
       )}
     />
+    {menuFolder && (
+      <Dialog title={menuFolder.title} onClose={() => setMenuFolderId(null)}>
+        <Button
+          title="폴더 정보 수정"
+          icon="edit"
+          tone="secondary"
+          onPress={() => {
+            setEditFolderId(menuFolder.id);
+            setMenuFolderId(null);
+          }}
+        />
+      </Dialog>
+    )}
+    {editFolderId && (
+      <FolderForm
+        id={editFolderId}
+        onClose={() => setEditFolderId(null)}
+        onSaved={() => setEditFolderId(null)}
+      />
+    )}
+    </>
   );
 }

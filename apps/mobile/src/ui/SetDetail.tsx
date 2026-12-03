@@ -2,18 +2,18 @@ import { CollectionLayoutToggle } from './CollectionLayoutToggle';
 import { useCollectionGrid } from './useCollectionGrid';
 import { type Palette, useUI } from './theme';
 import { Text } from './Typography';
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, Image, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { cardMatches, orderedCards, plainText } from "../core/content";
 import { parseDocument } from 'htmlparser2';
 import { store, useStore } from "../platform/runtime";
-import { Attachment, Button, Chips, Empty, Field, Sheet, attempt, confirm, useImage } from "./kit";
+import { Attachment, Button, Chips, Empty, Dialog, Field, NoticeDialog, attempt, confirm, useImage } from "./kit";
 import { Icon } from "./Icon";
-import { FolderPicker } from "./FolderPicker";
+import { SetInfoForm } from "./SetInfoForm";
 import { CardOrderSheet } from "./CardOrderSheet";
 import { useCover } from "./cover";
-import type { IconName } from "./Icon";
 import type { Navigation } from "./navigation";
+import type { Card } from "../core/types";
 
 type DomNode = {
   type: string;
@@ -123,9 +123,11 @@ export function CardPreview({
 
 export function SetDetail({
   setId,
+  focusCardId,
   nav,
 }: {
   setId: string;
+  focusCardId?: string;
   nav: Navigation;
 }) {
   const { colors, s } = useUI();
@@ -134,38 +136,65 @@ export function SetDetail({
   const cardSet = sets.find((d) => d.id === setId);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<"all" | "learned" | "unlearned">("all");
-  const [moving, setMoving] = useState(false);
+  const [editingInfo, setEditingInfo] = useState(false);
   const [actions, setActions] = useState(false);
   const [ordering, setOrdering] = useState(false);
-  const [shuffle, setShuffle] = useState(false);
-  const [unknownOnly, setUnknownOnly] = useState(true);
+  const [choosing, setChoosing] = useState(false);
   const cover = useCover(setId);
   const openImage = useImage();
   const own = orderedCards(cards, setId);
   const learnedCount = own.filter((c) => c.learned).length;
-  const canFilter = learnedCount > 0 && learnedCount < own.length;
-  const onlyUnlearned = unknownOnly && canFilter;
-  const studyCount = onlyUnlearned ? own.length - learnedCount : own.length;
+  const hasUnlearned = learnedCount < own.length;
+  const startStudy = (shuffle: boolean, onlyDifficult: boolean) => {
+    setChoosing(false);
+    nav.go({ type: "study", setId, shuffle, onlyDifficult });
+  };
   const visible = own.filter(
     (c) =>
       (filter === "all" || c.learned === (filter === "learned")) &&
       cardMatches(c, query),
   );
+  const listRef = useRef<FlatList<Card>>(null);
+  const [highlightId, setHighlightId] = useState(focusCardId);
+  const centerFocused = () => {
+    const at = visible.findIndex((c) => c.id === focusCardId);
+    if (at < 0) return;
+    listRef.current?.scrollToIndex({
+      index: Math.floor(at / grid.columns),
+      viewPosition: 0.5,
+      animated: false,
+    });
+  };
+  useEffect(() => {
+    if (!focusCardId || !cardSet) return;
+    const timer = setTimeout(centerFocused, 60);
+    const fade = setTimeout(() => setHighlightId(undefined), 2200);
+    return () => {
+      clearTimeout(timer);
+      clearTimeout(fade);
+    };
+    // Only on arrival; later edits to the list must not yank the scroll position.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusCardId, Boolean(cardSet)]);
   if (!cardSet)
     return (
-      <View style={s.page}>
-        <Empty
-          title="세트를 찾을 수 없어요"
-          detail="다른 기기에서 삭제되었을 수 있습니다."
-        />
-        <Button title="돌아가기" onPress={nav.back} />
-      </View>
+      <NoticeDialog
+        title="세트를 찾을 수 없어요"
+        message="다른 기기에서 삭제되었을 수 있습니다."
+        buttons={[{ text: "돌아가기", onPress: nav.back }]}
+      />
     );
   const folder = folders.find((f) => f.id === cardSet.folderId);
   return (
     <>
       <FlatList
+        ref={listRef}
         key={grid.columns}
+        onScrollToIndexFailed={({ index, averageItemLength }) => {
+          // Rows that were never rendered have no measured layout yet: jump close, then retry.
+          listRef.current?.scrollToOffset({ offset: averageItemLength * index, animated: false });
+          setTimeout(centerFocused, 120);
+        }}
         numColumns={grid.columns}
         columnWrapperStyle={grid.columns > 1 ? grid.rowStyle : undefined}
         data={visible}
@@ -226,44 +255,44 @@ export function SetDetail({
                     }}
                   />
                 </View>
-                <Text style={[s.label, { color: colors.ink }]}>
+                <Text numberOfLines={1} style={[s.label, { color: colors.ink, flexShrink: 0 }]}>
                   {learnedCount} / {own.length} 기억
                 </Text>
               </View>
             </View>
-            <View style={[s.row, { gap: 8 }]}>
-              <Toggle label="섞기" icon="shuffle" value={shuffle} onChange={setShuffle} />
-              <Toggle
-                label="못 외운 카드만"
-                icon="rotate"
-                value={onlyUnlearned}
-                disabled={!canFilter}
-                onChange={setUnknownOnly}
-              />
-            </View>
             <View style={[s.row, { justifyContent: "space-between", flexWrap: "nowrap", marginTop: 12 }]}>
-              <Text accessibilityRole="header" style={[s.h2, { flex: 1 }]}>
+              <Text accessibilityRole="header" numberOfLines={1} style={[s.h2, { flex: 1, minWidth: 0 }]}>
                 카드 {own.length}장
               </Text>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="카드 순서 변경"
-                accessibilityState={{ disabled: own.length < 2 }}
-                disabled={own.length < 2}
-                onPress={() => setOrdering(true)}
-                style={[styles.textAction, own.length < 2 && { opacity: 0.4 }]}
-              >
-                <Text style={[s.label, { color: colors.primary, fontSize: 13 }]}>순서 변경</Text>
-              </Pressable>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="카드 추가하기"
-                onPress={() => nav.go({ type: "edit-set", setId, appendCard: true })}
-                style={[styles.textAction, s.row, { gap: 4 }]}
-              >
-                <Icon name="plus" size={16} color={colors.primary} />
-                <Text style={[s.label, { color: colors.primary, fontSize: 13 }]}>추가</Text>
-              </Pressable>
+              <View style={[s.row, { flexWrap: "nowrap", gap: 8, flexShrink: 0 }]}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="카드 순서 변경"
+                  accessibilityState={{ disabled: own.length < 2 }}
+                  disabled={own.length < 2}
+                  onPress={() => setOrdering(true)}
+                  style={({ pressed }) => [
+                    styles.pill,
+                    { borderColor: colors.border, backgroundColor: pressed ? colors.subtle : colors.card },
+                    own.length < 2 && { opacity: 0.4 },
+                  ]}
+                >
+                  <Icon name="arrow-up" size={15} color={colors.ink} />
+                  <Text numberOfLines={1} style={[s.label, { color: colors.ink, fontSize: 13 }]}>순서 변경</Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="카드 추가하기"
+                  onPress={() => nav.go({ type: "edit-set", setId, appendCard: true })}
+                  style={({ pressed }) => [
+                    styles.pill,
+                    { borderColor: colors.primary, backgroundColor: colors.primary, opacity: pressed ? 0.85 : 1 },
+                  ]}
+                >
+                  <Icon name="plus" size={15} color={colors.onPrimary ?? colors.bg} />
+                  <Text numberOfLines={1} style={[s.label, { color: colors.onPrimary ?? colors.bg, fontSize: 13 }]}>추가</Text>
+                </Pressable>
+              </View>
             </View>
             <Field
               label="카드 내용 검색"
@@ -313,7 +342,13 @@ export function SetDetail({
         }
         renderItem={({ item }) => (
           <View style={grid.itemStyle}>
-            <View style={[s.box, { flex: 1, marginBottom: 0, padding: 14, gap: 10 }]}>
+            <View
+              style={[
+                s.box,
+                { flex: 1, marginBottom: 0, padding: 14, gap: 10 },
+                item.id === highlightId && { borderColor: colors.primary, borderWidth: 2 },
+              ]}
+            >
               <View style={[s.row, { justifyContent: "space-between" }]}>
                 <Text style={s.label}>
                   {String(own.findIndex((c) => c.id === item.id) + 1).padStart(
@@ -378,7 +413,7 @@ export function SetDetail({
                 <Text
                   style={[
                     s.label,
-                    { color: item.learned ? colors.success : colors.muted },
+                    { color: item.learned ? colors.success : colors.muted, flexShrink: 1 },
                   ]}
                 >
                   {item.learned ? "기억했어요" : "기억한 카드로 표시"}
@@ -390,12 +425,25 @@ export function SetDetail({
       />
       <View style={s.dock}>
         <Button
-          title={own.length ? `${studyCount}장 학습 시작` : "학습 시작"}
+          title="학습하기"
           icon="play"
           disabled={!own.length}
-          onPress={() => nav.go({ type: "study", setId, shuffle, onlyDifficult: onlyUnlearned })}
+          onPress={() => setChoosing(true)}
         />
       </View>
+      {choosing && (
+        <Dialog title="학습 방식 선택" onClose={() => setChoosing(false)}>
+          <Button title="순서대로" icon="layers" tone="secondary" onPress={() => startStudy(false, false)} />
+          <Button title="섞기" icon="shuffle" tone="secondary" onPress={() => startStudy(true, false)} />
+          <Button
+            title="못 외운 카드만"
+            icon="rotate"
+            tone="secondary"
+            disabled={!hasUnlearned}
+            onPress={() => startStudy(false, true)}
+          />
+        </Dialog>
+      )}
       {ordering && (
         <CardOrderSheet
           cards={own}
@@ -404,23 +452,21 @@ export function SetDetail({
           onSave={ids => store.reorderCards(setId, ids)}
         />
       )}
-      {moving && (
-        <FolderPicker
-          value={cardSet.folderId || null}
-          onClose={() => setMoving(false)}
-          onSelect={(folderId) => {
-            void attempt(async () => {
-              await store.moveSet(setId, folderId);
-              setMoving(false);
-            });
-          }}
-        />
-      )}
+      {editingInfo && <SetInfoForm id={setId} onClose={() => setEditingInfo(false)} />}
       {actions && (
-        <Sheet title="학습 세트 관리" onClose={() => setActions(false)}>
-          <Text style={s.h2}>{cardSet.title}</Text>
+        <Dialog title={cardSet.title} onClose={() => setActions(false)}>
+          <Button
+            title="세트 정보 수정"
+            icon="edit"
+            tone="secondary"
+            onPress={() => {
+              setActions(false);
+              setEditingInfo(true);
+            }}
+          />
           <Button
             title="세트 편집"
+            icon="pencil"
             tone="secondary"
             onPress={() => {
               setActions(false);
@@ -428,15 +474,8 @@ export function SetDetail({
             }}
           />
           <Button
-            title="폴더 이동"
-            tone="secondary"
-            onPress={() => {
-              setActions(false);
-              setMoving(true);
-            }}
-          />
-          <Button
             title="진행도 초기화"
+            icon="reset"
             tone="secondary"
             onPress={() =>
               confirm(
@@ -451,6 +490,7 @@ export function SetDetail({
           />
           <Button
             title="세트 삭제"
+            icon="trash"
             tone="danger"
             onPress={() =>
               confirm(
@@ -464,47 +504,9 @@ export function SetDetail({
               )
             }
           />
-        </Sheet>
+        </Dialog>
       )}
     </>
-  );
-}
-
-function Toggle({
-  label,
-  icon,
-  value,
-  disabled = false,
-  onChange,
-}: {
-  label: string;
-  icon: IconName;
-  value: boolean;
-  disabled?: boolean;
-  onChange: (value: boolean) => void;
-}) {
-  const { colors } = useUI();
-  return (
-    <Pressable
-      accessibilityRole="switch"
-      accessibilityLabel={label}
-      accessibilityState={{ checked: value, disabled }}
-      disabled={disabled}
-      onPress={() => onChange(!value)}
-      style={({ pressed }) => [
-        styles.toggle,
-        {
-          borderColor: value ? colors.ink : colors.input,
-          backgroundColor: value ? colors.ink : colors.card,
-          opacity: disabled ? 0.4 : pressed ? 0.8 : 1,
-        },
-      ]}
-    >
-      <Icon name={icon} size={16} color={value ? colors.bg : colors.ink} />
-      <Text style={{ fontSize: 14, fontWeight: value ? "700" : "500", color: value ? colors.bg : colors.ink }}>
-        {label}
-      </Text>
-    </Pressable>
   );
 }
 
@@ -522,6 +524,6 @@ const styles = StyleSheet.create({
   },
   heroTrack: { flex: 1, height: 8, borderRadius: 99, overflow: "hidden" },
   iconButton: { minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center", marginRight: -10 },
+  pill: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, minHeight: 36, paddingVertical: 4, paddingHorizontal: 14, borderRadius: 999, borderWidth: 1 },
   textAction: { minHeight: 44, justifyContent: "center", paddingHorizontal: 6 },
-  toggle: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 40, paddingHorizontal: 14, borderRadius: 999, borderWidth: 1 },
 });

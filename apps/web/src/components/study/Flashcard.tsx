@@ -1,7 +1,7 @@
 import React from 'react';
 import { Card as CardType } from '../../types';
 import { RichTextViewer } from '../editor/RichTextViewer';
-import { Pencil, Trash2, Check } from 'lucide-react';
+import { Pencil, Trash2, Check, RotateCw } from 'lucide-react';
 import { ImageWithSkeleton } from '../common/ImageWithSkeleton';
 import { cn } from '@/lib/utils';
 
@@ -18,12 +18,14 @@ function Face({
   card,
   back,
   hidden,
+  onFlip,
   onEdit,
   onDelete,
 }: {
   card: CardType;
   back: boolean;
   hidden: boolean;
+  onFlip: () => void;
   onEdit?: () => void;
   onDelete?: () => void;
 }) {
@@ -108,20 +110,16 @@ function Face({
           />
         </div>
       </div>
-      <div className="flex min-h-[42px] shrink-0 items-center justify-center gap-2 border-t border-border pt-3 text-xs font-medium text-muted-foreground">
-        {back ? (
-          '다시 누르면 앞면으로 돌아가요'
-        ) : (
-          <>
-            <span className="md:hidden">카드를 누르면 답이 보여요</span>
-            <span className="hidden md:inline">
-              카드를 누르거나{' '}
-              <kbd className="inline-flex h-5 items-center rounded-md bg-muted px-1.5 font-sans text-[11px] font-semibold">Space</kbd>{' '}
-              를 눌러 답 확인
-            </span>
-          </>
-        )}
-      </div>
+      <button
+        type="button"
+        onClick={stop(onFlip)}
+        aria-label="카드 뒤집기"
+        className="flex min-h-[42px] shrink-0 items-center justify-center gap-2 border-t border-border pt-3 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+      >
+        <RotateCw className="h-[15px] w-[15px]" />
+        {back ? '질문 보기' : '답변 보기'}
+        <kbd className="ml-1 hidden h-5 items-center rounded-md bg-muted px-1.5 font-sans text-[11px] font-semibold md:inline-flex">Space</kbd>
+      </button>
     </div>
   );
 }
@@ -130,23 +128,15 @@ export const Flashcard: React.FC<FlashcardProps> = ({ card, isFlipped, onFlip, o
   <div
     role="group"
     aria-label="학습 카드"
-    className="perspective-1200 mx-auto h-full w-full cursor-pointer select-none rounded-sheet"
-    tabIndex={0}
-    onKeyDown={(event) => {
-      if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) {
-        event.preventDefault();
-        onFlip();
-      }
-    }}
-    onClick={onFlip}
+    className="perspective-1200 mx-auto h-full w-full select-none rounded-sheet"
   >
     <div
       className={`relative h-full w-full transform-style-3d transition-transform duration-300 ease-out ${
         isFlipped ? 'rotate-y-180' : ''
       }`}
     >
-      <Face card={card} back={false} hidden={isFlipped} onEdit={onEdit} onDelete={onDelete} />
-      <Face card={card} back hidden={!isFlipped} onEdit={onEdit} onDelete={onDelete} />
+      <Face card={card} back={false} hidden={isFlipped} onFlip={onFlip} onEdit={onEdit} onDelete={onDelete} />
+      <Face card={card} back hidden={!isFlipped} onFlip={onFlip} onEdit={onEdit} onDelete={onDelete} />
     </div>
   </div>
 );

@@ -51,7 +51,7 @@ export function DisplaySettings() {
         preview={<NativeText allowFontScaling={false} style={{ color: colors.ink, fontSize: settings.questionSize, lineHeight: settings.questionSize * 1.625, fontWeight: '700' }}>질문 Aa 123</NativeText>} />
       <FontSetting label="답변 글자 크기" setting="answerSize" value={settings.answerSize} min={12} max={40} step={2} suffix="px"
         preview={<NativeText allowFontScaling={false} style={{ color: colors.ink, fontSize: settings.answerSize, lineHeight: settings.answerSize * 1.625 }}>답변 Aa 123</NativeText>} />
-      <Button title="화면 설정 초기화" tone="secondary" onPress={() => { void appearance.update(defaultAppearance).catch(showError); }} />
+      <Button title="화면 설정 초기화" icon="rotate" tone="secondary" onPress={() => { void appearance.update(defaultAppearance).catch(showError); }} />
     </View>
   </View>;
 }
@@ -111,6 +111,7 @@ export function StudyFontSettingsModal({ onClose }: { onClose: () => void }) {
         />
         <Button
           title="기본 크기로 초기화"
+          icon="rotate"
           tone="secondary"
           onPress={() => {
             void appearance
@@ -121,7 +122,7 @@ export function StudyFontSettingsModal({ onClose }: { onClose: () => void }) {
               .catch(showError);
           }}
         />
-        <Button title="완료" onPress={onClose} />
+        <Button title="완료" icon="check" onPress={onClose} />
       </View>
     </Sheet>
   );

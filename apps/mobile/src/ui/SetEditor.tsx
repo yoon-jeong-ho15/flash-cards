@@ -1,12 +1,12 @@
 import { useUI } from './theme';
 import { Text } from './Typography';
 import React, { useEffect, useRef, useState } from "react";
-import { Alert, Pressable, ScrollView, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
 import { randomUUID } from "expo-crypto";
 import type { CardInput } from "../core/types";
 import { orderedCards, plainText } from "../core/content";
 import { store, useStore } from "../platform/runtime";
-import { Button, Empty, Field, Sheet, attempt, showError } from "./kit";
+import { Button, Field, NoticeDialog, Sheet, attempt, showDialog, showError } from "./kit";
 import { CardComposer, type ComposerHandle } from "./CardComposer";
 import { FolderPicker } from "./FolderPicker";
 import { Icon } from "./Icon";
@@ -75,6 +75,8 @@ export function SetEditor({
         ),
   );
   const [changingCard, setChangingCard] = useState(false);
+  // Bumping this re-asks the restore question when an answer could not be applied.
+  const [restoreAttempt, setRestoreAttempt] = useState(0);
   const busy = changingCard || draftBusy;
   const [picker, setPicker] = useState(false);
   const [details, setDetails] = useState(false);
@@ -105,7 +107,7 @@ export function SetEditor({
       onClose();
       return;
     }
-    Alert.alert(
+    showDialog(
       "편집을 마칠까요?",
       "작성 중인 내용을 임시 저장하거나 버릴 수 있습니다.",
       [
@@ -145,7 +147,7 @@ export function SetEditor({
   };
   const save = async () => {
     if (external) {
-      Alert.alert(
+      showDialog(
         "원본이 변경되었습니다",
         "최신 원본을 다시 불러오거나 아래의 변경 덮어쓰기 버튼으로 저장해 주세요.",
       );
@@ -171,36 +173,37 @@ export function SetEditor({
     );
   if (setId && !original)
     return (
-      <View style={s.page}>
-        <Empty
-          title="세트가 삭제되었습니다"
-          detail="작성하던 내용은 이 계정의 임시 저장본으로 유지됩니다."
-        />
-        <Button title="돌아가기" onPress={onClose} />
-      </View>
+      <NoticeDialog
+        title="세트가 삭제되었습니다"
+        message="작성하던 내용은 이 계정의 임시 저장본으로 유지됩니다."
+        buttons={[{ text: "돌아가기", onPress: onClose }]}
+      />
     );
   if (restore)
     return (
-      <View style={s.page}>
-        <Text style={s.title}>작성 중이던 세트가 있어요</Text>
-        <Text style={s.text}>
-          {new Date(restore.savedAt).toLocaleString("ko-KR")}에 저장된 내용을
-          복원할까요?
-        </Text>
-        <Button
-          title="임시 저장본 복원"
-          disabled={busy}
-          onPress={() => {
-            if (applyRestore()) setSelected(0);
-          }}
-        />
-        <Button
-          title="임시 저장본 버리기"
-          tone="danger"
-          busy={busy}
-          onPress={() => { void attempt(discardRestore); }}
-        />
-      </View>
+      <NoticeDialog
+        key={restoreAttempt}
+        title="작성 중이던 세트가 있어요"
+        message={`${new Date(restore.savedAt).toLocaleString("ko-KR")}에 저장된 내용을 복원할까요?`}
+        buttons={[
+          // Closing (button, backdrop, back) leaves the draft stored and returns to the previous screen.
+          { text: "닫기", style: "cancel", onPress: onClose },
+          {
+            text: "임시 저장본 버리기",
+            style: "destructive",
+            onPress: () => {
+              void attempt(discardRestore).finally(() => setRestoreAttempt((n) => n + 1));
+            },
+          },
+          {
+            text: "임시 저장본 복원",
+            onPress: () => {
+              if (applyRestore()) setSelected(0);
+              else setRestoreAttempt((n) => n + 1);
+            },
+          },
+        ]}
+      />
     );
   if (!ready)
     return (
@@ -211,6 +214,7 @@ export function SetEditor({
         {draftError && (
           <Button
             title="임시 저장 확인 다시 시도"
+            icon="sync"
             onPress={() => { void read(); }}
           />
         )}
@@ -255,9 +259,10 @@ export function SetEditor({
             </Text>
             <Button
               title="최신 원본 다시 불러오기"
+              icon="sync"
               tone="secondary"
               onPress={() =>
-                Alert.alert(
+                showDialog(
                   "원본을 불러올까요?",
                   "현재 편집 내용을 최신 원본으로 교체합니다.",
                   [
@@ -284,10 +289,11 @@ export function SetEditor({
             />
             <Button
               title="변경 덮어쓰기"
+              icon="save"
               tone="danger"
               busy={busy}
               onPress={() =>
-                Alert.alert(
+                showDialog(
                   "내 편집 내용으로 덮어쓸까요?",
                   "다른 기기의 카드 변경 내용을 대체할 수 있습니다.",
                   [
@@ -318,7 +324,7 @@ export function SetEditor({
             onPress={() => setDetails(!details)}
             style={[s.row, { minHeight: 44, justifyContent: "space-between" }]}
           >
-            <Text style={s.muted}>
+            <Text style={[s.muted, { flex: 1 }]}>
               {details ? "상세 정보 접기" : "설명과 폴더 추가하기"}
             </Text>
             <Icon
@@ -338,6 +344,7 @@ export function SetEditor({
               />
               <Button
                 title={`폴더 · ${state.folders.find((f) => f.id === draft.folderId)?.title || "미분류"}`}
+                icon="folder"
                 tone="secondary"
                 onPress={() => setPicker(true)}
               />
@@ -453,7 +460,8 @@ export function SetEditor({
             />
           </View>
         )}
-        <View style={[s.row, { justifyContent: "space-between" }]}>
+        <View style={[s.row, { flexWrap: "nowrap" }]}>
+          <View style={{ flex: 1 }}>
           <Button
             title="이전 카드"
             icon="back"
@@ -461,6 +469,8 @@ export function SetEditor({
             disabled={busy || selected === 0}
             onPress={() => selectCard(selected - 1)}
           />
+          </View>
+          <View style={{ flex: 1 }}>
           <Button
             title="다음 카드"
             icon={selected === draft.cards.length - 1 ? "plus" : "arrow"}
@@ -473,6 +483,7 @@ export function SetEditor({
                 : selectCard(selected + 1)
             }
           />
+          </View>
         </View>
         <Text style={[s.muted, { textAlign: "center", fontSize: 11 }]}>
           빈 카드는 저장하지 않습니다.
@@ -491,6 +502,7 @@ export function SetEditor({
         <View style={{ flex: 1.3 }}>
           <Button
             title="세트 저장"
+            icon="save"
             busy={busy}
             disabled={!draft.title.trim()}
             onPress={() => {
@@ -504,7 +516,8 @@ export function SetEditor({
           title={`카드 ${selected + 1} 관리`}
           onClose={() => setCardActions(false)}
         >
-          <View style={s.row}>
+          <View style={[s.row, { flexWrap: "nowrap" }]}>
+            <View style={{ flex: 1 }}>
             <Button
               title="앞으로 이동"
               icon="arrow-up"
@@ -522,6 +535,8 @@ export function SetEditor({
                 });
               }}
             />
+            </View>
+            <View style={{ flex: 1 }}>
             <Button
               title="뒤로 이동"
               icon="arrow-down"
@@ -539,9 +554,11 @@ export function SetEditor({
                 });
               }}
             />
+            </View>
           </View>
           <Button
             title="카드 복제"
+            icon="copy"
             tone="secondary"
             disabled={busy}
             onPress={() => {
@@ -559,6 +576,7 @@ export function SetEditor({
           />
           <Button
             title="이 뒤에 빈 카드 삽입"
+            icon="insert"
             tone="secondary"
             disabled={busy}
             onPress={() => {
@@ -572,10 +590,11 @@ export function SetEditor({
           />
           <Button
             title="카드 삭제"
+            icon="trash"
             tone="danger"
             disabled={busy || draft.cards.length <= 1}
             onPress={() =>
-              Alert.alert(
+              showDialog(
                 "카드를 삭제할까요?",
                 "세트를 저장하면 이 카드가 삭제됩니다.",
                 [

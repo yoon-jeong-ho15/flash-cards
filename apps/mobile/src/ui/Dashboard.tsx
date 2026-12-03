@@ -83,7 +83,7 @@ export function Dashboard({ nav }: { nav: Navigation }) {
               <View style={{ flex: 1, gap: 6 }}>
                 <Text style={{ fontSize: 12, fontWeight: '600', color: hero.muted }}>{resumed ? '이어서 학습' : '오늘 시작해 볼 세트'}</Text>
                 <Text numberOfLines={2} style={{ fontSize: 21, lineHeight: 28, fontWeight: '700', letterSpacing: -0.4, color: hero.ink }}>{current.title}</Text>
-                <Text style={{ fontSize: 13, color: hero.muted }}>{left ? `${tally.total}장 중 ${left}장 남았어요` : `${tally.total}장 모두 기억했어요`}</Text>
+                <Text numberOfLines={2} style={{ fontSize: 13, color: hero.muted }}>{left ? `${tally.total}장 중 ${left}장 남았어요` : `${tally.total}장 모두 기억했어요`}</Text>
               </View>
               <View style={[styles.heroCover, { backgroundColor: coverColor(current.id, dark) }]}>
                 <Text style={{ fontSize: 17, fontWeight: '700', color: colors.ink }}>{coverGlyph(current.title)}</Text>
@@ -95,7 +95,7 @@ export function Dashboard({ nav }: { nav: Navigation }) {
             <Pressable accessibilityRole="button" onPress={() => nav.go({ type: 'study', setId: current.id })}
               style={({ pressed }) => [styles.heroButton, { backgroundColor: hero.ink, opacity: pressed ? 0.85 : 1 }]}>
               <Icon name={left ? 'play' : 'rotate'} size={18} color={hero.bg} />
-              <Text style={{ fontSize: 16, fontWeight: '700', color: hero.bg }}>{left ? '계속하기' : '다시 복습하기'}</Text>
+              <Text numberOfLines={1} style={{ flexShrink: 1, fontSize: 16, fontWeight: '700', color: hero.bg }}>{left ? '계속하기' : '다시 복습하기'}</Text>
             </Pressable>
           </View>
         );
@@ -106,10 +106,10 @@ export function Dashboard({ nav }: { nav: Navigation }) {
             <Text style={s.muted}>{sets.length ? '질문과 답을 입력해 세트를 완성해 보세요.' : '여행 영어 6장으로 가볍게 사용법을 익힐 수도 있어요.'}</Text>
           </View>
           {sets.length ? (
-            <Button title="세트 열기" onPress={() => nav.go({ type: 'set', setId: recentSets[0].id })} />
+            <Button title="세트 열기" icon="book" onPress={() => nav.go({ type: 'set', setId: recentSets[0].id })} />
           ) : (
             <>
-              <Button title="샘플 세트로 시작하기" busy={creatingSample} onPress={createSample} />
+              <Button title="샘플 세트로 시작하기" icon="sparkles" busy={creatingSample} onPress={createSample} />
               <Button title="새 세트 만들기" tone="secondary" icon="plus" onPress={() => nav.go({ type: 'edit-set' })} />
             </>
           )}
@@ -119,9 +119,9 @@ export function Dashboard({ nav }: { nav: Navigation }) {
       {recentSets.length > 0 && (
         <View style={{ gap: 12 }}>
           <View style={[s.row, { justifyContent: 'space-between', flexWrap: 'nowrap' }]}>
-            <Text accessibilityRole="header" style={s.h2}>최근 세트</Text>
+            <Text accessibilityRole="header" numberOfLines={1} style={[s.h2, { flex: 1 }]}>최근 세트</Text>
             <Pressable accessibilityRole="button" onPress={() => nav.go({ type: 'all-sets' })} style={{ minHeight: 44, justifyContent: 'center', paddingLeft: 8 }}>
-              <Text style={[s.label, { color: colors.primary, fontSize: 13 }]}>전체 보기</Text>
+              <Text numberOfLines={1} style={[s.label, { color: colors.primary, fontSize: 13 }]}>전체 보기</Text>
             </Pressable>
           </View>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -16 }} contentContainerStyle={{ paddingHorizontal: 16, gap: 12 }}>
@@ -146,11 +146,11 @@ export function Dashboard({ nav }: { nav: Navigation }) {
       {cards.length > 0 && (
         <View style={[s.box, { gap: 12 }]}>
           <View style={[s.row, { justifyContent: 'space-between', flexWrap: 'nowrap' }]}>
-            <View style={{ gap: 2 }}>
+            <View style={{ gap: 2, flex: 1 }}>
               <Text style={s.muted}>전체 진도</Text>
-              <Text style={[s.h2, { fontSize: 20 }]}>{learnedCount} / {cards.length}장 기억</Text>
+              <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={[s.h2, { fontSize: 20 }]}>{learnedCount} / {cards.length}장 기억</Text>
             </View>
-            <Text style={[s.h2, { color: colors.success }]}>{Math.round((learnedCount / cards.length) * 100)}%</Text>
+            <Text style={[s.h2, { color: colors.success, flexShrink: 0 }]}>{Math.round((learnedCount / cards.length) * 100)}%</Text>
           </View>
           <View style={[styles.bar, { backgroundColor: colors.track }]}>
             <View style={{ width: `${(learnedCount / cards.length) * 100}%`, height: '100%', borderRadius: radius.pill, backgroundColor: colors.success }} />

@@ -220,12 +220,12 @@ test('removing the last card alerts once and duplicating a card matches newlyAdd
     (selector) => (selector ? selector(h.store.getState()) : h.store.getState()),
     { getState: h.store.getState }
   );
+  let alerts = 0;
   const loader = createHarness({}, h.storage, {
     react: strictReact,
     [path.join(h.root, 'store/useFlashcardStore.ts')]: { useFlashcardStore: mockStore },
+    [path.join(h.root, 'lib/dialog.ts')]: { showAlert: () => { alerts++; return Promise.resolve(); } },
   });
-  let alerts = 0;
-  loader.context.alert = () => { alerts++; };
   const { useSetEditor } = loader.load(path.join(h.root, 'hooks/useSetEditor.ts'));
   const render = () => renderer.render(() => useSetEditor({ setId: 's1', onSaved: () => {} }));
   try {

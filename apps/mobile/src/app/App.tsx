@@ -2,7 +2,7 @@ import { radius, useUI, useThemedStyles, type Palette } from '../ui/theme';
 import { appearance, useAppearance } from '../platform/appearance';
 import { Text } from '../ui/Typography';
 import React, { Component, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Appearance, AppState, BackHandler, KeyboardAvoidingView, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Appearance, AppState, BackHandler, Keyboard, KeyboardAvoidingView, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView, type Edge } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { useFonts } from 'expo-font';
@@ -22,7 +22,7 @@ import { Search } from '../ui/Search';
 import { FolderForm } from '../ui/FolderForm';
 import { Study } from '../ui/Study';
 import { StudyFolder, SetStudyOptions } from '../ui/StudySetup';
-import { Button, ImageProvider, showError } from '../ui/kit';
+import { Button, DialogHost, ImageProvider, showError } from '../ui/kit';
 import { useNav, type HomeTab, type StackParams } from '../ui/navigation';
 import { Icon, iconFonts, type IconName } from '../ui/Icon';
 import { useCover } from '../ui/cover';
@@ -70,6 +70,21 @@ function HomeScreen({ route }: NativeStackScreenProps<StackParams, 'home'>) {
   const [visited, setVisited] = useState<Set<HomeTab>>(() => new Set(['dashboard']));
   const [creating, setCreating] = useState(false);
   const [folderForm, setFolderForm] = useState(false);
+  const [searchText, setSearchText] = useState('');
+  // The root KeyboardAvoidingView would push the tab bar up with the keyboard, so hide it while typing.
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
+  useEffect(() => {
+    const ios = Platform.OS === 'ios';
+    const show = Keyboard.addListener(ios ? 'keyboardWillShow' : 'keyboardDidShow', () => setKeyboardOpen(true));
+    const hide = Keyboard.addListener(ios ? 'keyboardWillHide' : 'keyboardDidHide', () => setKeyboardOpen(false));
+    return () => { show.remove(); hide.remove(); };
+  }, []);
+  const submitSearch = () => {
+    const query = searchText.trim();
+    if (!query) return;
+    setSearchText('');
+    nav.go({ type: 'search', query });
+  };
   const select = useCallback((next: HomeTab) => {
     setCreating(false);
     setTab(next);
@@ -89,9 +104,6 @@ function HomeScreen({ route }: NativeStackScreenProps<StackParams, 'home'>) {
   return <SafeAreaView edges={['top', 'left', 'right']} style={{ flex: 1, backgroundColor: colors.bg }}>
     {tab !== 'dashboard' && <View style={styles.header}>
       <Text accessibilityRole="header" numberOfLines={1} style={[s.title, { flex: 1 }]}>{tabTitles[tab]}</Text>
-      {tab === 'library' && <Pressable accessibilityRole="button" accessibilityLabel="검색" onPress={() => nav.go({ type: 'search' })} style={({ pressed }) => [styles.headerButton, pressed && { backgroundColor: colors.subtle }]}>
-        <Icon name="search" color={colors.ink} />
-      </Pressable>}
     </View>}
     <SyncNotice />
     <View style={{ flex: 1 }}>
@@ -99,27 +111,34 @@ function HomeScreen({ route }: NativeStackScreenProps<StackParams, 'home'>) {
       {pane('library', <FolderLibrary nav={nav} onNewFolder={() => setFolderForm(true)} />)}
       {pane('account', <Account />)}
       {creating && <Pressable accessibilityLabel="만들기 메뉴 닫기" onPress={() => setCreating(false)} style={[StyleSheet.absoluteFill, { backgroundColor: colors.overlay }]} />}
-      {tab !== 'account' && <View pointerEvents="box-none" style={styles.createArea}>
+      {tab === 'library' && <View pointerEvents="box-none" style={styles.createArea}>
         {creating && <>
           <CreateAction icon="layers" label="새 세트" onPress={() => { setCreating(false); nav.go({ type: 'edit-set' }); }} />
           <CreateAction icon="folder" label="새 폴더" onPress={() => { setCreating(false); setFolderForm(true); }} />
         </>}
-        <Pressable accessibilityRole="button" accessibilityLabel={creating ? '만들기 메뉴 닫기' : '새로 만들기'} accessibilityState={{ expanded: creating }} onPress={() => setCreating(open => !open)}
-          style={({ pressed }) => [styles.fab, pressed && { backgroundColor: colors.primaryPressed }]}>
-          <Icon name={creating ? 'close' : 'plus'} color={colors.onPrimary} size={26} />
-        </Pressable>
+        <View style={styles.bottomRow}>
+          {!creating && <View style={styles.searchBox}>
+            <Icon name="search" color={colors.icon} size={20} />
+            <TextInput accessibilityLabel="세트·폴더·카드 검색" placeholder="검색" placeholderTextColor={colors.muted} value={searchText} onChangeText={setSearchText}
+              returnKeyType="search" onSubmitEditing={submitSearch} style={styles.searchInput} />
+          </View>}
+          <Pressable accessibilityRole="button" accessibilityLabel={creating ? '만들기 메뉴 닫기' : '새로 만들기'} accessibilityState={{ expanded: creating }} onPress={() => setCreating(open => !open)}
+            style={({ pressed }) => [styles.fab, pressed && { backgroundColor: colors.primaryPressed }]}>
+            <Icon name={creating ? 'close' : 'plus'} color={colors.onPrimary} size={26} />
+          </Pressable>
+        </View>
       </View>}
     </View>
-    <SafeAreaView edges={['bottom']} style={styles.tabArea}><View accessibilityRole="tablist" style={styles.tabs}>{tabs.map(([key, label, icon]) => {
+    {!keyboardOpen && <SafeAreaView edges={['bottom']} style={styles.tabArea}><View accessibilityRole="tablist" style={styles.tabs}>{tabs.map(([key, label, icon]) => {
       const selected = tab === key;
       return <Pressable key={key} accessibilityRole="tab" accessibilityLabel={key === 'account' && syncColor ? `${label}, 동기화 확인 필요` : label} accessibilityState={{ selected }} onPress={() => select(key)} style={({ pressed }) => [styles.tab, { opacity: pressed ? 0.6 : 1 }]}>
         <View>
           <Icon name={icon} color={selected ? colors.ink : colors.icon} size={24} />
           {key === 'account' && syncColor && <View style={[styles.statusDot, { backgroundColor: syncColor }]} />}
         </View>
-        <Text style={{ fontSize: 11, fontWeight: selected ? '700' : '500', color: selected ? colors.ink : colors.muted }}>{label}</Text>
+        <Text numberOfLines={1} style={{ fontSize: 11, fontWeight: selected ? '700' : '500', color: selected ? colors.ink : colors.muted }}>{label}</Text>
       </Pressable>;
-    })}</View></SafeAreaView>
+    })}</View></SafeAreaView>}
     {folderForm && <FolderForm onClose={() => setFolderForm(false)} onSaved={id => { setFolderForm(false); nav.go({ type: 'folder', folderId: id }); }} />}
   </SafeAreaView>;
 }
@@ -128,7 +147,7 @@ function CreateAction({ icon, label, onPress }: { icon: IconName; label: string;
   const styles = useThemedStyles(createStyles);
   return <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [styles.createAction, pressed && { backgroundColor: colors.subtle }]}>
     <Icon name={icon} color={colors.primary} size={20} />
-    <Text style={{ fontSize: 15, fontWeight: '700', color: colors.ink }}>{label}</Text>
+    <Text numberOfLines={1} style={{ fontSize: 15, fontWeight: '700', color: colors.ink }}>{label}</Text>
   </Pressable>;
 }
 
@@ -142,10 +161,10 @@ function FolderScreen({ route }: NativeStackScreenProps<StackParams, 'folder'>) 
 function SetScreen({ route, navigation }: NativeStackScreenProps<StackParams, 'set'>) {
   const cover = useCover(route.params.setId);
   useLayoutEffect(() => { navigation.setOptions({ headerStyle: { backgroundColor: cover } }); }, [navigation, cover]);
-  return <Frame><SetDetail setId={route.params.setId} nav={useNav()} /></Frame>;
+  return <Frame><SetDetail setId={route.params.setId} focusCardId={route.params.focusCardId} nav={useNav()} /></Frame>;
 }
-function SearchScreen() {
-  return <Frame><Search nav={useNav()} /></Frame>;
+function SearchScreen({ route }: NativeStackScreenProps<StackParams, 'search'>) {
+  return <Frame><Search nav={useNav()} initialQuery={route.params.query} /></Frame>;
 }
 function StudyFolderScreen({ route }: NativeStackScreenProps<StackParams, 'study-folder'>) {
   const { colors } = useUI();
@@ -196,7 +215,7 @@ function EditSetScreen({ route, navigation }: NativeStackScreenProps<StackParams
       headerLeft: () => <Pressable accessibilityRole="button" accessibilityLabel="편집 닫기" onPress={() => { pending.current = null; requestLeave(); }} hitSlop={10}>
         <Icon name="close" color={colors.ink} />
       </Pressable>,
-      headerRight: () => <View style={[s.row, { gap: 5 }]}><View style={{ width: 5, height: 5, borderRadius: 3, backgroundColor: colors.success }} /><Text style={s.label}>자동 임시 저장</Text></View>,
+      headerRight: () => <View style={[s.row, { gap: 5 }]}><View style={{ width: 5, height: 5, borderRadius: 3, backgroundColor: colors.success }} /><Text numberOfLines={1} style={s.label}>자동 임시 저장</Text></View>,
     });
   }, [navigation, colors, s]);
   return <Frame immersive>
@@ -259,14 +278,16 @@ export default function App() {
   useEffect(() => { void appearance.load(); }, []);
   useEffect(() => { Appearance.setColorScheme(settings.theme === 'system' ? 'auto' : settings.theme); }, [settings.theme]);
   if (!settings.ready) return null;
-  return <SafeAreaProvider><View style={{ flex: 1, backgroundColor: colors.bg }}><StatusBar style={dark ? "light" : "dark"} /><KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}><ErrorBoundary><ImageProvider><Bootstrap /></ImageProvider></ErrorBoundary></KeyboardAvoidingView></View></SafeAreaProvider>;
+  return <SafeAreaProvider><View style={{ flex: 1, backgroundColor: colors.bg }}><StatusBar style={dark ? "light" : "dark"} />{/* Edge-to-edge Android ignores adjustResize, so avoid the keyboard here on both platforms. */}<KeyboardAvoidingView style={{ flex: 1 }} behavior="padding"><ErrorBoundary><ImageProvider><Bootstrap /></ImageProvider></ErrorBoundary><DialogHost /></KeyboardAvoidingView></View></SafeAreaProvider>;
 }
 const createStyles = (colors: Palette) => StyleSheet.create({
   header: { paddingHorizontal: 16, minHeight: 56, paddingTop: 8, gap: 8, flexDirection: 'row', alignItems: 'center' },
-  headerButton: { width: 44, height: 44, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', marginRight: -8 },
+  bottomRow: { flexDirection: 'row', alignItems: 'center', gap: 12, alignSelf: 'stretch', justifyContent: 'flex-end' },
+  searchBox: { flex: 1, minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, borderRadius: 20, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, boxShadow: `0px 4px 16px ${colors.shadow}` },
+  searchInput: { flex: 1, fontSize: 15, color: colors.ink, paddingVertical: 8 },
   pane: { flex: 1 },
   hidden: { display: 'none' },
-  createArea: { position: 'absolute', right: 20, bottom: 20, alignItems: 'flex-end', gap: 12 },
+  createArea: { position: 'absolute', left: 20, right: 20, bottom: 20, alignItems: 'flex-end', gap: 12 },
   createAction: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48, paddingHorizontal: 18, borderRadius: radius.pill, backgroundColor: colors.card, boxShadow: `0px 4px 16px ${colors.shadow}` },
   fab: { width: 56, height: 56, borderRadius: 20, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center', boxShadow: `0px 8px 20px ${colors.ring}` },
   tabArea: { backgroundColor: colors.card, boxShadow: `0px -1px 0px ${colors.border}` },

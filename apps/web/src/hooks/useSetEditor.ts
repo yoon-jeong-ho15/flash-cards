@@ -4,6 +4,7 @@ import { useFlashcardStore } from '../store/useFlashcardStore';
 import { CardFormItem } from '../components/set/SetCardEditorItem';
 import { sortCardsByOrder } from '../services/flashcardService';
 import { isCardItemEmpty } from '../utils/cardValidation';
+import { showAlert } from '../lib/dialog';
 import {
   SetDraftData,
   loadSetDraft,
@@ -357,7 +358,7 @@ export const useSetEditor = ({
   // 카드 삭제
   const handleRemoveCard = useCallback((index: number) => {
     if (cardItemsRef.current.length <= 1) {
-      alert('세트에는 최소 1개의 카드가 필요합니다.');
+      void showAlert('세트에는 최소 1개의 카드가 필요합니다.', { title: '카드를 삭제할 수 없어요' });
       return;
     }
     setCardItems((prev) => (prev.length <= 1 ? prev : prev.filter((_, i) => i !== index)));

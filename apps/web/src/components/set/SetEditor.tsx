@@ -19,6 +19,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { showConfirm } from '../../lib/dialog';
 
 interface SetEditorProps {
   setId?: string;
@@ -361,8 +362,13 @@ export const SetEditor: React.FC<SetEditorProps> = ({
                     tabIndex={-1}
                     className="ml-2"
                     onClick={() => {
-                      if (window.confirm('작성 중인 내용을 버리고 최신 저장 내용을 불러올까요?'))
-                        reloadOriginal();
+                      void showConfirm('작성 중인 내용을 버리고 최신 저장 내용을 불러올까요?', {
+                        title: '최신 내용을 불러올까요?',
+                        confirmText: '불러오기',
+                        isDanger: true,
+                      }).then((ok) => {
+                        if (ok) reloadOriginal();
+                      });
                     }}
                   >
                     최신 내용 불러오기

@@ -21,6 +21,7 @@ import { Separator } from '@/components/ui/separator';
 import { compressImage } from '../../utils/imageCompressor';
 import { uploadCardImage } from '../../services/storageService';
 import { useFlashcardStore } from '../../store/useFlashcardStore';
+import { showAlert } from '../../lib/dialog';
 
 interface RichTextEditorProps {
   value: string;
@@ -110,13 +111,13 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
     async (file: File) => {
       const session = useFlashcardStore.getState().sessionVersion;
       if (!file.type.startsWith('image/')) {
-        alert('이미지 파일만 업로드할 수 있습니다.');
+        void showAlert('이미지 파일만 업로드할 수 있습니다.', { title: '업로드할 수 없어요' });
         return;
       }
 
       const MAX_ORIGINAL_SIZE = 15 * 1024 * 1024;
       if (file.size > MAX_ORIGINAL_SIZE) {
-        alert('원본 이미지 크기는 15MB 이하여야 합니다.');
+        void showAlert('원본 이미지 크기는 15MB 이하여야 합니다.', { title: '이미지가 너무 커요' });
         return;
       }
 

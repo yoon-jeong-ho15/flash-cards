@@ -7,6 +7,7 @@ import { Progress } from '../ui/progress';
 import { Button } from '../ui/button';
 import { useTheme, type ThemePreference } from '@/lib/theme';
 import { cn } from '@/lib/utils';
+import { showConfirm } from '../../lib/dialog';
 
 const syncLabels = {
   pending: '삭제 확인 대기 중',
@@ -43,7 +44,14 @@ export function AccountView() {
   const pendingCount = countPending(pendingSync);
 
   const handleAccountAction = async () => {
-    if (user && !window.confirm('로그아웃할까요? 같은 계정으로 로그인하면 다시 볼 수 있습니다.')) return;
+    if (
+      user &&
+      !(await showConfirm('같은 계정으로 로그인하면 다시 볼 수 있습니다.', {
+        title: '로그아웃할까요?',
+        confirmText: '로그아웃',
+      }))
+    )
+      return;
     setIsPending(true);
     setLogoutError(false);
     try {

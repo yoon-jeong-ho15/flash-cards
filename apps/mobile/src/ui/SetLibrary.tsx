@@ -5,7 +5,7 @@ import { store, useStore } from '../platform/runtime';
 import { SetTile } from './SetTile';
 import { FolderForm } from './FolderForm';
 import { Icon } from './Icon';
-import { Button, Empty, Field, Select, Sheet, attempt, confirm } from './kit';
+import { Button, Empty, Dialog, Field, NoticeDialog, Select, attempt, confirm } from './kit';
 import { setSortOptions, libraryStyles } from './libraryShared';
 import type { Navigation } from './navigation';
 import { radius, useThemedStyles, useUI, type Palette } from './theme';
@@ -76,13 +76,11 @@ export function SetLibrary({
 
   if (folderId && !currentFolder) {
     return (
-      <View style={s.page}>
-        <Empty
-          title="폴더를 찾을 수 없어요"
-          detail="다른 기기에서 삭제되었을 수 있습니다."
-        />
-        <Button title="돌아가기" onPress={nav.back} />
-      </View>
+      <NoticeDialog
+        title="폴더를 찾을 수 없어요"
+        message="다른 기기에서 삭제되었을 수 있습니다."
+        buttons={[{ text: "돌아가기", onPress: nav.back }]}
+      />
     );
   }
 
@@ -242,6 +240,7 @@ export function SetLibrary({
             {query || statusFilter !== 'all' ? (
               <Button
                 title="검색 및 필터 초기화"
+                icon="rotate"
                 tone="secondary"
                 onPress={() => {
                   setQuery('');
@@ -251,6 +250,7 @@ export function SetLibrary({
             ) : (
               <Button
                 title="학습 세트 만들기"
+                icon="plus"
                 onPress={() => nav.go({ type: 'edit-set', folderId })}
               />
             )}
@@ -263,9 +263,10 @@ export function SetLibrary({
         )}
       />
       {isFolderActionsOpen && currentFolder && (
-        <Sheet title="폴더 관리" onClose={() => setIsFolderActionsOpen(false)}>
+        <Dialog title="폴더 관리" onClose={() => setIsFolderActionsOpen(false)}>
           <Button
-            title="폴더 수정"
+            title="폴더 정보 수정"
+            icon="edit"
             tone="secondary"
             onPress={() => {
               setIsFolderActionsOpen(false);
@@ -274,6 +275,7 @@ export function SetLibrary({
           />
           <Button
             title="폴더 삭제"
+            icon="trash"
             tone="danger"
             onPress={() =>
               confirm(
@@ -287,7 +289,7 @@ export function SetLibrary({
               )
             }
           />
-        </Sheet>
+        </Dialog>
       )}
       {isEditFolderOpen && (
         <FolderForm
