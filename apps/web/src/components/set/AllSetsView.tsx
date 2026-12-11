@@ -10,8 +10,8 @@ import { SortSelect } from '../common/SortSelect';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Plus, Search } from 'lucide-react';
-import { sortSets } from '../../utils/setSort';
-import { richTextToText } from '../../utils/search';
+import { sortSets } from '@flashcards/shared';
+import { plainText } from '@flashcards/shared';
 
 type StatusFilter = 'all' | 'root' | 'in-progress' | 'completed';
 
@@ -51,8 +51,8 @@ export const AllSetsView: React.FC<AllSetsViewProps> = ({ onNavigateSet, onCreat
           Boolean(cardSet.description?.toLowerCase().includes(q)) ||
           own.some(
             (card) =>
-              richTextToText(card.termRichText).toLowerCase().includes(q) ||
-              richTextToText(card.definitionRichText).toLowerCase().includes(q)
+              plainText(card.termRichText).toLowerCase().includes(q) ||
+              plainText(card.definitionRichText).toLowerCase().includes(q)
           )
         );
       }),

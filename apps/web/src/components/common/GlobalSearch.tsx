@@ -3,7 +3,7 @@ import { Search, ArrowUpRight, X } from 'lucide-react';
 import { useFlashcardStore } from '../../store/useFlashcardStore';
 import { Modal } from './Modal';
 import { Input } from '@/components/ui/input';
-import { richTextToText } from '../../utils/search';
+import { plainText } from '@flashcards/shared';
 import { CollectionIcon, SetCover } from './Cover';
 import { cn } from '@/lib/utils';
 import { CollectionLayoutToggle } from './CollectionLayoutToggle';
@@ -32,7 +32,7 @@ export const GlobalSearch: React.FC<GlobalSearchProps> = ({
     const snippets = new Map<string, string>();
     if (q)
       cards.forEach((card) => {
-        const text = richTextToText(`${card.termRichText} ${card.definitionRichText}`);
+        const text = plainText(`${card.termRichText} ${card.definitionRichText}`);
         if (!snippets.has(card.setId) && text.toLocaleLowerCase('ko-KR').includes(q))
           snippets.set(card.setId, text);
       });
