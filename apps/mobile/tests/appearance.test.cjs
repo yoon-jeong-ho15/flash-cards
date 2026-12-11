@@ -80,7 +80,7 @@ test('My display controls update the selected size, theme or defaults and enforc
   const updates=[];
   const react={Fragment:'Fragment',useState:value=>[value,()=>{}],createElement:(type,props,...children)=>({type,props:{...props,children}})};
   const mocks={react,'react-native':{Pressable:'Pressable',View:'View',Text:'NativeText'},'./Typography':{Text:'Text'},'./theme':{useUI:()=>({colors:{},s:{}})},
-    './kit':{Button:'Button',Chips:'Chips',Sheet:'Sheet',showError:error=>{throw error;}},'../platform/appearance':{useAppearance:()=>settings,appearance:{update:async value=>{updates.push(value);}}}};
+    './kit':{Button:'Button',Chips:'Chips',Sheet:'Sheet',showError:error=>{throw error;},useBusyAction:()=>[false,action=>action()]},'../platform/appearance':{useAppearance:()=>settings,appearance:{update:async value=>{updates.push(value);}}}};
   const module={exports:{}};
   new Function('require','module','exports',source)(id=>mocks[id],module,module.exports);
   const nodes=tree=>!tree||typeof tree!=='object'?[]:Array.isArray(tree)?tree.flatMap(nodes):[tree,...nodes(tree.props?.children)];
@@ -109,7 +109,7 @@ test('Study font settings modal allows changing question and answer font sizes d
     'react-native': { Pressable: 'Pressable', View: 'View', Text: 'NativeText' },
     './Typography': { Text: 'Text' },
     './theme': { useUI: () => ({ colors: {}, s: {} }) },
-    './kit': { Button: 'Button', Chips: 'Chips', Sheet: 'Sheet', showError: error => { throw error; } },
+    './kit': { Button: 'Button', Chips: 'Chips', Sheet: 'Sheet', showError: error => { throw error; }, useBusyAction: () => [false, action => action()] },
     '../platform/appearance': { useAppearance: () => settings, appearance: { update: async value => { updates.push(value); } } },
   };
   const module = { exports: {} };

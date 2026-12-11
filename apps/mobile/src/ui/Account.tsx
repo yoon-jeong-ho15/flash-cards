@@ -1,6 +1,6 @@
 import { useUI } from './theme';
 import { Text } from './Typography';
-import React, { useState } from "react";
+import React from "react";
 import { isRunningInExpoGo } from "expo";
 import { ScrollView, View } from 'react-native';
 import { login, logout } from "../platform/auth";

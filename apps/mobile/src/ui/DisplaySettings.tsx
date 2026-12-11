@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { Pressable, View, Text as NativeText } from 'react-native';
 import { appearance, useAppearance } from '../platform/appearance';
 import { defaultAppearance, type AppearanceSettings } from '../core/appearance';

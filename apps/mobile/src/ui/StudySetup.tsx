@@ -6,7 +6,8 @@ import { useUI } from './theme';
 import { Text } from './Typography';
 import React, { useState } from "react";
 import { FlatList, Pressable, ScrollView, View } from 'react-native';
-import { folderCards, sortSets } from "../core/content";
+import { folderCards, sortSets, tallyOf } from "../core/content";
+import { useSetTallies } from "./useSetTallies";
 import { useStore } from "../platform/runtime";
 import { Button, Empty, NoticeDialog } from "./kit";
 import { Icon } from "./Icon";
@@ -22,6 +23,7 @@ export function StudyFolder({
   const { s } = useUI();
   const state = useStore();
   const grid = useCollectionGrid();
+  const tallies = useSetTallies();
   const [selectedSetId, setSelectedSetId] = useState<string | null>(null);
   const folder = state.folders.find((item) => item.id === folderId);
   const sets = sortSets(
@@ -94,20 +96,19 @@ export function StudyFolder({
           />
         }
         renderItem={({ item }) => {
-          const cards = state.cards.filter((card) => card.setId === item.id);
-          const learned = cards.filter((card) => card.learned).length;
+          const { total, learned } = tallyOf(tallies, item.id);
           return (
             <View style={grid.itemStyle}>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={`${item.title}, 카드 ${cards.length}장, ${cards.length ? "학습 순서 선택" : "학습할 카드 없음"}`}
-                accessibilityState={{ disabled: !cards.length }}
-                disabled={!cards.length}
+                accessibilityLabel={`${item.title}, 카드 ${total}장, ${total ? "학습 순서 선택" : "학습할 카드 없음"}`}
+                accessibilityState={{ disabled: !total }}
+                disabled={!total}
                 style={{ flex: 1 }}
                 onPress={() => setSelectedSetId(item.id)}
               >
                 {({ pressed }) => (
-                  <SetSummary hideDetails pressed={pressed} title={item.title} count={cards.length} learned={learned} />
+                  <SetSummary hideDetails pressed={pressed} title={item.title} count={total} learned={learned} />
                 )}
               </Pressable>
             </View>

@@ -1,7 +1,8 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { travelSample } from '@flashcards/shared';
-import { sortSets } from '../core/content';
+import { sortSets, type Tally } from '../core/content';
+import { useSetTallies } from './useSetTallies';
 import type { CardSet } from '../core/types';
 import { store, useStore } from '../platform/runtime';
 import { coverColor, coverGlyph } from './cover';
@@ -11,7 +12,6 @@ import type { Navigation } from './navigation';
 import { radius, useThemedStyles, useUI, type Palette } from './theme';
 import { Text } from './Typography';
 
-type Tally = { total: number; learned: number };
 
 
 /** Picks the set to continue: the last studied one, else the newest set with cards left to learn. */
@@ -29,16 +29,7 @@ export function Dashboard({ nav }: { nav: Navigation }) {
   const styles = useThemedStyles(createStyles);
   const { cards, sets, user, preferences } = useStore();
   const [creatingSample, runSample] = useBusyAction();
-  const tallies = useMemo(() => {
-    const result = new Map<string, Tally>();
-    for (const card of cards) {
-      const tally = result.get(card.setId) ?? { total: 0, learned: 0 };
-      tally.total++;
-      if (card.learned) tally.learned++;
-      result.set(card.setId, tally);
-    }
-    return result;
-  }, [cards]);
+  const tallies = useSetTallies();
   const recentSets = useMemo(() => sortSets(sets, 'date-desc'), [sets]);
   const { set: current, resumed } = continueSet(sets, tallies, preferences.lastStudiedSetId);
   const learnedCount = cards.filter(card => card.learned).length;
