@@ -1,17 +1,12 @@
 import type { RecordSyncWrites, SyncWriteResult } from '@flashcards/types';
 import { digest, CryptoDigestAlgorithm, randomUUID } from 'expo-crypto';
-import { cardDataImages, replaceCardImage } from '../core/imageSync';
+import { bounded, cardDataImages, replaceCardImage } from '@flashcards/shared';
 import { collection, deleteDoc, doc, documentId, getDocsFromServer, query, updateDoc, where, writeBatch, type DocumentData } from 'firebase/firestore';
 import { auth, configured, db, storage } from './firebase';
 import { getDownloadURL, ref, uploadBytesResumable, type UploadTaskSnapshot } from 'firebase/storage';
 import type { Card, Data, Kind, Transport, ImageUpload } from '../core/types';
 
 const names: Record<Kind, string> = { folders: 'flashcard_folders', sets: 'flashcard_sets', cards: 'flashcard_cards' };
-async function bounded<T>(work: PromiseLike<T>, milliseconds = 20000): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try { return await Promise.race([work, new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('연결 시간이 초과되었습니다. 다시 동기화해 주세요.')), milliseconds); })]); }
-  finally { clearTimeout(timer); }
-}
 
 // A timed-out write may still settle. Wait for it before submitting a retry or a newer edit.
 let outstandingWrite: Promise<void> = Promise.resolve();

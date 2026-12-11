@@ -1,25 +1,18 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { sortSets } from '../core/content';
+import { travelSample } from '@flashcards/shared';
+import { sortSets, type Tally } from '../core/content';
+import { useSetTallies } from './useSetTallies';
 import type { CardSet } from '../core/types';
 import { store, useStore } from '../platform/runtime';
 import { coverColor, coverGlyph } from './cover';
 import { Icon } from './Icon';
-import { Button, attempt } from './kit';
+import { Button, useBusyAction } from './kit';
 import type { Navigation } from './navigation';
 import { radius, useThemedStyles, useUI, type Palette } from './theme';
 import { Text } from './Typography';
 
-type Tally = { total: number; learned: number };
 
-const sampleCards = [
-  ['Where is the nearest station?', '가장 가까운 역이 어디인가요?'],
-  ['Could I see the menu, please?', '메뉴를 볼 수 있을까요?'],
-  ['I would like to check in.', '체크인하고 싶어요.'],
-  ['How much is this?', '이것은 얼마인가요?'],
-  ['Can I pay by card?', '카드로 결제할 수 있나요?'],
-  ['Thank you for your help.', '도와주셔서 감사합니다.'],
-];
 
 /** Picks the set to continue: the last studied one, else the newest set with cards left to learn. */
 export function continueSet(sets: CardSet[], tallies: Map<string, Tally>, lastStudiedSetId?: string) {
@@ -35,17 +28,8 @@ export function Dashboard({ nav }: { nav: Navigation }) {
   const { colors, s, dark } = useUI();
   const styles = useThemedStyles(createStyles);
   const { cards, sets, user, preferences } = useStore();
-  const [creatingSample, setCreatingSample] = useState(false);
-  const tallies = useMemo(() => {
-    const result = new Map<string, Tally>();
-    for (const card of cards) {
-      const tally = result.get(card.setId) ?? { total: 0, learned: 0 };
-      tally.total++;
-      if (card.learned) tally.learned++;
-      result.set(card.setId, tally);
-    }
-    return result;
-  }, [cards]);
+  const [creatingSample, runSample] = useBusyAction();
+  const tallies = useSetTallies();
   const recentSets = useMemo(() => sortSets(sets, 'date-desc'), [sets]);
   const { set: current, resumed } = continueSet(sets, tallies, preferences.lastStudiedSetId);
   const learnedCount = cards.filter(card => card.learned).length;
@@ -54,14 +38,10 @@ export function Dashboard({ nav }: { nav: Navigation }) {
     : { bg: colors.ink, ink: colors.card, muted: '#B9BAC9', track: '#3A3B52', bar: '#A5B4FC' };
 
   const createSample = () => {
-    setCreatingSample(true);
-    void attempt(async () => {
-      const id = await store.saveSet(undefined, {
-        title: '하루 6개, 여행 영어',
-        description: '여행에서 바로 쓰는 표현으로 첫 학습을 시작해 보세요.',
-      }, sampleCards.map(([front, back]) => ({ termRichText: `<p>${front}</p>`, definitionRichText: `<p>${back}</p>` })));
+    void runSample(async () => {
+      const id = await store.saveSet(undefined, { title: travelSample.title, description: travelSample.description }, travelSample.cards);
       nav.go({ type: 'set', setId: id });
-    }).finally(() => setCreatingSample(false));
+    });
   };
 
   const today = new Intl.DateTimeFormat('ko-KR', { month: 'long', day: 'numeric', weekday: 'long' }).format(new Date());

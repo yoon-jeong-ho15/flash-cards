@@ -1,17 +1,21 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, Easing, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import type { Card } from '../core/types';
+import type { CardInput } from '../core/types';
 import { plainText } from '../core/content';
 import { radius, useThemedStyles, type Palette } from './theme';
 import { Text } from './Typography';
 import { Icon } from './Icon';
 import { Button, Sheet, attempt } from './kit';
 
-export function CardOrderSheet({ cards, setTitle, onClose, onSave }: {
-  cards: Card[];
+type OrderableCard = Pick<CardInput, 'termRichText' | 'definitionRichText' | 'frontImageUrl' | 'backImageUrl' | 'imageUrl'> & { id: string };
+
+/** Reorders cards of a saved set (SetDetail) or of a set being edited (SetEditor). */
+export function CardOrderSheet({ cards, setTitle, onClose, onSave, hint = '변경한 순서는 저장 후 적용돼요.' }: {
+  cards: OrderableCard[];
   setTitle: string;
   onClose: () => void;
   onSave: (ids: string[]) => Promise<unknown>;
+  hint?: string;
 }) {
   const styles = useThemedStyles(createStyles);
   const [order, setOrder] = useState(() => cards.map(card => card.id));
@@ -114,7 +118,7 @@ export function CardOrderSheet({ cards, setTitle, onClose, onSave }: {
       scrollable={false}
       footer={
         <View style={styles.footer}>
-          <Text style={styles.saveHint}>변경한 순서는 저장 후 적용돼요.</Text>
+          <Text style={styles.saveHint}>{hint}</Text>
           <Button title="순서 저장" icon="check" busy={saving} disabled={saving || moving} onPress={save} />
         </View>
       }

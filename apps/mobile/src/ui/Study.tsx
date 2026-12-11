@@ -14,7 +14,7 @@ import { folderCards, orderedCards, orderedFolderCards, plainText } from "../cor
 import { reconcileSession, startSession, stepSession } from "../core/study";
 import { offsetAfterTouch, type ScrollMetrics } from "../core/studyScroll";
 import { store, useStore } from "../platform/runtime";
-import { Button, NoticeDialog, Sheet, confirm, showError } from "./kit";
+import { Button, NoticeDialog, Sheet, confirm, showError, useBusyAction } from "./kit";
 import Svg, { Circle } from "react-native-svg";
 import { CardComposer, type ComposerHandle } from "./CardComposer";
 import { StudyFontSettingsModal } from "./DisplaySettings";
@@ -24,7 +24,7 @@ import { StudyCard, type StudyCardHandle } from "./StudyCard";
 function EditCard({ card, onClose }: { card: Card; onClose: () => void }) {
   const [value, setValue] = useState<CardInput>(card);
   const [base] = useState(() => ({ contentVersion: card.contentVersion }));
-  const [busy, setBusy] = useState(false);
+  const [busy, run] = useBusyAction();
   const editor = useRef<ComposerHandle>(null);
   return (
     <Sheet title="학습 중 카드 수정" onClose={onClose}>
@@ -34,15 +34,12 @@ function EditCard({ card, onClose }: { card: Card; onClose: () => void }) {
         icon="save"
         busy={busy}
         onPress={() => {
-          setBusy(true);
-          void (async () => {
+          void run(async () => {
             if (!editor.current) throw new Error("편집기를 불러오는 중입니다.");
             const next = await editor.current.flush();
             await store.updateCard(card.id, next, base);
             onClose();
-          })()
-            .catch(showError)
-            .finally(() => setBusy(false));
+          });
         }}
       />
       <Button
