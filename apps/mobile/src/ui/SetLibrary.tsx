@@ -1,6 +1,6 @@
 import React, { useDeferredValue, useMemo, useState } from 'react';
 import { FlatList, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { cardMatches, matches, sortSets } from '../core/content';
+import { setMatches, sortSets } from '../core/content';
 import { store, useStore } from '../platform/runtime';
 import { SetTile } from './SetTile';
 import { FolderForm } from './FolderForm';
@@ -64,10 +64,7 @@ export function SetLibrary({
           ) {
             return false;
           }
-          return (
-            matches(`${cardSet.title} ${cardSet.description || ''}`, deferredQuery) ||
-            setCards.some((card) => cardMatches(card, deferredQuery))
-          );
+          return setMatches(cardSet, setCards, deferredQuery);
         }),
         sortOption
       ),
@@ -88,15 +85,9 @@ export function SetLibrary({
     <>
       <FlatList
         key={collectionGrid.columns}
-        numColumns={collectionGrid.columns}
-        columnWrapperStyle={
-          collectionGrid.columns > 1 ? collectionGrid.rowStyle : undefined
-        }
+        {...collectionGrid.listProps}
         data={filteredSets}
         keyExtractor={(cardSet) => cardSet.id}
-        contentContainerStyle={[s.page, { gap: 0 }]}
-        ListHeaderComponentStyle={{ marginBottom: 12 }}
-        showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
         refreshing={status === 'syncing'}
         onRefresh={() => {

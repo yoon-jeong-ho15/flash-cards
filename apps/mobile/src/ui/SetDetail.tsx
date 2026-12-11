@@ -195,17 +195,13 @@ export function SetDetail({
           listRef.current?.scrollToOffset({ offset: averageItemLength * index, animated: false });
           setTimeout(centerFocused, 120);
         }}
-        numColumns={grid.columns}
-        columnWrapperStyle={grid.columns > 1 ? grid.rowStyle : undefined}
+        {...grid.listProps}
         data={visible}
         keyExtractor={(c) => c.id}
-        contentContainerStyle={[s.page, { gap: 0 }]}
-        ListHeaderComponentStyle={{ marginBottom: 12 }}
         windowSize={3}
         initialNumToRender={3}
         maxToRenderPerBatch={3}
         keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
         ListHeaderComponent={
           <View style={{ gap: 12 }}>
             <View style={[styles.hero, { backgroundColor: cover }]}>

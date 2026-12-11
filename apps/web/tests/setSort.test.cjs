@@ -4,7 +4,7 @@ const path = require('node:path');
 const { createHarness } = require('./support.cjs');
 
 const harness = createHarness();
-const { sortSets } = harness.load(path.join(harness.root, 'utils/setSort.ts'));
+const { sortSets } = harness.load(path.resolve(harness.root, '../../../packages/shared/src/setSort.ts'));
 
 const cardSet = (id, title, updatedAt, createdAt) => Object.freeze({ id, title, updatedAt, createdAt });
 const sets = Object.freeze([

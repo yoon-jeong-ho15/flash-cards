@@ -8,6 +8,7 @@ import { orderedCards, plainText } from "../core/content";
 import { store, useStore } from "../platform/runtime";
 import { Button, Field, NoticeDialog, Sheet, attempt, showDialog, showError } from "./kit";
 import { CardComposer, type ComposerHandle } from "./CardComposer";
+import { CardOrderSheet } from "./CardOrderSheet";
 import { FolderPicker } from "./FolderPicker";
 import { Icon } from "./Icon";
 import { useSetDraft } from "./useSetDraft";
@@ -17,6 +18,7 @@ const emptyCard = (): CardInput => ({
   termRichText: "",
   definitionRichText: "",
 });
+const orderKey = (card: CardInput, index: number) => card.id || `index-${index}`;
 export function SetEditor({
   setId,
   folderId,
@@ -81,6 +83,7 @@ export function SetEditor({
   const [picker, setPicker] = useState(false);
   const [details, setDetails] = useState(false);
   const [cardActions, setCardActions] = useState(false);
+  const [ordering, setOrdering] = useState(false);
   const outline = useRef<React.ComponentRef<typeof ScrollView>>(null);
   useEffect(() => {
     if (ready)
@@ -139,8 +142,10 @@ export function SetEditor({
       const next = action(value.cards);
       change({ cards: next.cards });
       setSelected(next.selected);
+      return true;
     } catch (error) {
       showError(error);
+      return false;
     } finally {
       setChangingCard(false);
     }
@@ -516,46 +521,18 @@ export function SetEditor({
           title={`카드 ${selected + 1} 관리`}
           onClose={() => setCardActions(false)}
         >
-          <View style={[s.row, { flexWrap: "nowrap" }]}>
-            <View style={{ flex: 1 }}>
-            <Button
-              title="앞으로 이동"
-              icon="arrow-up"
-              tone="secondary"
-              disabled={busy || selected === 0}
-              onPress={() => {
-                setCardActions(false);
-                void transform((cards) => {
-                  const copy = [...cards];
-                  [copy[selected - 1], copy[selected]] = [
-                    copy[selected],
-                    copy[selected - 1],
-                  ];
-                  return { cards: copy, selected: selected - 1 };
-                });
-              }}
-            />
-            </View>
-            <View style={{ flex: 1 }}>
-            <Button
-              title="뒤로 이동"
-              icon="arrow-down"
-              tone="secondary"
-              disabled={busy || selected === draft.cards.length - 1}
-              onPress={() => {
-                setCardActions(false);
-                void transform((cards) => {
-                  const copy = [...cards];
-                  [copy[selected + 1], copy[selected]] = [
-                    copy[selected],
-                    copy[selected + 1],
-                  ];
-                  return { cards: copy, selected: selected + 1 };
-                });
-              }}
-            />
-            </View>
-          </View>
+          <Button
+            title="카드 순서 변경"
+            icon="arrow-up"
+            tone="secondary"
+            disabled={busy || draft.cards.length < 2}
+            onPress={() => {
+              setCardActions(false);
+              void transform((cards) => ({ cards, selected })).then((ok) => {
+                if (ok) setOrdering(true);
+              });
+            }}
+          />
           <Button
             title="카드 복제"
             icon="copy"
@@ -615,6 +592,22 @@ export function SetEditor({
             }
           />
         </Sheet>
+      )}
+      {ordering && (
+        <CardOrderSheet
+          cards={draft.cards.map((c, index) => ({ ...c, id: orderKey(c, index) }))}
+          setTitle={draft.title || "새 세트"}
+          hint="세트를 저장하면 바뀐 순서가 반영돼요."
+          onClose={() => setOrdering(false)}
+          onSave={async (ids) => {
+            const current = orderKey(draft.cards[selected], selected);
+            change((value) => {
+              const keyed = new Map(value.cards.map((c, index) => [orderKey(c, index), c]));
+              return { cards: ids.flatMap((id) => keyed.get(id) ?? []) };
+            });
+            setSelected(Math.max(0, ids.indexOf(current)));
+          }}
+        />
       )}
       {picker && (
         <FolderPicker

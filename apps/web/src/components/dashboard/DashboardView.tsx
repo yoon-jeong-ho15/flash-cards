@@ -4,8 +4,7 @@ import { useFlashcardStore } from '../../store/useFlashcardStore';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import { SetCover } from '../common/Cover';
-import { travelSample } from '@/lib/learning';
-import { sortSets } from '../../utils/setSort';
+import { sortSets, travelSample } from '@flashcards/shared';
 import type { CardSet } from '../../types';
 import { showAlert } from '../../lib/dialog';
 
@@ -67,8 +66,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     setCreatingSample(true);
     try {
       const id = await addSet(
-        { title: '하루 6개, 여행 영어', description: '여행에서 바로 쓰는 표현으로 첫 학습을 시작해 보세요.' },
-        travelSample
+        { title: travelSample.title, description: travelSample.description },
+        travelSample.cards
       );
       onNavigateSet(id);
     } catch {

@@ -10,7 +10,7 @@ import { EmptyState } from '../common/EmptyState';
 import { SortSelect } from '../common/SortSelect';
 import { Button } from '@/components/ui/button';
 import { ChevronRight, Plus } from 'lucide-react';
-import { sortSets } from '../../utils/setSort';
+import { sortSets } from '@flashcards/shared';
 
 interface AllFoldersViewProps {
   onNavigateFolder: (folderId: string) => void;

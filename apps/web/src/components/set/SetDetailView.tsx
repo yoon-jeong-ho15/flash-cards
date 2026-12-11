@@ -10,7 +10,7 @@ import { Input } from '@/components/ui/input';
 import { EmptyState } from '../common/EmptyState';
 import { ConfirmModal } from '../common/ConfirmModal';
 import { ActionMenu } from '../common/ActionMenu';
-import { richTextToText } from '../../utils/search';
+import { plainText } from '@flashcards/shared';
 import {
   ChevronRight,
   Folder,
@@ -64,7 +64,7 @@ export const SetDetailView: React.FC<SetDetailViewProps> = ({
       (card) =>
         (cardFilter === 'all' || card.learned === (cardFilter === 'learned')) &&
         (!q ||
-          richTextToText(`${card.termRichText} ${card.definitionRichText}`)
+          plainText(`${card.termRichText} ${card.definitionRichText}`)
             .toLocaleLowerCase('ko-KR')
             .includes(q))
     );

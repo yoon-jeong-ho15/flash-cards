@@ -3,7 +3,7 @@ import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { useFlashcardStore } from '../store/useFlashcardStore';
 import { CardFormItem } from '../components/set/SetCardEditorItem';
 import { sortCardsByOrder } from '../services/flashcardService';
-import { isCardItemEmpty } from '../utils/cardValidation';
+import { isCardEmpty } from '@flashcards/shared';
 import { showAlert } from '../lib/dialog';
 import {
   SetDraftData,
@@ -31,7 +31,7 @@ const isDraftMeaningful = (
 ): boolean => {
   if (title.trim()) return true;
   if (description.trim()) return true;
-  return cardItems.some((c) => !isCardItemEmpty(c));
+  return cardItems.some((c) => !isCardEmpty(c));
 };
 
 const isDraftDifferentFromOriginal = (
@@ -434,7 +434,7 @@ export const useSetEditor = ({
     }
 
     // 앞뒤가 모두 비어있는 카드(스페이스, 줄바꿈만 있는 카드 포함)를 자동으로 제외/삭제
-    const validCards = cardItems.filter((c) => !isCardItemEmpty(c));
+    const validCards = cardItems.filter((c) => !isCardEmpty(c));
 
     if (validCards.length === 0) {
       newErrors.general = '최소 1개 이상의 카드에 단어(앞면) 또는 설명(뒷면)을 입력해야 합니다.';
