@@ -85,15 +85,9 @@ export function SetLibrary({
     <>
       <FlatList
         key={collectionGrid.columns}
-        numColumns={collectionGrid.columns}
-        columnWrapperStyle={
-          collectionGrid.columns > 1 ? collectionGrid.rowStyle : undefined
-        }
+        {...collectionGrid.listProps}
         data={filteredSets}
         keyExtractor={(cardSet) => cardSet.id}
-        contentContainerStyle={[s.page, { gap: 0 }]}
-        ListHeaderComponentStyle={{ marginBottom: 12 }}
-        showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
         refreshing={status === 'syncing'}
         onRefresh={() => {

@@ -43,13 +43,9 @@ export function StudyFolder({
     <>
       <FlatList
         key={grid.columns}
-        numColumns={grid.columns}
-        columnWrapperStyle={grid.columns > 1 ? grid.rowStyle : undefined}
+        {...grid.listProps}
         data={sets}
         keyExtractor={(cardSet) => cardSet.id}
-        contentContainerStyle={[s.page, { gap: 0 }]}
-        ListHeaderComponentStyle={{ marginBottom: 12 }}
-        showsVerticalScrollIndicator={false}
         ListHeaderComponent={
           <View style={{ gap: 14, marginBottom: 4 }}>
             <View style={[s.row, { flexWrap: "nowrap", alignItems: "flex-start", gap: 12 }]}>

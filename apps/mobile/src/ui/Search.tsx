@@ -37,17 +37,11 @@ export function Search({ nav, initialQuery = '' }: { nav: Navigation; initialQue
   return (
     <FlatList
       key={collectionGrid.columns}
-      numColumns={collectionGrid.columns}
-      columnWrapperStyle={
-        collectionGrid.columns > 1 ? collectionGrid.rowStyle : undefined
-      }
+      {...collectionGrid.listProps}
       data={matchingSets}
       keyExtractor={(cardSet) => cardSet.id}
-      contentContainerStyle={[s.page, { gap: 0 }]}
-      ListHeaderComponentStyle={{ marginBottom: 12 }}
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode="on-drag"
-      showsVerticalScrollIndicator={false}
       ListHeaderComponent={
         <View style={{ gap: 12 }}>
           <View
