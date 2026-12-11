@@ -1,6 +1,6 @@
 import React, { useDeferredValue, useMemo, useState } from 'react';
 import { FlatList, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { cardMatches, matches, sortSets } from '../core/content';
+import { setMatches, sortSets } from '../core/content';
 import { store, useStore } from '../platform/runtime';
 import { SetTile } from './SetTile';
 import { FolderForm } from './FolderForm';
@@ -64,10 +64,7 @@ export function SetLibrary({
           ) {
             return false;
           }
-          return (
-            matches(`${cardSet.title} ${cardSet.description || ''}`, deferredQuery) ||
-            setCards.some((card) => cardMatches(card, deferredQuery))
-          );
+          return setMatches(cardSet, setCards, deferredQuery);
         }),
         sortOption
       ),

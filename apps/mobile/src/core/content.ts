@@ -20,6 +20,12 @@ export function hasContent(card: CardInput): boolean {
 }
 export const matches = (text: string, query: string) => text.toLocaleLowerCase('ko-KR').includes(query.trim().toLocaleLowerCase('ko-KR'));
 export const cardMatches = (card: Card, query: string) => matches(plainText(`${card.termRichText} ${card.definitionRichText}`), query);
+/** Folders and sets match on their title or description. */
+export const titleMatches = (item: { title: string; description?: string }, query: string) =>
+  matches(`${item.title} ${item.description || ''}`, query);
+/** A set matches on its title/description or the content of any of its cards. */
+export const setMatches = (cardSet: CardSet, cards: Card[], query: string) =>
+  titleMatches(cardSet, query) || cards.some(card => card.setId === cardSet.id && cardMatches(card, query));
 export const orderedCards = (cards: Card[], setId: string) => cards.filter(c => c.setId === setId).sort((a, b) =>
   (a.order ?? Infinity) - (b.order ?? Infinity) || a.id.localeCompare(b.id));
 export function folderCards(cards: Card[], sets: CardSet[], folderId: string): Card[] {
