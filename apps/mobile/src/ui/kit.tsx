@@ -624,6 +624,15 @@ export async function attempt(action: () => Promise<unknown>) {
     showError(error);
   }
 }
+/** Busy state for a button action: errors are shown with showError and busy clears when it settles. */
+export function useBusyAction() {
+  const [busy, setBusy] = useState(false);
+  const run = (action: () => Promise<unknown>) => {
+    setBusy(true);
+    return attempt(action).finally(() => setBusy(false));
+  };
+  return [busy, run] as const;
+}
 export const confirm = (
   title: string,
   detail: string,

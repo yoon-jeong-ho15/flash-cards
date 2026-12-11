@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Pressable, View, Text as NativeText } from 'react-native';
 import { appearance, useAppearance } from '../platform/appearance';
 import { defaultAppearance, type AppearanceSettings } from '../core/appearance';
-import { Button, Chips, Sheet, showError } from './kit';
+import { Button, Chips, Sheet, showError, useBusyAction } from './kit';
 import { Text } from './Typography';
 import { useUI } from './theme';
 
@@ -11,11 +11,10 @@ export function FontSetting({ label, setting, value, min, max, step, suffix, pre
   min: number; max: number; step: number; suffix: string; preview: React.ReactNode;
 }) {
   const { colors, s } = useUI();
-  const [busy, setBusy] = useState(false);
+  const [busy, run] = useBusyAction();
   const change = (delta: number) => {
-    setBusy(true);
     const next = Math.round((value + delta) * 100) / 100;
-    void appearance.update({ [setting]: next }).catch(showError).finally(() => setBusy(false));
+    void run(() => appearance.update({ [setting]: next }));
   };
   return <View style={{ gap: 8 }}>
     <View style={[s.row, { justifyContent: 'space-between', gap: 12 }]}>

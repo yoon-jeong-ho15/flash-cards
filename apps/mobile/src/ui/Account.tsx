@@ -7,14 +7,14 @@ import { login, logout } from "../platform/auth";
 import { mockAuthEnabled } from "../platform/testAuth";
 import { store, useStore } from "../platform/runtime";
 import { Icon } from "./Icon";
-import { Button, Progress, confirm, showError } from "./kit";
+import { Button, Progress, confirm, useBusyAction } from "./kit";
 import { DisplaySettings } from "./DisplaySettings";
 
 export function Account() {
   const { colors, s } = useUI();
   const state = useStore();
   const expoGo = isRunningInExpoGo();
-  const [busy, setBusy] = useState(false);
+  const [busy, run] = useBusyAction();
   const learned = state.cards.filter((card) => card.learned).length;
   const labels = {
     syncing: "자료를 동기화하고 있어요",
@@ -62,10 +62,7 @@ export function Account() {
               icon="login"
               busy={busy}
               onPress={() => {
-                setBusy(true);
-                void login()
-                  .catch(showError)
-                  .finally(() => setBusy(false));
+                void run(login);
               }}
             />
           </View>

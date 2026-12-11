@@ -6,7 +6,7 @@ import type { CardSet } from '../core/types';
 import { store, useStore } from '../platform/runtime';
 import { coverColor, coverGlyph } from './cover';
 import { Icon } from './Icon';
-import { Button, attempt } from './kit';
+import { Button, useBusyAction } from './kit';
 import type { Navigation } from './navigation';
 import { radius, useThemedStyles, useUI, type Palette } from './theme';
 import { Text } from './Typography';
@@ -28,7 +28,7 @@ export function Dashboard({ nav }: { nav: Navigation }) {
   const { colors, s, dark } = useUI();
   const styles = useThemedStyles(createStyles);
   const { cards, sets, user, preferences } = useStore();
-  const [creatingSample, setCreatingSample] = useState(false);
+  const [creatingSample, runSample] = useBusyAction();
   const tallies = useMemo(() => {
     const result = new Map<string, Tally>();
     for (const card of cards) {
@@ -47,11 +47,10 @@ export function Dashboard({ nav }: { nav: Navigation }) {
     : { bg: colors.ink, ink: colors.card, muted: '#B9BAC9', track: '#3A3B52', bar: '#A5B4FC' };
 
   const createSample = () => {
-    setCreatingSample(true);
-    void attempt(async () => {
+    void runSample(async () => {
       const id = await store.saveSet(undefined, { title: travelSample.title, description: travelSample.description }, travelSample.cards);
       nav.go({ type: 'set', setId: id });
-    }).finally(() => setCreatingSample(false));
+    });
   };
 
   const today = new Intl.DateTimeFormat('ko-KR', { month: 'long', day: 'numeric', weekday: 'long' }).format(new Date());

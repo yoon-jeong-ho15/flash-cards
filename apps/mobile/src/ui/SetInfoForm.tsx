@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { View } from "react-native";
 import { store, useStore } from "../platform/runtime";
 import { FolderOptions } from "./FolderPicker";
-import { Button, Dialog, Field, showError } from "./kit";
+import { Button, Dialog, Field, useBusyAction } from "./kit";
 import { space, useUI } from "./theme";
 import { Text } from "./Typography";
 
@@ -14,7 +14,7 @@ export function SetInfoForm({ id, onClose }: { id: string; onClose: () => void }
   const [title, setTitle] = useState(original?.title || "");
   const [description, setDescription] = useState(original?.description || "");
   const [folderId, setFolderId] = useState<string | null>(original?.folderId || null);
-  const [busy, setBusy] = useState(false);
+  const [busy, run] = useBusyAction();
 
   return (
     <Dialog title="세트 정보 수정" onClose={onClose}>
@@ -29,12 +29,7 @@ export function SetInfoForm({ id, onClose }: { id: string; onClose: () => void }
         icon="save"
         busy={busy}
         onPress={() => {
-          setBusy(true);
-          void store
-            .updateSetInfo(id, { title, description, folderId })
-            .then(onClose)
-            .catch(showError)
-            .finally(() => setBusy(false));
+          void run(() => store.updateSetInfo(id, { title, description, folderId }).then(onClose));
         }}
       />
     </Dialog>
