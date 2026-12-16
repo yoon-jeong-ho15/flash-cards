@@ -1,6 +1,6 @@
 import { CollectionLayoutToggle } from '../common/CollectionLayoutToggle';
 import { useCollectionLayout } from '../../hooks/useCollectionLayout';
-import React, { useState, useMemo, useDeferredValue } from 'react';
+import React, { useState, useMemo, useDeferredValue, useEffect } from 'react';
 import { selectSetCards } from '../../store/cardSelectors';
 import { useFlashcardStore } from '../../store/useFlashcardStore';
 import { SetCardPreviewItem } from './SetCardPreviewItem';
@@ -28,6 +28,8 @@ import { coverColor } from '@/lib/learning';
 
 interface SetDetailViewProps {
   setId: string;
+  /** Opened from a search result: scroll to this card and briefly highlight it. */
+  focusCardId?: string;
   onStartStudy: (id: string, shuffle: boolean, onlyDifficult: boolean) => void;
   onEditSet: (id: string, focusCardId?: string) => void;
   onNavigateFolder: (id: string) => void;
@@ -35,6 +37,7 @@ interface SetDetailViewProps {
 }
 export const SetDetailView: React.FC<SetDetailViewProps> = ({
   setId,
+  focusCardId,
   onStartStudy,
   onEditSet,
   onNavigateFolder,
@@ -73,6 +76,17 @@ export const SetDetailView: React.FC<SetDetailViewProps> = ({
     () => new Map(setCards.map((card, index) => [card.id, index])),
     [setCards]
   );
+  const [highlightId, setHighlightId] = useState(focusCardId);
+  const hasCards = setCards.length > 0;
+  useEffect(() => {
+    if (!focusCardId || !hasCards) return;
+    // Only on arrival; later edits to the list must not yank the scroll position.
+    document
+      .querySelector(`[data-card-id="${CSS.escape(focusCardId)}"]`)
+      ?.scrollIntoView({ block: 'center', behavior: 'instant' });
+    const fade = setTimeout(() => setHighlightId(undefined), 2200);
+    return () => clearTimeout(fade);
+  }, [focusCardId, hasCards]);
   if (!cardSet)
     return (
       <div className="page-container">
@@ -242,6 +256,7 @@ export const SetDetailView: React.FC<SetDetailViewProps> = ({
               layout={layout}
               card={card}
               index={indices.get(card.id) || 0}
+              highlighted={card.id === highlightId}
               onEdit={(id) => onEditSet(cardSet.id, id)}
             />
           ))}

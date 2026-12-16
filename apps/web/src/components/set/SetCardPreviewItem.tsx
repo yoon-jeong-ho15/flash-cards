@@ -10,6 +10,7 @@ interface SetCardPreviewItemProps {
   card: CardType;
   index: number;
   layout?: 'grid' | 'list';
+  highlighted?: boolean;
   onEdit: (cardId: string) => void;
 }
 
@@ -35,10 +36,16 @@ function Side({ label, html, image, imageLabel }: { label: string; html: string;
 }
 
 /** A card in the set's list, as on mobile: number and edit, question, answer, and a learned checkbox. */
-export const SetCardPreviewItem: React.FC<SetCardPreviewItemProps> = memo(({ card, index, onEdit, layout = 'list' }) => {
+export const SetCardPreviewItem: React.FC<SetCardPreviewItemProps> = memo(({ card, index, onEdit, layout = 'list', highlighted = false }) => {
   const setLearned = useFlashcardStore((state) => state.setCardLearned);
   return (
-    <div className="surface flex flex-col gap-2.5 p-3.5">
+    <div
+      data-card-id={card.id}
+      className={cn(
+        'surface flex scroll-mt-24 flex-col gap-2.5 p-3.5 transition-shadow duration-500',
+        highlighted && 'ring-2 ring-primary'
+      )}
+    >
       <div className="flex items-center justify-between">
         <span className="text-label tabular-nums">{String(index + 1).padStart(2, '0')}</span>
         <button

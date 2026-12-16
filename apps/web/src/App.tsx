@@ -99,7 +99,7 @@ export const App: React.FC = () => {
   // 뷰 변경 시 스크롤 최상단 초기화 (모바일 및 SPA 스크롤 위치 유지 방지)
   useEffect(() => {
     // 특정 카드에 포커스하여 편집기로 진입하는 경우가 아니라면 항상 최상단으로 스크롤
-    if (currentView.type === 'edit-set' && currentView.focusCardId) {
+    if ((currentView.type === 'edit-set' || currentView.type === 'set') && currentView.focusCardId) {
       return;
     }
     window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
@@ -116,7 +116,8 @@ export const App: React.FC = () => {
   const navigateAllFolders = () => navigate(viewUrl({ type: 'all-folders' }));
   const navigateAllSets = () => navigate(viewUrl({ type: 'all-sets' }));
   const navigateFolder = (folderId: string) => navigate(viewUrl({ type: 'folder', folderId }));
-  const navigateSet = (setId: string) => navigate(viewUrl({ type: 'set', setId }));
+  const navigateSet = (setId: string, focusCardId?: string) =>
+    navigate(viewUrl({ type: 'set', setId, focusCardId }));
   const navigateEditSet = (setId?: string, folderId?: string, focusCardId?: string) =>
     navigate(viewUrl({ type: 'edit-set', setId, folderId, focusCardId }));
   const navigateStudy = (setId: string, onlyDifficult = false, shuffle = false) => {
@@ -293,7 +294,9 @@ export const App: React.FC = () => {
 
               {readyView?.type === 'set' && (
                 <SetDetailView
+                  key={`${location.pathname}:${location.search}`}
                   setId={readyView.setId}
+                  focusCardId={readyView.focusCardId}
                   onStartStudy={(setId, shuffle, onlyDifficult) => navigateStudy(setId, onlyDifficult, shuffle)}
                   onEditSet={(setId, focusCardId) =>
                     navigateEditSet(setId, undefined, focusCardId)
@@ -359,7 +362,8 @@ export const App: React.FC = () => {
           {searchOpen && (
             <GlobalSearch
               onClose={() => setSearchOpen(false)}
-              onNavigateSet={navigateSet}
+              onNavigateSet={(setId) => navigateSet(setId)}
+              onNavigateCard={navigateSet}
               onNavigateFolder={navigateFolder}
             />
           )}
