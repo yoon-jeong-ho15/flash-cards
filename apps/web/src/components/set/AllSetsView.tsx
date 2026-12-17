@@ -10,8 +10,7 @@ import { SortSelect } from '../common/SortSelect';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Plus, Search } from 'lucide-react';
-import { averageFamiliarity } from '@flashcards/types';
-import { matchesSetLevel, type SetLevelFilter } from '../../utils/setFamiliarity';
+import { averageFamiliarity, matchesSetLevel, type SetLevelFilter } from '@flashcards/types';
 import { sortSets } from '../../utils/setSort';
 import { richTextToText } from '../../utils/search';
 

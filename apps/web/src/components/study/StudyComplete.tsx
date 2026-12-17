@@ -2,6 +2,7 @@ import React from 'react';
 import { RotateCcw } from 'lucide-react';
 import { CardSet } from '../../types';
 import { Button } from '@/components/ui/button';
+import { familiarityClasses } from '../common/FamiliarityBadge';
 
 interface StudyCompleteProps {
   set: Pick<CardSet, 'title'>;
@@ -17,7 +18,17 @@ interface StudyCompleteProps {
 }
 
 /** The mobile result ring: remembered cards over the round, drawn in the success color. */
-export function ResultRing({ percent, label, caption = '기억' }: { percent: number; label: string; caption?: string }) {
+export function ResultRing({
+  percent,
+  label,
+  caption = '기억',
+  stroke = 'rgb(var(--success))',
+}: {
+  percent: number;
+  label: string;
+  caption?: string;
+  stroke?: string;
+}) {
   const r = 54;
   const circumference = 2 * Math.PI * r;
   return (
@@ -30,7 +41,7 @@ export function ResultRing({ percent, label, caption = '기억' }: { percent: nu
             cy="66"
             r={r}
             fill="none"
-            stroke="rgb(var(--success))"
+            stroke={stroke}
             strokeWidth="12"
             strokeLinecap="round"
             strokeDasharray={`${(circumference * percent) / 100} ${circumference}`}
@@ -57,10 +68,11 @@ export const StudyComplete: React.FC<StudyCompleteProps> = ({
   onContinue,
 }) => {
   const percent = Math.min(100, Math.max(0, averageScore));
+  const tone = familiarityClasses(averageScore);
   return (
     <div className="mx-auto flex w-full max-w-[560px] flex-col gap-6 px-5 pb-10 pt-10 sm:pt-16">
       <div className="flex flex-col items-center gap-[18px]">
-        <ResultRing percent={percent} label={`${averageScore}점`} caption="친숙도" />
+        <ResultRing percent={percent} label={`${averageScore}점`} caption="친숙도" stroke={tone.stroke} />
         <div className="flex flex-col items-center gap-1.5 text-center">
           <p className="text-label">
             {cardSet.title} · {roundCount}회차
@@ -76,7 +88,7 @@ export const StudyComplete: React.FC<StudyCompleteProps> = ({
       <div className="grid grid-cols-2 gap-2.5">
         <div className="flex flex-col gap-0.5 rounded-card bg-card p-3.5">
           <span className="text-[13px] leading-5 text-muted-foreground">친숙도</span>
-          <span className="text-xl font-bold tabular-nums text-success">{averageScore}점</span>
+          <span className={`text-xl font-bold tabular-nums ${tone.text}`}>{averageScore}점</span>
         </div>
         <div className="flex flex-col gap-0.5 rounded-card bg-card p-3.5">
           <span className="text-[13px] leading-5 text-muted-foreground">다시 볼 카드</span>

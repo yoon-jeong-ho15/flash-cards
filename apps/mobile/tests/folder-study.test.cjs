@@ -71,6 +71,11 @@ function screenHarness(store, screen, exportName = screen, dimensions = { width:
     './FolderPicker': { FolderPicker: 'FolderPicker' },
     './SetInfoForm': { SetInfoForm: 'SetInfoForm' }, './Icon': { Icon: 'Icon' }, './FolderForm': { FolderForm: 'FolderForm' },
     './kit': { colors: {}, s: {}, useImage: () => () => {}, attempt: fn => fn(), showError: error => { throw error; },
+      // The tone name stands in for a palette color so tests can read which color a score got.
+      familiarityColors: (_colors, score) => {
+        const tone = require(path.resolve(__dirname, '../../../packages/types/src/index.ts')).familiarityTone(score);
+        return { color: tone, background: tone };
+      },
       ...Object.fromEntries(['Attachment', 'Button', 'Empty', 'Progress', 'Chips', 'Field', 'Select', 'ProgressRing', 'Sheet', 'Dialog', 'NoticeDialog', 'FamiliarityBadge'].map(name => [name, name])),
     },
     './useSwipeMotion': { useSwipeMotion: props => {
@@ -283,6 +288,7 @@ test('study result shows the set average familiarity and the cards marked to rev
     const finished = screen.render(props);
     const ring = component(finished, 'ResultRing');
     assert.deepEqual([ring.props.percent, ring.props.label, ring.props.caption], [41, '41점', '친숙도']);
+    assert.equal(ring.props.stroke, 'yellow', 'a learning-level average is drawn yellow');
     const shown = text(finished);
     assert.ok(shown.includes('학습을 마쳤어요'));
     assert.ok(shown.includes('전체 2장 중 1장을 다시 보기로 표시했어요.'));
@@ -299,6 +305,7 @@ test('study result shows the set average familiarity and the cards marked to rev
     screen.next();
     const unmarked = screen.render(props);
     assert.ok(text(unmarked).includes('끝까지 살펴봤어요!'));
+    assert.ok(text(unmarked).includes('전체 1장을 살펴봤어요.'), 'round 2 counts only the cards in that round');
     assert.equal(button(unmarked, '다시 볼 카드만 다시 학습').disabled, true);
   } finally { screen.cleanup(); }
 });
@@ -702,7 +709,7 @@ test('switchable study, search and card collections preserve items, order and ac
 });
 
 test('set level helpers: empty sets match none, unrated counts as unfamiliar', () => {
-  const { matchesSetLevel, cardMatchesLevel, unfamiliarCount } = load('core/setFamiliarity.ts');
+  const { matchesSetLevel, cardMatchesLevel, unfamiliarCount } = require(path.resolve(__dirname, '../../../packages/types/src/index.ts'));
   for (const level of ['unfamiliar', 'learning', 'familiar']) assert.equal(matchesSetLevel([], level), false);
   assert.equal(matchesSetLevel([{}, {}], 'unfamiliar'), true);
   assert.equal(matchesSetLevel([{ familiarity: 50 }, { familiarity: 60 }], 'learning'), true);

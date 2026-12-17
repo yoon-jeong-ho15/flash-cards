@@ -1,7 +1,6 @@
 import { CollectionLayoutToggle } from '../common/CollectionLayoutToggle';
 import { useCollectionLayout } from '../../hooks/useCollectionLayout';
-import { averageFamiliarity, familiarityLevel } from '@flashcards/types';
-import { cardMatchesLevel } from '../../utils/setFamiliarity';
+import { averageFamiliarity, canStudyUnfamiliarOnly, cardMatchesLevel, unfamiliarCount } from '@flashcards/types';
 import React, { useState, useMemo, useDeferredValue, useEffect } from 'react';
 import { selectSetCards } from '../../store/cardSelectors';
 import { useFlashcardStore } from '../../store/useFlashcardStore';
@@ -62,14 +61,13 @@ export const SetDetailView: React.FC<SetDetailViewProps> = ({
   const [moving, setMoving] = useState(false);
   const [choosingOrder, setChoosingOrder] = useState(false);
   const [choosingQuiz, setChoosingQuiz] = useState(false);
-  const [unknownOnly, setUnknownOnly] = useState(true);
+  const [unfamiliarOnly, setUnfamiliarOnly] = useState(true);
   const [cardFilter, setCardFilter] = useState<'all' | 'unfamiliar' | 'learning' | 'familiar'>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const query = useDeferredValue(searchQuery);
   const cardSet = sets.find((item) => item.id === setId);
   const folder = folders.find((item) => item.id === cardSet?.folderId);
   const averageScore = averageFamiliarity(setCards);
-  const familiarCount = setCards.filter((card) => familiarityLevel(card.familiarity) === 'familiar').length;
   const filteredCards = useMemo(() => {
     const q = query.trim().toLocaleLowerCase('ko-KR');
     return setCards.filter(
@@ -111,9 +109,9 @@ export const SetDetailView: React.FC<SetDetailViewProps> = ({
       </div>
     );
   const back = () => (folder ? onNavigateFolder(folder.id) : onBack());
-  const canFilter = familiarCount > 0 && familiarCount < setCards.length;
-  const onlyUnfamiliar = unknownOnly && canFilter;
-  const studyCount = onlyUnfamiliar ? setCards.length - familiarCount : setCards.length;
+  const canFilter = canStudyUnfamiliarOnly(setCards);
+  const onlyUnfamiliar = unfamiliarOnly && canFilter;
+  const studyCount = onlyUnfamiliar ? unfamiliarCount(setCards) : setCards.length;
   const start = () => setChoosingOrder(true);
   const startLabel = setCards.length ? `${studyCount}장 학습 시작` : '학습 시작';
   const canQuiz = quizModes.choice || quizModes.list;
@@ -203,7 +201,7 @@ export const SetDetailView: React.FC<SetDetailViewProps> = ({
           role="switch"
           aria-checked={onlyUnfamiliar}
           disabled={!canFilter}
-          onClick={() => setUnknownOnly(!onlyUnfamiliar)}
+          onClick={() => setUnfamiliarOnly(!onlyUnfamiliar)}
           className={cn(
             'inline-flex min-h-10 items-center gap-1.5 rounded-full border px-3.5 text-sm transition-opacity disabled:opacity-40',
             onlyUnfamiliar

@@ -14,8 +14,7 @@ import { SortSelect } from '../common/SortSelect';
 import { Input } from '@/components/ui/input';
 import { richTextToText } from '../../utils/search';
 import { Edit3, Folder, Play, Plus, Search, Trash2 } from 'lucide-react';
-import { averageFamiliarity } from '@flashcards/types';
-import { matchesSetLevel, type SetLevelFilter } from '../../utils/setFamiliarity';
+import { averageFamiliarity, matchesSetLevel, type SetLevelFilter } from '@flashcards/types';
 import { sortSets } from '../../utils/setSort';
 
 interface FolderDetailViewProps {

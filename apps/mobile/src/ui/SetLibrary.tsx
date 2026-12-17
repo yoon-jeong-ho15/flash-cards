@@ -1,7 +1,7 @@
 import React, { useDeferredValue, useMemo, useState } from 'react';
 import { FlatList, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { cardMatches, matches, sortSets } from '../core/content';
-import { matchesSetLevel, type SetLevelFilter } from '../core/setFamiliarity';
+import { matchesSetLevel, type SetLevelFilter } from '@flashcards/types';
 import { store, useStore } from '../platform/runtime';
 import { SetTile } from './SetTile';
 import { FolderForm } from './FolderForm';

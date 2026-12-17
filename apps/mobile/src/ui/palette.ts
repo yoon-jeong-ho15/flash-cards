@@ -34,6 +34,8 @@ export const lightColors = {
   successBorder: "#B9E0D2",
   red: "#BC3B55",
   dangerBg: "#FCEEF1",
+  caution: "#926400",
+  cautionBg: "#FFF5D2",
   highlight: "#F8E7B5",
   highlightInk: "#785319",
 };
@@ -70,6 +72,8 @@ export const darkColors: typeof lightColors = {
   successBorder: "#2D5A4D",
   red: "#F298AC",
   dangerBg: "#3B2533",
+  caution: "#F0C45A",
+  cautionBg: "#342C14",
   highlight: "#514126",
   highlightInk: "#F4D48D",
 };

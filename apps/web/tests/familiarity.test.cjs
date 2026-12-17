@@ -58,7 +58,7 @@ test('sameProgress compares score and timestamp only', () => {
 });
 
 test('set level filters: empty sets match none, unrated counts as unfamiliar', () => {
-  const { matchesSetLevel, cardMatchesLevel } = require(path.resolve(__dirname, '../src/utils/setFamiliarity.ts'));
+  const { matchesSetLevel, cardMatchesLevel } = require(path.resolve(__dirname, '../../../packages/types/src/index.ts'));
   for (const level of ['unfamiliar', 'learning', 'familiar']) assert.equal(matchesSetLevel([], level), false);
   assert.equal(matchesSetLevel([{}, {}], 'unfamiliar'), true);
   assert.equal(matchesSetLevel([{ familiarity: 50 }, { familiarity: 60 }], 'learning'), true);
@@ -80,4 +80,36 @@ test('claimFirstAnswer scores a card only on its first answer while the quiz scr
   assert.equal(claimFirstAnswer(scored, 'c'), false);
   // A new visit starts with a new set.
   assert.equal(claimFirstAnswer(new Set(), 'a'), true);
+});
+
+test('familiarityTone: red unfamiliar, yellow learning, green familiar, neutral unrated', () => {
+  const { familiarityTone } = require(path.resolve(__dirname, '../../../packages/types/src/index.ts'));
+  assert.equal(familiarityTone(undefined), 'neutral');
+  assert.equal(familiarityTone(0), 'red');
+  assert.equal(familiarityTone(39), 'red');
+  assert.equal(familiarityTone(40), 'yellow');
+  assert.equal(familiarityTone(74), 'yellow');
+  assert.equal(familiarityTone(75), 'green');
+});
+
+test('canStudyUnfamiliarOnly needs both familiar and not-yet-familiar cards', () => {
+  const { canStudyUnfamiliarOnly, unfamiliarCount } = require(path.resolve(__dirname, '../../../packages/types/src/index.ts'));
+  assert.equal(canStudyUnfamiliarOnly([]), false);
+  assert.equal(canStudyUnfamiliarOnly([{}, { familiarity: 20 }]), false); // nothing familiar: same as all cards
+  assert.equal(canStudyUnfamiliarOnly([{ familiarity: 80 }, { familiarity: 90 }]), false); // all familiar: nothing to study
+  assert.equal(canStudyUnfamiliarOnly([{ familiarity: 80 }, {}]), true);
+  assert.equal(unfamiliarCount([{}, { familiarity: 80 }, { familiarity: 50 }]), 2);
+});
+
+test('tallyBySet counts cards, familiar cards and the rounded average per set', () => {
+  const { tallyBySet } = require(path.resolve(__dirname, '../../../packages/types/src/index.ts'));
+  const tallies = tallyBySet([
+    { setId: 'a', familiarity: 80 },
+    { setId: 'a' },
+    { setId: 'a', familiarity: 45 },
+    { setId: 'b', familiarity: 75 },
+  ]);
+  assert.deepEqual(tallies.get('a'), { total: 3, familiar: 1, average: 42 });
+  assert.deepEqual(tallies.get('b'), { total: 1, familiar: 1, average: 75 });
+  assert.equal(tallies.get('empty'), undefined);
 });

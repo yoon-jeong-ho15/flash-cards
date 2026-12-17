@@ -15,7 +15,7 @@ import { averageFamiliarity } from "@flashcards/types";
 import { markAgain, reconcileSession, startSession, stepSession } from "../core/study";
 import { offsetAfterTouch, type ScrollMetrics } from "../core/studyScroll";
 import { store, useStore } from "../platform/runtime";
-import { Button, NoticeDialog, Sheet, confirm, showError } from "./kit";
+import { Button, NoticeDialog, Sheet, confirm, familiarityColors, showError } from "./kit";
 import Svg, { Circle } from "react-native-svg";
 import { CardComposer, type ComposerHandle } from "./CardComposer";
 import { StudyFontSettingsModal } from "./DisplaySettings";
@@ -182,7 +182,7 @@ export function Study({
     return (
       <ScrollView contentContainerStyle={[s.page, { paddingTop: 40, gap: 24 }]}>
         <View style={{ alignItems: "center", gap: 18 }}>
-          <ResultRing percent={Math.min(100, Math.max(0, averageScore))} label={`${averageScore}점`} caption="친숙도" />
+          <ResultRing percent={Math.min(100, Math.max(0, averageScore))} label={`${averageScore}점`} caption="친숙도" stroke={familiarityColors(colors, averageScore).color} />
           <View style={{ alignItems: "center", gap: 6 }}>
             <Text style={s.label}>
               {source.title} · {session.round}회차
@@ -192,15 +192,15 @@ export function Study({
             </Text>
             <Text style={[s.muted, { textAlign: "center" }]}>
               {complete
-                ? `전체 ${own.length}장을 살펴봤어요.`
-                : `전체 ${own.length}장 중 ${againCount}장을 다시 보기로 표시했어요.`}
+                ? `전체 ${session.ids.length}장을 살펴봤어요.`
+                : `전체 ${session.ids.length}장 중 ${againCount}장을 다시 보기로 표시했어요.`}
             </Text>
           </View>
         </View>
         <View style={[s.row, { flexWrap: "nowrap", gap: 10 }]}>
           <View style={study.stat}>
             <Text style={s.muted}>친숙도</Text>
-            <Text style={[s.h2, { fontSize: 20, color: colors.success }]}>{averageScore}점</Text>
+            <Text style={[s.h2, { fontSize: 20, color: familiarityColors(colors, averageScore).color }]}>{averageScore}점</Text>
           </View>
           <View style={study.stat}>
             <Text style={s.muted}>다시 볼 카드</Text>
@@ -418,7 +418,7 @@ export function Study({
     </>
   );
 }
-export function ResultRing({ percent, label, caption = "기억" }: { percent: number; label: string; caption?: string }) {
+export function ResultRing({ percent, label, caption = "기억", stroke }: { percent: number; label: string; caption?: string; stroke?: string }) {
   const { colors, s } = useUI();
   const r = 54;
   const circumference = 2 * Math.PI * r;
@@ -436,7 +436,7 @@ export function ResultRing({ percent, label, caption = "기억" }: { percent: nu
             cy={66}
             r={r}
             fill="none"
-            stroke={colors.success}
+            stroke={stroke ?? colors.success}
             strokeWidth={12}
             strokeLinecap="round"
             strokeDasharray={`${(circumference * percent) / 100} ${circumference}`}

@@ -44,6 +44,10 @@ export default {
           DEFAULT: token("warm"),
           soft: token("warm-soft"),
         },
+        caution: {
+          DEFAULT: token("caution"),
+          soft: token("caution-soft"),
+        },
         highlight: {
           DEFAULT: token("highlight"),
           foreground: token("highlight-foreground"),

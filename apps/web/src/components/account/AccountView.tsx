@@ -5,6 +5,7 @@ import { ArrowDownToLine, Check, RefreshCw, UserRound } from 'lucide-react';
 import { useFlashcardStore } from '../../store/useFlashcardStore';
 import { downloadLearningData } from '../../services/learningDataExport';
 import { Progress } from '../ui/progress';
+import { familiarityClasses } from '../common/FamiliarityBadge';
 import { Button } from '../ui/button';
 import { useTheme, type ThemePreference } from '@/lib/theme';
 import { cn } from '@/lib/utils';
@@ -145,9 +146,9 @@ export function AccountView() {
                 <span className="text-muted-foreground">
                   평균 친숙도
                 </span>
-                <span className="text-xs font-semibold text-success">{averageScore}점</span>
+                <span className={cn('text-xs font-semibold', familiarityClasses(averageScore).text)}>{averageScore}점</span>
               </div>
-              <Progress value={averageScore} aria-label="평균 친숙도" />
+              <Progress value={averageScore} indicatorClassName={familiarityClasses(averageScore).bar} aria-label="평균 친숙도" />
             </div>
           </div>
         </section>

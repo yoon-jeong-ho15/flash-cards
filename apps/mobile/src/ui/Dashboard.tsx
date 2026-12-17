@@ -1,19 +1,15 @@
 import React, { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { averageFamiliarity, familiarityLevel } from '@flashcards/types';
+import { EMPTY_SET_TALLY, averageFamiliarity, familiarityLevel, tallyBySet, type SetTally } from '@flashcards/types';
 import { sortSets } from '../core/content';
 import type { CardSet } from '../core/types';
 import { store, useStore } from '../platform/runtime';
 import { coverColor, coverGlyph } from './cover';
 import { Icon } from './Icon';
-import { Button, attempt } from './kit';
+import { Button, attempt, familiarityColors } from './kit';
 import type { Navigation } from './navigation';
 import { radius, useThemedStyles, useUI, type Palette } from './theme';
 import { Text } from './Typography';
-
-type Tally = { total: number; familiar: number; scoreSum: number };
-
-const average = (tally: Tally) => (tally.total ? Math.round(tally.scoreSum / tally.total) : 0);
 
 const sampleCards = [
   ['Where is the nearest station?', '가장 가까운 역이 어디인가요?'],
@@ -25,7 +21,7 @@ const sampleCards = [
 ];
 
 /** Picks the set to continue: the last studied one, else the newest set with cards left to learn. */
-export function continueSet(sets: CardSet[], tallies: Map<string, Tally>, lastStudiedSetId?: string) {
+export function continueSet(sets: CardSet[], tallies: Map<string, SetTally>, lastStudiedSetId?: string) {
   const has = (set: CardSet) => (tallies.get(set.id)?.total ?? 0) > 0;
   const left = (set: CardSet) => { const t = tallies.get(set.id); return t ? t.total - t.familiar : 0; };
   const recent = sortSets(sets, 'date-desc');
@@ -39,17 +35,7 @@ export function Dashboard({ nav }: { nav: Navigation }) {
   const styles = useThemedStyles(createStyles);
   const { cards, sets, user, preferences } = useStore();
   const [creatingSample, setCreatingSample] = useState(false);
-  const tallies = useMemo(() => {
-    const result = new Map<string, Tally>();
-    for (const card of cards) {
-      const tally = result.get(card.setId) ?? { total: 0, familiar: 0, scoreSum: 0 };
-      tally.total++;
-      tally.scoreSum += card.familiarity ?? 0;
-      if (familiarityLevel(card.familiarity) === 'familiar') tally.familiar++;
-      result.set(card.setId, tally);
-    }
-    return result;
-  }, [cards]);
+  const tallies = useMemo(() => tallyBySet(cards), [cards]);
   const recentSets = useMemo(() => sortSets(sets, 'date-desc'), [sets]);
   const { set: current, resumed } = continueSet(sets, tallies, preferences.lastStudiedSetId);
   const familiarCount = cards.filter(card => familiarityLevel(card.familiarity) === 'familiar').length;
@@ -80,7 +66,7 @@ export function Dashboard({ nav }: { nav: Navigation }) {
       {current ? (() => {
         const tally = tallies.get(current.id)!;
         const left = tally.total - tally.familiar;
-        const percent = average(tally);
+        const percent = tally.average;
         return (
           <View style={[styles.hero, { backgroundColor: hero.bg }]}>
             <Pressable accessibilityRole="button" accessibilityLabel={`${current.title} 세트 열기`} onPress={() => nav.go({ type: 'set', setId: current.id })}
@@ -131,8 +117,8 @@ export function Dashboard({ nav }: { nav: Navigation }) {
           </View>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -16 }} contentContainerStyle={{ paddingHorizontal: 16, gap: 12 }}>
             {recentSets.slice(0, 8).map(set => {
-              const tally = tallies.get(set.id) ?? { total: 0, familiar: 0, scoreSum: 0 };
-              const percent = average(tally);
+              const tally = tallies.get(set.id) ?? EMPTY_SET_TALLY;
+              const percent = tally.average;
               return (
                 <Pressable key={set.id} accessibilityRole="button" accessibilityLabel={`${set.title}, 카드 ${tally.total}장, 친숙도 ${percent}점`}
                   onPress={() => nav.go({ type: 'set', setId: set.id })} style={({ pressed }) => [styles.tile, { opacity: pressed ? 0.7 : 1 }]}>
@@ -140,7 +126,7 @@ export function Dashboard({ nav }: { nav: Navigation }) {
                     <Text style={{ fontSize: 22, fontWeight: '700', color: colors.ink }}>{coverGlyph(set.title)}</Text>
                   </View>
                   <Text numberOfLines={2} style={[s.text, { fontSize: 14, lineHeight: 20, fontWeight: '600' }]}>{set.title}</Text>
-                  <Text style={s.caption}>{tally.total}장 · 친숙도 {percent}점</Text>
+                  <Text style={s.caption}>{tally.total}장 · <Text style={[s.caption, { color: familiarityColors(colors, percent).color }]}>친숙도 {percent}점</Text></Text>
                 </Pressable>
               );
             })}
@@ -155,10 +141,10 @@ export function Dashboard({ nav }: { nav: Navigation }) {
               <Text style={s.muted}>평균 친숙도</Text>
               <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={[s.h2, { fontSize: 20 }]}>{familiarCount} / {cards.length}장 익숙함</Text>
             </View>
-            <Text style={[s.h2, { color: colors.success, flexShrink: 0 }]}>{overall}점</Text>
+            <Text style={[s.h2, { color: familiarityColors(colors, overall).color, flexShrink: 0 }]}>{overall}점</Text>
           </View>
           <View style={[styles.bar, { backgroundColor: colors.track }]}>
-            <View style={{ width: `${overall}%`, height: '100%', borderRadius: radius.pill, backgroundColor: colors.success }} />
+            <View style={{ width: `${overall}%`, height: '100%', borderRadius: radius.pill, backgroundColor: familiarityColors(colors, overall).color }} />
           </View>
           <Text style={s.caption}>세트 {sets.length}개</Text>
         </View>

@@ -463,6 +463,66 @@ export function averageFamiliarity(cards: Pick<Card, 'familiarity'>[]): number {
   return Math.round(cards.reduce((sum, c) => sum + (c.familiarity ?? 0), 0) / cards.length);
 }
 
+/** Per-set card count, familiar-card count and rounded average score. */
+export type SetTally = { total: number; familiar: number; average: number };
+
+export const EMPTY_SET_TALLY: SetTally = { total: 0, familiar: 0, average: 0 };
+
+/** Tallies cards by set id; a set with no cards has no entry (use EMPTY_SET_TALLY). */
+export function tallyBySet(cards: Pick<Card, 'setId' | 'familiarity'>[]): Map<string, SetTally> {
+  const sums = new Map<string, { total: number; familiar: number; sum: number }>();
+  for (const card of cards) {
+    const entry = sums.get(card.setId) ?? { total: 0, familiar: 0, sum: 0 };
+    entry.total++;
+    entry.sum += card.familiarity ?? 0;
+    if (familiarityLevel(card.familiarity) === 'familiar') entry.familiar++;
+    sums.set(card.setId, entry);
+  }
+  const result = new Map<string, SetTally>();
+  for (const [id, { total, familiar, sum }] of sums) result.set(id, { total, familiar, average: Math.round(sum / total) });
+  return result;
+}
+
+/** Color role for a score: red unfamiliar, yellow learning, green familiar, neutral unrated. */
+export type FamiliarityTone = 'neutral' | 'red' | 'yellow' | 'green';
+
+export function familiarityTone(score: number | undefined): FamiliarityTone {
+  const level = familiarityLevel(score);
+  if (level === 'unfamiliar') return 'red';
+  if (level === 'learning') return 'yellow';
+  if (level === 'familiar') return 'green';
+  return 'neutral';
+}
+
+/** The level filters offered for sets and cards. */
+export type SetLevelFilter = 'unfamiliar' | 'learning' | 'familiar';
+
+/** True when one card's score is in the level; unrated cards count as unfamiliar. */
+export function cardMatchesLevel(score: number | undefined, filter: SetLevelFilter): boolean {
+  const level = familiarityLevel(score);
+  return filter === 'unfamiliar' ? level === 'unfamiliar' || level === 'unrated' : level === filter;
+}
+
+/** True when a set's average level matches the filter; a set with no cards matches no level. */
+export function matchesSetLevel(cards: Pick<Card, 'familiarity'>[], filter: SetLevelFilter): boolean {
+  if (!cards.length) return false;
+  return cardMatchesLevel(averageFamiliarity(cards), filter);
+}
+
+/** Cards not yet at the familiar level, unrated ones included. */
+export function unfamiliarCount(cards: Pick<Card, 'familiarity'>[]): number {
+  return cards.filter((card) => familiarityLevel(card.familiarity) !== 'familiar').length;
+}
+
+/**
+ * "익숙하지 않은 카드만 학습" only changes anything when the set has both familiar and
+ * not-yet-familiar cards; otherwise it would study all cards or none.
+ */
+export function canStudyUnfamiliarOnly(cards: Pick<Card, 'familiarity'>[]): boolean {
+  const unfamiliar = unfamiliarCount(cards);
+  return unfamiliar > 0 && unfamiliar < cards.length;
+}
+
 /** Reads stored progress, falling back to the legacy `learned` flag. Invalid values are dropped. */
 export function familiarityFromLegacy(data: {
   familiarity?: unknown;

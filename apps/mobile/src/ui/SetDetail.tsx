@@ -5,8 +5,7 @@ import { Text } from './Typography';
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, Image, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { cardListItems, cardMatches, orderedCards, plainText, quizFrontKey } from "../core/content";
-import { averageFamiliarity, canBuildListQuiz, canBuildQuiz, type QuizMode } from "@flashcards/types";
-import { cardMatchesLevel, unfamiliarCount, type SetLevelFilter } from "../core/setFamiliarity";
+import { averageFamiliarity, canBuildListQuiz, canBuildQuiz, canStudyUnfamiliarOnly, cardMatchesLevel, type QuizMode, type SetLevelFilter } from "@flashcards/types";
 import { parseDocument } from 'htmlparser2';
 import { store, useStore } from "../platform/runtime";
 import { Attachment, Button, Chips, Empty, Dialog, FamiliarityBadge, Field, NoticeDialog, attempt, confirm, useImage } from "./kit";
@@ -147,7 +146,7 @@ export function SetDetail({
   const openImage = useImage();
   const own = orderedCards(cards, setId);
   const averageScore = averageFamiliarity(own);
-  const hasUnfamiliar = unfamiliarCount(own) > 0;
+  const canUnfamiliarOnly = canStudyUnfamiliarOnly(own);
   const quizModes = useMemo<Record<QuizMode, boolean>>(
     () => ({ choice: canBuildQuiz(own, quizFrontKey), list: canBuildListQuiz(own, cardListItems) }),
     [cards, setId],
@@ -426,7 +425,7 @@ export function SetDetail({
             title="익숙하지 않은 카드만 학습"
             icon="rotate"
             tone="secondary"
-            disabled={!hasUnfamiliar}
+            disabled={!canUnfamiliarOnly}
             onPress={() => startStudy(false, true)}
           />
         </Dialog>

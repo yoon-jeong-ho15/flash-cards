@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { averageFamiliarity, familiarityLevel } from '@flashcards/types';
+import { EMPTY_SET_TALLY, averageFamiliarity, familiarityLevel, tallyBySet, type SetTally } from '@flashcards/types';
 import { Play, Plus, RotateCcw } from 'lucide-react';
 import { useFlashcardStore } from '../../store/useFlashcardStore';
 import { Button } from '@/components/ui/button';
@@ -9,10 +9,7 @@ import { travelSample } from '@/lib/learning';
 import { sortSets } from '../../utils/setSort';
 import type { CardSet } from '../../types';
 import { showAlert } from '../../lib/dialog';
-
-type Tally = { total: number; familiar: number; scoreSum: number };
-
-const average = (tally: Tally) => (tally.total ? Math.round(tally.scoreSum / tally.total) : 0);
+import { familiarityClasses } from '../common/FamiliarityBadge';
 
 interface DashboardViewProps {
   lastStudiedSetId: string | null;
@@ -26,7 +23,7 @@ interface DashboardViewProps {
 }
 
 /** Picks the set to continue: the last studied one, else the newest set with cards left to learn. */
-function continueSet(sets: CardSet[], tallies: Map<string, Tally>, lastStudiedSetId: string | null) {
+function continueSet(sets: CardSet[], tallies: Map<string, SetTally>, lastStudiedSetId: string | null) {
   const has = (set: CardSet) => (tallies.get(set.id)?.total ?? 0) > 0;
   const left = (set: CardSet) => {
     const tally = tallies.get(set.id);
@@ -50,17 +47,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const user = useFlashcardStore((state) => state.user);
   const addSet = useFlashcardStore((state) => state.addSet);
   const [creatingSample, setCreatingSample] = useState(false);
-  const tallies = useMemo(() => {
-    const result = new Map<string, Tally>();
-    for (const card of cards) {
-      const tally = result.get(card.setId) ?? { total: 0, familiar: 0, scoreSum: 0 };
-      tally.total++;
-      tally.scoreSum += card.familiarity ?? 0;
-      if (familiarityLevel(card.familiarity) === 'familiar') tally.familiar++;
-      result.set(card.setId, tally);
-    }
-    return result;
-  }, [cards]);
+  const tallies = useMemo(() => tallyBySet(cards), [cards]);
   const recentSets = useMemo(() => sortSets(sets, 'date-desc'), [sets]);
   const { set: current, resumed } = continueSet(sets, tallies, lastStudiedSetId);
   const familiarCount = cards.filter((card) => familiarityLevel(card.familiarity) === 'familiar').length;
@@ -86,7 +73,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     if (!current) return null;
     const tally = tallies.get(current.id)!;
     const left = tally.total - tally.familiar;
-    const percent = average(tally);
+    const percent = tally.average;
     return (
       <section aria-label="이어서 학습" className="flex flex-col gap-[18px] rounded-sheet bg-hero p-[22px] text-hero-foreground">
         <button
@@ -166,9 +153,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   {familiarCount} / {cards.length}장 익숙함
                 </span>
               </div>
-              <span className="text-h2 text-success">{overall}점</span>
+              <span className={`text-h2 ${familiarityClasses(overall).text}`}>{overall}점</span>
             </div>
-            <Progress value={overall} aria-label="평균 친숙도" />
+            <Progress value={overall} indicatorClassName={familiarityClasses(overall).bar} aria-label="평균 친숙도" />
             <span className="text-caption">세트 {sets.length}개</span>
           </section>
         )}
@@ -184,8 +171,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </div>
           <div className="no-scrollbar -mx-4 flex gap-3 overflow-x-auto px-4 sm:-mx-6 sm:px-6 lg:mx-0 lg:grid lg:grid-cols-[repeat(auto-fill,minmax(148px,1fr))] lg:overflow-visible lg:px-0">
             {recentSets.slice(0, 8).map((set) => {
-              const tally = tallies.get(set.id) ?? { total: 0, familiar: 0, scoreSum: 0 };
-              const percent = average(tally);
+              const tally = tallies.get(set.id) ?? EMPTY_SET_TALLY;
+              const percent = tally.average;
               return (
                 <button
                   key={set.id}
@@ -201,7 +188,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   />
                   <span className="line-clamp-2 text-sm font-semibold leading-5">{set.title}</span>
                   <span className="text-caption">
-                    {tally.total}장 · 친숙도 {percent}점
+                    {tally.total}장 · <span className={familiarityClasses(percent).text}>친숙도 {percent}점</span>
                   </span>
                 </button>
               );

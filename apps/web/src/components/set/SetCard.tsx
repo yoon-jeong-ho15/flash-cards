@@ -2,6 +2,7 @@ import React, { memo } from 'react';
 import { CardSet } from '../../types';
 import { Progress } from '@/components/ui/progress';
 import { CollectionIcon } from '../common/Cover';
+import { familiarityClasses } from '../common/FamiliarityBadge';
 
 interface SetCardProps {
   set: CardSet;
@@ -16,6 +17,7 @@ interface SetCardProps {
 export const SetCard: React.FC<SetCardProps> = memo(
   ({ set: cardSet, cardsCount, averageScore, parentFolderTitle, showFolderBadge = true, onNavigateSet }) => {
     const score = cardsCount ? Math.min(100, Math.max(0, Math.round(averageScore) || 0)) : 0;
+    const tone = familiarityClasses(cardsCount ? score : undefined);
     const detail = showFolderBadge
       ? `카드 ${cardsCount}장 · ${parentFolderTitle || '미분류'}`
       : cardsCount
@@ -44,9 +46,9 @@ export const SetCard: React.FC<SetCardProps> = memo(
           <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium leading-4 text-foreground">
             카드 {cardsCount}장
           </span>
-          <span className="text-[11px] font-medium text-success">친숙도 {score}점</span>
+          <span className={`text-[11px] font-medium ${tone.text}`}>친숙도 {score}점</span>
         </span>
-        <Progress value={score} aria-label={`${cardSet.title} 친숙도`} />
+        <Progress value={score} indicatorClassName={tone.bar} aria-label={`${cardSet.title} 친숙도`} />
       </button>
     );
   }
