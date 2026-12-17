@@ -56,7 +56,9 @@ export type ViewMode =
   | { type: 'set'; setId: string; focusCardId?: string }
   | { type: 'edit-set'; setId?: string; folderId?: string; focusCardId?: string } // setId가 없으면 신규 생성
   | { type: 'study'; setId: string; onlyDifficult?: boolean; shuffle?: boolean }
-  | { type: 'quiz'; setId: string; mode?: QuizMode };
+  | { type: 'quiz'; setId: string; mode?: QuizMode }
+  | { type: 'today-study'; bundle: TodayBundleKind }
+  | { type: 'today-quiz'; bundle: TodayBundleKind; mode?: QuizMode };
 
 /** 'choice': pick the front from its back among four. 'list': see the front, pick every '-' item of its back. */
 export type QuizMode = 'choice' | 'list';
