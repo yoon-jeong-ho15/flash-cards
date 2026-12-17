@@ -1,8 +1,9 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, Check, Layers, RotateCcw, X } from 'lucide-react';
 import {
   buildListQuiz,
   canBuildListQuiz,
+  claimFirstAnswer,
   isListAnswerCorrect,
   listAnswerCount,
   listQuizEvent,
@@ -37,6 +38,8 @@ export const ListQuizView: React.FC<ListQuizViewProps> = ({ setId, onExit }) => 
   const [answers, setAnswers] = useState<Record<string, number[]>>({});
   const [round, setRound] = useState(1);
   const recordFamiliarity = useFlashcardStore((state) => state.recordFamiliarity);
+  // Cards already scored while this screen is open, across retry rounds and restarts.
+  const scored = useRef(new Set<string>());
 
   const byId = useMemo(() => new Map(cards.map((card) => [card.id, card])), [cards]);
   // Cards deleted elsewhere (another tab or device) drop out instead of leaving a broken question.
@@ -65,8 +68,8 @@ export const ListQuizView: React.FC<ListQuizViewProps> = ({ setId, onExit }) => 
   const submit = () => {
     if (!question || submitted || picked.length !== need) return;
     setAnswers((previous) => ({ ...previous, [question.cardId]: picked }));
-    // Only the first round counts toward familiarity; retry rounds just drill the misses.
-    if (round === 1) {
+    // Only a card's first answer on this screen counts toward familiarity.
+    if (claimFirstAnswer(scored.current, question.cardId)) {
       void recordFamiliarity(question.cardId, listQuizEvent(question, picked), true).catch((error) =>
         console.error('Failed to record card familiarity', error)
       );

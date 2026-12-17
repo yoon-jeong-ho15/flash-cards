@@ -478,6 +478,16 @@ export function listQuizEvent(question: ListQuizQuestion, picked: number[]): Fam
   return { kind: 'list', hits, total: listAnswerCount(question) };
 }
 
+/**
+ * Records that a card was answered on this quiz screen. True only for the card's first answer,
+ * so retry rounds and "전체 다시 풀기" never score the same card again while the screen is open.
+ */
+export function claimFirstAnswer(scored: Set<string>, cardId: string): boolean {
+  if (scored.has(cardId)) return false;
+  scored.add(cardId);
+  return true;
+}
+
 /** Card fields left out when comparing content: changing them is not an edit. */
 export const PROGRESS_FIELDS = ['familiarity', 'familiarityAt', 'learned'] as const;
 

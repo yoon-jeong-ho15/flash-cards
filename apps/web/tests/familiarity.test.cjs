@@ -4,6 +4,7 @@ const path = require('node:path');
 const {
   applyFamiliarity,
   averageFamiliarity,
+  claimFirstAnswer,
   familiarityFromLegacy,
   familiarityLevel,
   listQuizEvent,
@@ -65,4 +66,18 @@ test('set level filters: empty sets match none, unrated counts as unfamiliar', (
   assert.equal(matchesSetLevel([{ familiarity: 90 }], 'learning'), false);
   assert.equal(cardMatchesLevel(undefined, 'unfamiliar'), true);
   assert.equal(cardMatchesLevel(75, 'familiar'), true);
+});
+
+test('claimFirstAnswer scores a card only on its first answer while the quiz screen is open', () => {
+  const scored = new Set();
+  assert.equal(claimFirstAnswer(scored, 'a'), true);
+  assert.equal(claimFirstAnswer(scored, 'b'), true);
+  // A retry round or "전체 다시 풀기" asks the same cards again: no more scoring.
+  assert.equal(claimFirstAnswer(scored, 'a'), false);
+  assert.equal(claimFirstAnswer(scored, 'b'), false);
+  // A card first seen after a restart (e.g. added elsewhere mid-visit) still counts once.
+  assert.equal(claimFirstAnswer(scored, 'c'), true);
+  assert.equal(claimFirstAnswer(scored, 'c'), false);
+  // A new visit starts with a new set.
+  assert.equal(claimFirstAnswer(new Set(), 'a'), true);
 });

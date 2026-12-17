@@ -1,11 +1,12 @@
 import { radius, useUI, useThemedStyles, type Palette } from './theme';
 import { Text } from './Typography';
 import * as Haptics from 'expo-haptics';
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import {
   buildListQuiz,
   canBuildListQuiz,
+  claimFirstAnswer,
   isListAnswerCorrect,
   listAnswerCount,
   listQuizEvent,
@@ -34,6 +35,8 @@ export function ListQuiz({ setId, onExit }: { setId: string; onExit: () => void 
   // Submitted picks per card; a question is answered once it has an entry here.
   const [answers, setAnswers] = useState<Record<string, number[]>>({});
   const [round, setRound] = useState(1);
+  // Cards already scored while this screen is open, across retry rounds and restarts.
+  const scored = useRef(new Set<string>());
 
   const byId = useMemo(() => new Map(own.map((card) => [card.id, card])), [own]);
   // Cards deleted on another device drop out instead of leaving a broken question.
@@ -68,8 +71,8 @@ export function ListQuiz({ setId, onExit }: { setId: string; onExit: () => void 
       isListAnswerCorrect(question, picked) ? Haptics.NotificationFeedbackType.Success : Haptics.NotificationFeedbackType.Error,
     ).catch(() => {});
     setAnswers((previous) => ({ ...previous, [question.cardId]: picked }));
-    // Only the first round counts toward familiarity; retry rounds just drill the misses.
-    if (round === 1) void store.recordFamiliarity(question.cardId, listQuizEvent(question, picked), true).catch(showError);
+    // Only a card's first answer on this screen counts toward familiarity.
+    if (claimFirstAnswer(scored.current, question.cardId)) void store.recordFamiliarity(question.cardId, listQuizEvent(question, picked), true).catch(showError);
   };
   const next = () => {
     setPicked([]);

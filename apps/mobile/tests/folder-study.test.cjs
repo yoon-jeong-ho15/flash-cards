@@ -6,7 +6,7 @@ const { harness: storeHarness, item, load, tick } = require('./helpers.cjs');
 const { folderCards } = load('core/content.ts');
 
 const externals = ['react-native-safe-area-context', 'react-native-svg', 'react', 'react-native', 'expo-haptics', '../platform/runtime', '../editor/RichText', './kit', './CardComposer', './Icon', './useSwipeMotion', './FolderForm', './FolderPicker', './Typography', './theme', './SetInfoForm'];
-const sources = Object.fromEntries(['Study', 'SetLibrary', 'FolderLibrary', 'Search', 'SetDetail', 'StudySetup', 'SetTile'].map(name => [name, esbuild.buildSync({
+const sources = Object.fromEntries(['Study', 'SetLibrary', 'FolderLibrary', 'Search', 'SetDetail', 'StudySetup', 'SetTile', 'Quiz'].map(name => [name, esbuild.buildSync({
   entryPoints: [path.resolve(__dirname, `../src/ui/${name}.tsx`)], bundle: true, platform: 'node', format: 'cjs',
   write: false, external: externals, tsconfigRaw: { compilerOptions: { jsx: 'react' } },
 }).outputFiles[0].text]));
@@ -81,7 +81,8 @@ function screenHarness(store, screen, exportName = screen, dimensions = { width:
         navigate: delta => props.onNavigate(delta, props.cardId),
       };
     } },
-    'expo-haptics': { impactAsync: async () => {}, selectionAsync: async () => {}, ImpactFeedbackStyle: { Light: 'light' } },
+    'expo-haptics': { impactAsync: async () => {}, selectionAsync: async () => {}, notificationAsync: async () => {},
+      ImpactFeedbackStyle: { Light: 'light' }, NotificationFeedbackType: { Success: 'success', Error: 'error', Warning: 'warning' } },
   };
   const module = { exports: {} };
   const deterministicMath = Object.assign(Object.create(Math), { random: () => 0 });
@@ -780,5 +781,35 @@ test('set detail shows a familiarity badge per card, filters by level and never 
       tree = screen.render(props);
       assert.deepEqual(nodes(tree).find(node => node.type === 'FlatList').props.data.map(card => card.id), ids, value);
     }
+  } finally { screen.cleanup(); }
+});
+
+test('quiz scores each card once per screen visit, even after "전체 다시 풀기"', async () => {
+  const { store } = storeHarness();
+  await store.switchUser(null);
+  const setId = await store.saveSet(undefined, { title: '퀴즈' }, ['one', 'two', 'three', 'four'].map(term =>
+    ({ termRichText: `<p>${term}</p>`, definitionRichText: `<p>${term} meaning</p>` })));
+  const screen = screenHarness(store, 'Quiz');
+  const props = { setId, onExit() {} };
+  const scores = () => store.getState().cards.filter(card => card.setId === setId).map(card => card.familiarity);
+  const answerAll = async () => {
+    for (let i = 0; i < 4; i++) {
+      // Pick the right answer so a second scoring would raise the score.
+      const tree = screen.render(props);
+      const prompt = nodes(tree).find(node => node.props?.accessibilityLabel === '문제');
+      const term = nodes(prompt).find(node => node.type?.name === 'CardPreview').props.html.match(/<p>(\w+) meaning/)[1];
+      nodes(tree).find(node => node.props?.accessibilityRole === 'radio' &&
+        node.props.accessibilityLabel.endsWith(`, ${term}`)).props.onPress();
+      await tick();
+      button(screen.render(props), i === 3 ? '결과 보기' : '다음 문제').onPress();
+    }
+  };
+  try {
+    await answerAll();
+    const first = scores();
+    assert.deepEqual(first, [16, 16, 16, 16]);
+    button(screen.render(props), '전체 다시 풀기').onPress();
+    await answerAll();
+    assert.deepEqual(scores(), first);
   } finally { screen.cleanup(); }
 });

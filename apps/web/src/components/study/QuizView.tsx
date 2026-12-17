@@ -1,6 +1,6 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, Check, Layers, RotateCcw, X } from 'lucide-react';
-import { buildQuiz, canBuildQuiz, reconcileQuiz, type QuizQuestion } from '../../types';
+import { buildQuiz, canBuildQuiz, claimFirstAnswer, reconcileQuiz, type QuizQuestion } from '../../types';
 import { selectSetCards } from '../../store/cardSelectors';
 import { useFlashcardStore } from '../../store/useFlashcardStore';
 import { RichTextViewer } from '../editor/RichTextViewer';
@@ -25,6 +25,8 @@ export const QuizView: React.FC<QuizViewProps> = ({ setId, onExit }) => {
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [round, setRound] = useState(1);
   const recordFamiliarity = useFlashcardStore((state) => state.recordFamiliarity);
+  // Cards already scored while this screen is open, across retry rounds and restarts.
+  const scored = useRef(new Set<string>());
 
   const byId = useMemo(() => new Map(cards.map((card) => [card.id, card])), [cards]);
   // Cards deleted elsewhere (another tab or device) drop out instead of leaving a broken question.
@@ -44,8 +46,8 @@ export const QuizView: React.FC<QuizViewProps> = ({ setId, onExit }) => {
   const choose = (choiceId: string) => {
     if (!question || chosen) return;
     setAnswers((previous) => ({ ...previous, [question.cardId]: choiceId }));
-    // Only the first round counts toward familiarity; retry rounds just drill the misses.
-    if (round === 1) {
+    // Only a card's first answer on this screen counts toward familiarity.
+    if (claimFirstAnswer(scored.current, question.cardId)) {
       const card = byId.get(question.cardId);
       void recordFamiliarity(question.cardId, { kind: 'choice', correct: choiceId === question.cardId }, !!card && cardListItems(card).length > 0).catch(
         (error) => console.error('Failed to record card familiarity', error)

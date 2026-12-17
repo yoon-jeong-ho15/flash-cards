@@ -1,9 +1,9 @@
 import { radius, useUI, useThemedStyles, type Palette } from './theme';
 import { Text } from './Typography';
 import * as Haptics from 'expo-haptics';
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { buildQuiz, canBuildQuiz, reconcileQuiz, type QuizQuestion } from "@flashcards/types";
+import { buildQuiz, canBuildQuiz, claimFirstAnswer, reconcileQuiz, type QuizQuestion } from "@flashcards/types";
 import { cardListItems, orderedCards, plainText, quizFrontKey } from "../core/content";
 import { store, useStore } from "../platform/runtime";
 import { Attachment, Button, NoticeDialog, showError } from "./kit";
@@ -22,6 +22,8 @@ export function Quiz({ setId, onExit }: { setId: string; onExit: () => void }) {
   const [index, setIndex] = useState(0);
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [round, setRound] = useState(1);
+  // Cards already scored while this screen is open, across retry rounds and restarts.
+  const scored = useRef(new Set<string>());
 
   const byId = useMemo(() => new Map(own.map((card) => [card.id, card])), [own]);
   // Cards deleted on another device drop out instead of leaving a broken question.
@@ -45,8 +47,8 @@ export function Quiz({ setId, onExit }: { setId: string; onExit: () => void }) {
       correct ? Haptics.NotificationFeedbackType.Success : Haptics.NotificationFeedbackType.Error,
     ).catch(() => {});
     setAnswers((previous) => ({ ...previous, [question.cardId]: choiceId }));
-    // Only the first round counts toward familiarity; retry rounds just drill the misses.
-    if (round === 1) {
+    // Only a card's first answer on this screen counts toward familiarity.
+    if (claimFirstAnswer(scored.current, question.cardId)) {
       const card = byId.get(question.cardId);
       void store
         .recordFamiliarity(question.cardId, { kind: "choice", correct }, !!card && cardListItems(card).length > 0)
