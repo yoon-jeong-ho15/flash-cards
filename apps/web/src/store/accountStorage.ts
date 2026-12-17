@@ -13,9 +13,11 @@ export const emptyAccount = (): AccountSnapshot => ({ folders: [], sets: [], car
   pendingSync: { ...EMPTY_PENDING_SYNC }, pendingVersions: {}, mutationRevision: 0, cardConflicts: {} });
 
 // Stored cards may predate familiarity: a legacy learned flag without a score reads as 75.
-// learned itself stays until the study screens stop reading it; it is never sent.
-const readCards = (cards: Card[]): Card[] => cards.map(({ familiarity, familiarityAt, ...card }) =>
-  ({ ...card, ...familiarityFromLegacy({ familiarity, familiarityAt, learned: card.learned }) }));
+// The legacy flag is dropped from the in-memory card.
+const readCards = (cards: Card[]): Card[] => cards.map(stored => {
+  const { familiarity, familiarityAt, learned, ...card } = stored as Card & { learned?: boolean };
+  return { ...card, ...familiarityFromLegacy({ familiarity, familiarityAt, learned }) };
+});
 
 const readCache = new Map<string, { raw: string; snapshot: AccountSnapshot }>();
 export function readAccount(uid?: string): AccountSnapshot {

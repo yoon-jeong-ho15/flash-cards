@@ -759,9 +759,8 @@ test('set library level filters use the average level and exclude empty sets', a
   } finally { screen.cleanup(); }
 });
 
-test('set detail shows a familiarity badge per card, filters by level and never writes learned', async () => {
+test('set detail shows a familiarity badge per card, filters by level and never writes progress', async () => {
   const f = await fixture();
-  f.store.setLearned = async () => { throw new Error('set detail must not call setLearned'); };
   const screen = screenHarness(f.store, 'SetDetail');
   const props = { setId: f.first, nav: { go() {}, back() {} } };
   try {

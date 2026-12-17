@@ -37,7 +37,7 @@ test('offline large legacy images migrate once across fields/cards/HTML, preserv
   assert.equal(durable(h).cards[0].imageUrl, url);
   assert.equal(durable(h).cards[0].backImageUrl, url);
   assert.equal(durable(h).cards[0].termRichText, `<p style="color:red"><strong>hello</strong><img alt='a' src = '${url}' width="10"></p>`);
-  await h.store.getState().updateCard('c1', { learned: false });
+  await h.store.getState().updateCard('c1', { familiarity: 30, familiarityAt: 1 });
   await h.store.getState().flushPendingSync();
   assert.equal(uploads.length, 1);
 });

@@ -97,14 +97,10 @@ export const createCardSlice: StateCreator<FlashcardStoreState, [], [], CardSlic
         familiarity: applyFamiliarity(card.familiarity, event, hasListItems), familiarityAt: Date.now() } : card),
     }), 'progress');
   },
-  /** @deprecated removed in a later task */
-  setCardLearned: (id, learned) => get().applyChanges(state => ({
-    cards: state.cards.map(card => card.id === id ? { ...card, learned } : card),
-  }), 'progress'),
   resetSetProgress: setId => get().applyChanges(state => ({
     cards: state.cards.map(card => {
       if (card.setId !== setId) return card;
-      const { familiarity, familiarityAt, learned, ...rest } = card;
+      const { familiarity, familiarityAt, ...rest } = card;
       return rest;
     }),
   }), 'progress'),

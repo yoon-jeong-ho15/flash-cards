@@ -107,7 +107,7 @@ test('a stored snapshot with learned:true loads as familiarity 75', async () => 
   const [first, second] = h.store.getState().cards;
   assert.equal(first.familiarity, 75);
   assert.equal(second.familiarity, undefined);
-  for (const card of [first, second]) assert.equal('familiarityAt' in card, false);
+  for (const card of [first, second]) { assert.equal('familiarityAt' in card, false); assert.equal('learned' in card, false); }
 });
 
 test('folder deletion queues set detachment and cascading deletes', async () => {

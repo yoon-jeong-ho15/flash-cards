@@ -299,7 +299,7 @@ test('snapshots saved before the deck-to-set rename load as sets and persist in 
   assert.deepEqual(Object.keys(state.outbox), ['sets:deck-1']); assert.equal(state.outbox['sets:deck-1'].kind, 'sets');
   assert.deepEqual(state.preferences, { lastStudiedSetId: 'deck-1', setSort: 'name-asc', folderSetSort: 'date-asc' });
   // A legacy learned card without a score reads as 75; an unlearned one stays unrated.
-  assert.equal(state.cards[0].familiarity, 75); assert.equal('familiarityAt' in state.cards[0], false);
+  assert.equal(state.cards[0].familiarity, 75); assert.equal('familiarityAt' in state.cards[0], false); assert.equal('learned' in state.cards[0], false);
   assert.equal(state.cardConflicts['card-1'].familiarity, undefined);
   await store.recordFamiliarity('card-1', { kind: 'choice', correct: false }, true);
   const saved = JSON.parse(map.get(accountKey()));
@@ -381,7 +381,6 @@ test('resetProgress removes the score fields and a reset card does not reload as
   cloud.available = true; await store.sync(false); store.setOnline(false);
   const cardId = store.getState().cards[0].id;
   await store.recordFamiliarity(cardId, correctChoice, true);
-  await store.setLearned(cardId, true);
   await store.resetProgress(id);
   const reset = store.getState().cards[0];
   for (const field of ['familiarity', 'familiarityAt', 'learned']) assert.equal(field in reset, false, field);

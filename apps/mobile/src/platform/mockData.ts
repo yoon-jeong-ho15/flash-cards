@@ -140,7 +140,7 @@ export async function seedMockData(store: FlashcardStore, uid: string) {
         const setId = await store.saveSet(undefined, { title: cardSet.title, folderId, description: `${folder.title} · 테스트용 예시 카드 10장` },
           cardSet.cards.map(([front, back]) => ({ termRichText: `<p>${front}</p>`, definitionRichText: `<p>${back}</p>` })));
         // Spread scores over 0-100 so the three levels show up: low, middle and high sets.
-        const base = [15, 55, 90][index];
+        const base = [15, 55, 90][index] ?? 50;
         for (const [cardIndex, card] of store.getState().cards.filter(c => c.setId === setId).entries()) {
           if (!active()) return;
           await store.updateCard(card.id, { familiarity: Math.min(100, Math.max(0, base + (cardIndex - 5) * 4)), familiarityAt: Date.now() });

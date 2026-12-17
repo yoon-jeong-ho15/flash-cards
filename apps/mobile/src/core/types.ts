@@ -58,12 +58,10 @@ export interface Transport {
   pull(uid: string): Promise<Data>;
 }
 /** Scores are read here only for progress updates; saveSet keeps each card's stored score. */
-export type CardInput = Omit<Card, 'id' | 'setId' | 'userId' | 'order' | 'learned' | 'contentVersion' | 'familiarity' | 'familiarityAt'> & {
+export type CardInput = Omit<Card, 'id' | 'setId' | 'userId' | 'order' | 'contentVersion' | 'familiarity' | 'familiarityAt'> & {
   id?: string;
   familiarity?: number;
   familiarityAt?: number;
-  /** @deprecated Local-only legacy flag still read by study screens; never sent. Removed in a later task. */
-  learned?: boolean;
 };
 export interface SetInput { title: string; description?: string; folderId?: string | null }
 export interface Draft { title: string; description: string; folderId: string | null; cards: CardInput[]; savedAt: number }

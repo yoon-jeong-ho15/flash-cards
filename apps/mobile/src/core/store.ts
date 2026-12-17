@@ -25,10 +25,10 @@ const withSetId = (card: Card & { deckId?: string }): Card => {
 };
 const isProgressField = (key: string) => (PROGRESS_FIELDS as readonly string[]).includes(key);
 // Stored cards may predate familiarity: a legacy learned flag without a score reads as 75.
-// learned itself stays until the study screens stop reading it; it is never sent.
+// The legacy flag is dropped from the in-memory card.
 const readStoredCard = (stored: Card & { deckId?: string }): Card => {
-  const { familiarity, familiarityAt, ...card } = withSetId(stored);
-  return { ...card, ...familiarityFromLegacy({ familiarity, familiarityAt, learned: card.learned }) };
+  const { familiarity, familiarityAt, learned, ...card } = withSetId(stored) as Card & { learned?: boolean };
+  return { ...card, ...familiarityFromLegacy({ familiarity, familiarityAt, learned }) };
 };
 /** Reads a stored snapshot, upgrading data saved before decks were renamed to sets. */
 export function parseSnapshot(raw: string): Snapshot {
@@ -194,14 +194,12 @@ export class FlashcardStore {
       if (used.has(cardId)) throw new Error('중복된 카드가 있습니다. 편집기를 다시 열어 주세요.');
       used.add(cardId);
       // Scores are not edited here: an existing card keeps its latest stored progress, a new card starts unrated.
-      // The legacy learned flag stays local until the study screens stop reading it.
-      const { familiarity: _f, familiarityAt: _at, learned, ...content } = c;
+      const { familiarity: _f, familiarityAt: _at, ...content } = c;
       const stored = existing.get(cardId);
       return { ...content, id: cardId, setId, userId: s.user?.uid, order,
         contentVersion: stored?.contentVersion,
         ...(stored?.familiarity !== undefined && { familiarity: stored.familiarity }),
         ...(stored?.familiarityAt !== undefined && { familiarityAt: stored.familiarityAt }),
-        learned: stored ? stored.learned ?? false : learned ?? false,
         backImageUrl: c.backImageUrl || c.imageUrl, imageUrl: c.backImageUrl || c.imageUrl };
     });
     return { data: { ...s, sets: previous ? s.sets.map(item => item.id === setId ? cardSet : item) : [cardSet, ...s.sets],
@@ -243,12 +241,10 @@ export class FlashcardStore {
       familiarity: applyFamiliarity(c.familiarity, event, hasListItems), familiarityAt: Date.now() } : c) }, result: undefined }
       : { data: s, result: undefined }, 'progress');
   };
-  /** @deprecated removed in a later task */
-  setLearned = (id: string, learned: boolean) => this.mutate(s => ({ data: { ...s, cards: s.cards.map(c => c.id === id ? { ...c, learned } : c) }, result: undefined }), 'progress');
-  /** Clears every score in the set, including the legacy flag, so a reset card cannot reload as 75. */
+  /** Clears every score in the set, so a reset card cannot reload as 75. */
   resetProgress = (id: string) => this.mutate(s => ({ data: { ...s, cards: s.cards.map(c => {
     if (c.setId !== id) return c;
-    const { familiarity: _f, familiarityAt: _at, learned: _l, ...rest } = c;
+    const { familiarity: _f, familiarityAt: _at, ...rest } = c;
     return rest;
   }) }, result: undefined }), 'progress');
   setPreferences = (update: Partial<Preferences>) => {

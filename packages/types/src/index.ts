@@ -17,8 +17,6 @@ export interface Card {
   frontImageUrl?: string;     // 앞면 첨부 이미지 (URL 또는 Base64)
   backImageUrl?: string;      // 뒷면 첨부 이미지 (URL 또는 Base64)
   imageUrl?: string;          // 기존 첨부 이미지 (하위 호환용 뒷면 이미지)
-  /** @deprecated legacy, read only for migration */
-  learned?: boolean;
   familiarity?: number;       // 친숙도 점수 0-100 (없으면 미평가)
   familiarityAt?: number;     // 점수를 마지막으로 바꾼 시각(ms)
   /** Opaque version of the last confirmed cloud content. Legacy cards omit it. */
