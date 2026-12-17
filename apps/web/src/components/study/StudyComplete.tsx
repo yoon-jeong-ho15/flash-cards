@@ -76,11 +76,11 @@ export const StudyComplete: React.FC<StudyCompleteProps> = ({
       <div className="grid grid-cols-2 gap-2.5">
         <div className="flex flex-col gap-0.5 rounded-card bg-card p-3.5">
           <span className="text-[13px] leading-5 text-muted-foreground">친숙도</span>
-          <span className="text-xl font-bold tabular-nums text-success">친숙도 {averageScore}점</span>
+          <span className="text-xl font-bold tabular-nums text-success">{averageScore}점</span>
         </div>
         <div className="flex flex-col gap-0.5 rounded-card bg-card p-3.5">
           <span className="text-[13px] leading-5 text-muted-foreground">다시 볼 카드</span>
-          <span className="text-xl font-bold tabular-nums text-warm">다시 볼 카드 {againCount}장</span>
+          <span className="text-xl font-bold tabular-nums text-warm">{againCount}장</span>
         </div>
       </div>
       <div className="flex flex-col gap-2.5">

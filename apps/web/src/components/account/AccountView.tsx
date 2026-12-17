@@ -1,4 +1,5 @@
 import { countPending } from '../../store/syncQueue';
+import { averageFamiliarity, familiarityLevel } from '@flashcards/types';
 import { useMemo, useState } from 'react';
 import { ArrowDownToLine, Check, RefreshCw, UserRound } from 'lucide-react';
 import { useFlashcardStore } from '../../store/useFlashcardStore';
@@ -39,8 +40,8 @@ export function AccountView() {
   const [isPending, setIsPending] = useState(false);
   const [logoutError, setLogoutError] = useState(false);
   const [exportStatus, setExportStatus] = useState<'idle' | 'started' | 'error'>('idle');
-  const learned = useMemo(() => cards.filter((card) => card.learned).length, [cards]);
-  const progress = cards.length ? Math.round((learned / cards.length) * 100) : 0;
+  const familiar = useMemo(() => cards.filter((card) => familiarityLevel(card.familiarity) === 'familiar').length, [cards]);
+  const averageScore = useMemo(() => averageFamiliarity(cards), [cards]);
   const pendingCount = countPending(pendingSync);
 
   const handleAccountAction = async () => {
@@ -128,7 +129,7 @@ export function AccountView() {
                 [
                   [sets.length, '학습 세트', 'text-foreground'],
                   [cards.length, '전체 카드', 'text-foreground'],
-                  [learned, '기억한 카드', 'text-success'],
+                  [familiar, '익숙한 카드', 'text-success'],
                 ] as const
               ).map(([value, label, color]) => (
                 <div key={label} className="flex flex-col-reverse items-center gap-1.5">
@@ -142,11 +143,11 @@ export function AccountView() {
             <div className="flex flex-col gap-2">
               <div className="flex justify-between text-[13px]">
                 <span className="text-muted-foreground">
-                  {learned} / {cards.length}장 학습
+                  평균 친숙도
                 </span>
-                <span className="text-xs font-semibold text-success">{progress}%</span>
+                <span className="text-xs font-semibold text-success">{averageScore}점</span>
               </div>
-              <Progress value={progress} aria-label="전체 카드 학습률" />
+              <Progress value={averageScore} aria-label="평균 친숙도" />
             </div>
           </div>
         </section>

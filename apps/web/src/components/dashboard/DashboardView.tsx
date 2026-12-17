@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { averageFamiliarity, familiarityLevel } from '@flashcards/types';
 import { Play, Plus, RotateCcw } from 'lucide-react';
 import { useFlashcardStore } from '../../store/useFlashcardStore';
 import { Button } from '@/components/ui/button';
@@ -9,7 +10,9 @@ import { sortSets } from '../../utils/setSort';
 import type { CardSet } from '../../types';
 import { showAlert } from '../../lib/dialog';
 
-type Tally = { total: number; learned: number };
+type Tally = { total: number; familiar: number; scoreSum: number };
+
+const average = (tally: Tally) => (tally.total ? Math.round(tally.scoreSum / tally.total) : 0);
 
 interface DashboardViewProps {
   lastStudiedSetId: string | null;
@@ -27,7 +30,7 @@ function continueSet(sets: CardSet[], tallies: Map<string, Tally>, lastStudiedSe
   const has = (set: CardSet) => (tallies.get(set.id)?.total ?? 0) > 0;
   const left = (set: CardSet) => {
     const tally = tallies.get(set.id);
-    return tally ? tally.total - tally.learned : 0;
+    return tally ? tally.total - tally.familiar : 0;
   };
   const recent = sortSets(sets, 'date-desc');
   const last = sets.find((set) => set.id === lastStudiedSetId && has(set));
@@ -50,17 +53,18 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const tallies = useMemo(() => {
     const result = new Map<string, Tally>();
     for (const card of cards) {
-      const tally = result.get(card.setId) ?? { total: 0, learned: 0 };
+      const tally = result.get(card.setId) ?? { total: 0, familiar: 0, scoreSum: 0 };
       tally.total++;
-      if (card.learned) tally.learned++;
+      tally.scoreSum += card.familiarity ?? 0;
+      if (familiarityLevel(card.familiarity) === 'familiar') tally.familiar++;
       result.set(card.setId, tally);
     }
     return result;
   }, [cards]);
   const recentSets = useMemo(() => sortSets(sets, 'date-desc'), [sets]);
   const { set: current, resumed } = continueSet(sets, tallies, lastStudiedSetId);
-  const learnedCount = cards.filter((card) => card.learned).length;
-  const overall = cards.length ? Math.round((learnedCount / cards.length) * 100) : 0;
+  const familiarCount = cards.filter((card) => familiarityLevel(card.familiarity) === 'familiar').length;
+  const overall = averageFamiliarity(cards);
   const today = new Intl.DateTimeFormat('ko-KR', { month: 'long', day: 'numeric', weekday: 'long' }).format(new Date());
 
   const createSample = async () => {
@@ -81,8 +85,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const hero = (() => {
     if (!current) return null;
     const tally = tallies.get(current.id)!;
-    const left = tally.total - tally.learned;
-    const percent = Math.round((tally.learned / tally.total) * 100);
+    const left = tally.total - tally.familiar;
+    const percent = average(tally);
     return (
       <section aria-label="이어서 학습" className="flex flex-col gap-[18px] rounded-sheet bg-hero p-[22px] text-hero-foreground">
         <button
@@ -95,14 +99,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <span className="text-xs font-semibold text-hero-muted">{resumed ? '이어서 학습' : '오늘 시작해 볼 세트'}</span>
             <span className="line-clamp-2 text-[21px] font-bold leading-7 tracking-[-0.4px]">{current.title}</span>
             <span className="text-[13px] text-hero-muted">
-              {left ? `${tally.total}장 중 ${left}장 남았어요` : `${tally.total}장 모두 기억했어요`}
+              {left ? `${tally.total}장 중 ${left}장 남았어요` : `${tally.total}장 모두 익숙해졌어요`}
             </span>
           </span>
           <SetCover id={current.id} title={current.title} className="h-[52px] w-[52px] rounded-2xl" />
         </button>
         <div
           role="progressbar"
-          aria-label="세트 진도"
+          aria-label="세트 친숙도"
           aria-valuemin={0}
           aria-valuemax={100}
           aria-valuenow={percent}
@@ -154,17 +158,17 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         )}
 
         {cards.length > 0 && (
-          <section aria-label="전체 진도" className="surface flex flex-col gap-3 p-4 lg:h-full lg:justify-center lg:p-5">
+          <section aria-label="평균 친숙도" className="surface flex flex-col gap-3 p-4 lg:h-full lg:justify-center lg:p-5">
             <div className="flex items-center justify-between gap-2">
               <div className="flex flex-col gap-0.5">
-                <span className="text-[13px] leading-5 text-muted-foreground">전체 진도</span>
+                <span className="text-[13px] leading-5 text-muted-foreground">평균 친숙도</span>
                 <span className="text-xl font-bold tracking-[-0.3px]">
-                  {learnedCount} / {cards.length}장 기억
+                  {familiarCount} / {cards.length}장 익숙함
                 </span>
               </div>
-              <span className="text-h2 text-success">{overall}%</span>
+              <span className="text-h2 text-success">{overall}점</span>
             </div>
-            <Progress value={overall} aria-label="전체 진도" />
+            <Progress value={overall} aria-label="평균 친숙도" />
             <span className="text-caption">세트 {sets.length}개</span>
           </section>
         )}
@@ -180,14 +184,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </div>
           <div className="no-scrollbar -mx-4 flex gap-3 overflow-x-auto px-4 sm:-mx-6 sm:px-6 lg:mx-0 lg:grid lg:grid-cols-[repeat(auto-fill,minmax(148px,1fr))] lg:overflow-visible lg:px-0">
             {recentSets.slice(0, 8).map((set) => {
-              const tally = tallies.get(set.id) ?? { total: 0, learned: 0 };
-              const percent = tally.total ? Math.round((tally.learned / tally.total) * 100) : 0;
+              const tally = tallies.get(set.id) ?? { total: 0, familiar: 0, scoreSum: 0 };
+              const percent = average(tally);
               return (
                 <button
                   key={set.id}
                   type="button"
                   onClick={() => onNavigateSet(set.id)}
-                  aria-label={`${set.title}, 카드 ${tally.total}장, ${percent}% 기억`}
+                  aria-label={`${set.title}, 카드 ${tally.total}장, 친숙도 ${percent}점`}
                   className="group flex w-[148px] shrink-0 flex-col gap-1.5 text-left lg:w-auto"
                 >
                   <SetCover
@@ -197,7 +201,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   />
                   <span className="line-clamp-2 text-sm font-semibold leading-5">{set.title}</span>
                   <span className="text-caption">
-                    {tally.total}장 · {percent}%
+                    {tally.total}장 · 친숙도 {percent}점
                   </span>
                 </button>
               );

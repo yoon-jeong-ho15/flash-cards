@@ -1,5 +1,7 @@
 import { CollectionLayoutToggle } from '../common/CollectionLayoutToggle';
 import { useCollectionLayout } from '../../hooks/useCollectionLayout';
+import { averageFamiliarity, familiarityLevel } from '@flashcards/types';
+import { cardMatchesLevel } from '../../utils/setFamiliarity';
 import React, { useState, useMemo, useDeferredValue, useEffect } from 'react';
 import { selectSetCards } from '../../store/cardSelectors';
 import { useFlashcardStore } from '../../store/useFlashcardStore';
@@ -61,18 +63,18 @@ export const SetDetailView: React.FC<SetDetailViewProps> = ({
   const [choosingOrder, setChoosingOrder] = useState(false);
   const [choosingQuiz, setChoosingQuiz] = useState(false);
   const [unknownOnly, setUnknownOnly] = useState(true);
-  const [cardFilter, setCardFilter] = useState<'all' | 'unlearned' | 'learned'>('all');
+  const [cardFilter, setCardFilter] = useState<'all' | 'unfamiliar' | 'learning' | 'familiar'>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const query = useDeferredValue(searchQuery);
   const cardSet = sets.find((item) => item.id === setId);
   const folder = folders.find((item) => item.id === cardSet?.folderId);
-  const learnedCount = setCards.filter((card) => card.learned).length;
-  const progress = setCards.length ? Math.round((learnedCount / setCards.length) * 100) : 0;
+  const averageScore = averageFamiliarity(setCards);
+  const familiarCount = setCards.filter((card) => familiarityLevel(card.familiarity) === 'familiar').length;
   const filteredCards = useMemo(() => {
     const q = query.trim().toLocaleLowerCase('ko-KR');
     return setCards.filter(
       (card) =>
-        (cardFilter === 'all' || card.learned === (cardFilter === 'learned')) &&
+        (cardFilter === 'all' || cardMatchesLevel(card.familiarity, cardFilter)) &&
         (!q ||
           richTextToText(`${card.termRichText} ${card.definitionRichText}`)
             .toLocaleLowerCase('ko-KR')
@@ -109,9 +111,9 @@ export const SetDetailView: React.FC<SetDetailViewProps> = ({
       </div>
     );
   const back = () => (folder ? onNavigateFolder(folder.id) : onBack());
-  const canFilter = learnedCount > 0 && learnedCount < setCards.length;
-  const onlyUnlearned = unknownOnly && canFilter;
-  const studyCount = onlyUnlearned ? setCards.length - learnedCount : setCards.length;
+  const canFilter = familiarCount > 0 && familiarCount < setCards.length;
+  const onlyUnfamiliar = unknownOnly && canFilter;
+  const studyCount = onlyUnfamiliar ? setCards.length - familiarCount : setCards.length;
   const start = () => setChoosingOrder(true);
   const startLabel = setCards.length ? `${studyCount}장 학습 시작` : '학습 시작';
   const canQuiz = quizModes.choice || quizModes.list;
@@ -160,16 +162,16 @@ export const SetDetailView: React.FC<SetDetailViewProps> = ({
         <div className="flex items-center gap-3">
           <div
             role="progressbar"
-            aria-label="세트 진도"
+            aria-label="세트 친숙도"
             aria-valuemin={0}
-            aria-valuemax={setCards.length}
-            aria-valuenow={learnedCount}
+            aria-valuemax={100}
+            aria-valuenow={averageScore}
             className="h-2 flex-1 overflow-hidden rounded-full bg-foreground/[0.12]"
           >
-            <div className="h-full rounded-full bg-foreground transition-[width]" style={{ width: `${progress}%` }} />
+            <div className="h-full rounded-full bg-foreground transition-[width]" style={{ width: `${averageScore}%` }} />
           </div>
           <span className="text-xs font-semibold">
-            {learnedCount} / {setCards.length} 기억
+            친숙도 {averageScore}점
           </span>
         </div>
         <div className="hidden gap-2 sm:flex">
@@ -199,18 +201,18 @@ export const SetDetailView: React.FC<SetDetailViewProps> = ({
         <button
           type="button"
           role="switch"
-          aria-checked={onlyUnlearned}
+          aria-checked={onlyUnfamiliar}
           disabled={!canFilter}
-          onClick={() => setUnknownOnly(!onlyUnlearned)}
+          onClick={() => setUnknownOnly(!onlyUnfamiliar)}
           className={cn(
             'inline-flex min-h-10 items-center gap-1.5 rounded-full border px-3.5 text-sm transition-opacity disabled:opacity-40',
-            onlyUnlearned
+            onlyUnfamiliar
               ? 'border-foreground bg-foreground font-bold text-background'
               : 'border-input bg-card font-medium text-foreground hover:bg-muted'
           )}
         >
           <RotateCcw className="h-4 w-4" />
-          못 외운 카드만
+          익숙하지 않은 카드만 학습
         </button>
       </div>
       <div className="mt-3 flex items-center justify-between gap-2">
@@ -231,8 +233,9 @@ export const SetDetailView: React.FC<SetDetailViewProps> = ({
         {(
           [
             ['all', `전체 ${setCards.length}`],
-            ['unlearned', '학습 중'],
-            ['learned', '기억했어요'],
+            ['unfamiliar', '낯섦'],
+            ['learning', '익숙해지는 중'],
+            ['familiar', '익숙함'],
           ] as const
         ).map(([key, label]) => (
           <button key={key} type="button" onClick={() => setCardFilter(key)} aria-pressed={cardFilter === key}>
@@ -307,7 +310,7 @@ export const SetDetailView: React.FC<SetDetailViewProps> = ({
           onClose={() => setChoosingOrder(false)}
           onChoose={(shuffle) => {
             setChoosingOrder(false);
-            onStartStudy(cardSet.id, shuffle, onlyUnlearned);
+            onStartStudy(cardSet.id, shuffle, onlyUnfamiliar);
           }}
         />
       )}

@@ -2,22 +2,20 @@ import React, { memo } from 'react';
 import { CardSet } from '../../types';
 import { Progress } from '@/components/ui/progress';
 import { CollectionIcon } from '../common/Cover';
-import { cn } from '@/lib/utils';
 
 interface SetCardProps {
   set: CardSet;
   cardsCount: number;
-  learnedCount: number;
+  averageScore: number;
   parentFolderTitle?: string | null;
   showFolderBadge?: boolean;
   onNavigateSet: (setId: string) => void;
 }
 
-/** The mobile SetSummary: title and set icon, details, a status pill and a learned-progress bar. */
+/** The mobile SetSummary: title and set icon, details, a count pill and a familiarity bar. */
 export const SetCard: React.FC<SetCardProps> = memo(
-  ({ set: cardSet, cardsCount, learnedCount, parentFolderTitle, showFolderBadge = true, onNavigateSet }) => {
-    const complete = cardsCount > 0 && learnedCount === cardsCount;
-    const progress = cardsCount ? Math.round((learnedCount / cardsCount) * 100) : 0;
+  ({ set: cardSet, cardsCount, averageScore, parentFolderTitle, showFolderBadge = true, onNavigateSet }) => {
+    const score = cardsCount ? Math.min(100, Math.max(0, Math.round(averageScore) || 0)) : 0;
     const detail = showFolderBadge
       ? `카드 ${cardsCount}장 · ${parentFolderTitle || '미분류'}`
       : cardsCount
@@ -27,7 +25,7 @@ export const SetCard: React.FC<SetCardProps> = memo(
       <button
         type="button"
         onClick={() => onNavigateSet(cardSet.id)}
-        aria-label={`${cardSet.title} 세트 열기, 카드 ${cardsCount}장, ${learnedCount}장 학습 완료`}
+        aria-label={`${cardSet.title} 세트 열기, 카드 ${cardsCount}장, 친숙도 ${score}점`}
         className="surface surface-interactive flex min-h-[152px] w-full flex-col gap-2 p-4 text-left"
       >
         <span className="flex w-full items-start gap-2">
@@ -43,19 +41,12 @@ export const SetCard: React.FC<SetCardProps> = memo(
           )}
         </span>
         <span className="flex w-full items-center justify-between gap-2">
-          <span
-            className={cn(
-              'rounded-full px-2 py-0.5 text-[11px] font-medium leading-4',
-              complete ? 'bg-success-soft text-success' : 'bg-muted text-foreground'
-            )}
-          >
-            {complete ? '학습 완료' : `카드 ${cardsCount}장`}
+          <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium leading-4 text-foreground">
+            카드 {cardsCount}장
           </span>
-          {!complete && cardsCount > 0 && (
-            <span className="text-[11px] font-medium text-success">{learnedCount}장 기억</span>
-          )}
+          <span className="text-[11px] font-medium text-success">친숙도 {score}점</span>
         </span>
-        <Progress value={progress} aria-label={`${cardSet.title} 학습 진행률`} />
+        <Progress value={score} aria-label={`${cardSet.title} 친숙도`} />
       </button>
     );
   }

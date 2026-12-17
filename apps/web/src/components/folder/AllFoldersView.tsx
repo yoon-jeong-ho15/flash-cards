@@ -2,6 +2,7 @@ import { CollectionLayoutToggle } from '../common/CollectionLayoutToggle';
 import { useCollectionLayout } from '../../hooks/useCollectionLayout';
 import { useSetSortPreference } from '../../hooks/useSetSortPreference';
 import { indexCards } from '../../store/cardSelectors';
+import { averageFamiliarity } from '@flashcards/types';
 import React, { useMemo } from 'react';
 import { useFlashcardStore } from '../../store/useFlashcardStore';
 import { FolderCard } from './FolderCard';
@@ -100,7 +101,7 @@ export const AllFoldersView: React.FC<AllFoldersViewProps> = ({
                 key={cardSet.id}
                 set={cardSet}
                 cardsCount={own.length}
-                learnedCount={own.filter((card) => card.learned).length}
+                averageScore={averageFamiliarity(own)}
                 showFolderBadge={false}
                 onNavigateSet={onNavigateSet}
               />

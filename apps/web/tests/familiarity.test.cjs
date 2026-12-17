@@ -55,3 +55,14 @@ test('sameProgress compares score and timestamp only', () => {
   assert.equal(sameProgress({ familiarity: 5 }, { familiarity: 6 }), false);
   assert.equal(sameProgress({ familiarity: 5, familiarityAt: 1 }, { familiarity: 5, familiarityAt: 2 }), false);
 });
+
+test('set level filters: empty sets match none, unrated counts as unfamiliar', () => {
+  const { matchesSetLevel, cardMatchesLevel } = require(path.resolve(__dirname, '../src/utils/setFamiliarity.ts'));
+  for (const level of ['unfamiliar', 'learning', 'familiar']) assert.equal(matchesSetLevel([], level), false);
+  assert.equal(matchesSetLevel([{}, {}], 'unfamiliar'), true);
+  assert.equal(matchesSetLevel([{ familiarity: 50 }, { familiarity: 60 }], 'learning'), true);
+  assert.equal(matchesSetLevel([{ familiarity: 90 }], 'familiar'), true);
+  assert.equal(matchesSetLevel([{ familiarity: 90 }], 'learning'), false);
+  assert.equal(cardMatchesLevel(undefined, 'unfamiliar'), true);
+  assert.equal(cardMatchesLevel(75, 'familiar'), true);
+});
