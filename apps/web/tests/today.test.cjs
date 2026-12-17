@@ -127,3 +127,69 @@ test('localDay uses the device time zone', () => {
   assert.equal(localDay(new Date(2026, 0, 2, 23, 59).getTime()), '2026-01-02');
   assert.equal(localDay(new Date(2026, 10, 9, 0, 0).getTime()), '2026-11-09');
 });
+
+// ---- web storage and hook ----
+// Objects made inside the harness's VM have other prototypes; compare their JSON.
+const same = (a, b) => assert.deepEqual(JSON.parse(JSON.stringify(a ?? null)), JSON.parse(JSON.stringify(b ?? null)));
+const { createHarness } = require('./support.cjs');
+const { hookRenderer } = require('./hookRenderer.cjs');
+
+function todayHook(state) {
+  const renderer = hookRenderer();
+  const mockStore = (selector) => selector(state);
+  const h = createHarness({}, new Map(), {
+    react: renderer.react,
+    [path.join(createHarness().root, 'store/useFlashcardStore.ts')]: { useFlashcardStore: mockStore },
+  });
+  const storage = h.load(path.join(h.root, 'services/todayStorage.ts'));
+  const { useTodayPicks } = h.load(path.join(h.root, 'hooks/useTodayPicks.ts'));
+  return { ...h, ...storage, render: () => renderer.render(() => useTodayPicks()) };
+}
+const signedIn = (extra = {}) => ({
+  isAuthInitialized: true, isInitialSyncComplete: true, user: { uid: 'u1' },
+  sets: [{ id: 's1', title: 's', createdAt: 1, updatedAt: 1 }],
+  cards: [card('a', 10), card('n', undefined)], ...extra,
+});
+
+test('today picks are stored per account and ignore broken data', () => {
+  const h = todayHook(signedIn());
+  const p = refreshTodayPicks(undefined, [card('a', 10)], sets, has, now);
+  h.saveTodayPicks(undefined, p);
+  h.saveTodayPicks('u1', { ...p, done: ['weak'] });
+  same(h.loadTodayPicks(undefined), p);
+  same(h.loadTodayPicks('u1').done, ['weak']);
+  h.storage.set(h.todayStorageKey('u2'), '{');
+  assert.equal(h.loadTodayPicks('u2'), undefined);
+  h.storage.set(h.todayStorageKey('u3'), JSON.stringify({ day: 1 }));
+  assert.equal(h.loadTodayPicks('u3'), undefined);
+});
+
+test('useTodayPicks waits for initial sync', () => {
+  const state = signedIn({ isInitialSyncComplete: false });
+  const h = todayHook(state);
+  assert.equal(h.render().picks, null);
+  assert.equal(h.loadTodayPicks('u1'), undefined);
+  state.isInitialSyncComplete = true;
+  const { picks } = h.render();
+  assert.equal(picks.day, localDay(Date.now()));
+  same(picks.bundles.weak, ['a']);
+  same(h.loadTodayPicks('u1'), picks);
+});
+
+test("useTodayPicks keeps the day's bundles when scores change", () => {
+  const state = signedIn();
+  const h = todayHook(state);
+  const first = h.render().picks;
+  state.cards = state.cards.map((c) => ({ ...c, familiarity: 99 }));
+  same(h.render().picks.bundles, first.bundles);
+});
+
+test('markDone records only the current day', () => {
+  const h = todayHook(signedIn());
+  const { picks, markDone } = h.render();
+  markDone('weak', '2000-01-01');
+  same(h.render().picks.done, []);
+  markDone('weak', picks.day);
+  same(h.render().picks.done, ['weak']);
+  same(h.loadTodayPicks('u1').done, ['weak']);
+});
