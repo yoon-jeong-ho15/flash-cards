@@ -40,16 +40,11 @@ export function FolderLibrary({
     <>
     <FlatList
       key={collectionGrid.columns}
-      numColumns={collectionGrid.columns}
-      columnWrapperStyle={
-        collectionGrid.columns > 1 ? collectionGrid.rowStyle : undefined
-      }
+      {...collectionGrid.listProps}
       contentContainerStyle={[s.page, { gap: 0, paddingBottom: 96 }]}
-      ListHeaderComponentStyle={{ marginBottom: 12 }}
       data={sortedFolders}
       keyExtractor={(folder) => folder.id}
       keyboardShouldPersistTaps="handled"
-      showsVerticalScrollIndicator={false}
       ListHeaderComponent={
         <View style={{ gap: 12 }}>
           <View style={[s.row, { flexWrap: 'nowrap' }]}>

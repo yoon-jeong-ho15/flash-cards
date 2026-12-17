@@ -1,20 +1,20 @@
 import React, { useState } from 'react';
 import { Pressable } from 'react-native';
-import { averageFamiliarity } from '@flashcards/types';
 import type { CardSet } from '../core/types';
 import { useStore } from '../platform/runtime';
+import { tallyOf } from '../core/content';
 import { SetSummary } from './CollectionSurface';
+import { useSetTallies } from './useSetTallies';
 import { Button, Dialog } from './kit';
 import { SetInfoForm } from './SetInfoForm';
 import type { Navigation } from './navigation';
 
 /** Renders a tappable summary card for a set with its card and folder counts. */
 export function SetTile({ set: cardSet, nav }: { set: CardSet; nav: Navigation }) {
-  const { cards, folders } = useStore();
+  const { folders } = useStore();
+  const { total, average: averageScore } = tallyOf(useSetTallies(), cardSet.id);
   const [menu, setMenu] = useState(false);
   const [editing, setEditing] = useState(false);
-  const setCards = cards.filter((card) => card.setId === cardSet.id);
-  const averageScore = averageFamiliarity(setCards);
   const folderTitle =
     folders.find((folder) => folder.id === cardSet.folderId)?.title || '미분류';
 
@@ -22,7 +22,7 @@ export function SetTile({ set: cardSet, nav }: { set: CardSet; nav: Navigation }
     <>
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${cardSet.title} 세트 열기, 카드 ${setCards.length}장, 친숙도 ${averageScore}점`}
+      accessibilityLabel={`${cardSet.title} 세트 열기, 카드 ${total}장, 친숙도 ${averageScore}점`}
       onPress={() => nav.go({ type: 'set', setId: cardSet.id })}
       onLongPress={() => setMenu(true)}
       delayLongPress={400}
@@ -32,9 +32,9 @@ export function SetTile({ set: cardSet, nav }: { set: CardSet; nav: Navigation }
         <SetSummary
           pressed={pressed}
           title={cardSet.title}
-          count={setCards.length}
+          count={total}
           averageScore={averageScore}
-          detail={`카드 ${setCards.length}장 · ${folderTitle}`}
+          detail={`카드 ${total}장 · ${folderTitle}`}
           description={cardSet.description}
         />
       )}

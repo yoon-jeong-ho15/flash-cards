@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Card as CardType } from '../../types';
 import { Modal } from '../common/Modal';
 import { CardEditorFields } from '../editor/CardEditorFields';
-import { isCardItemEmpty } from '../../utils/cardValidation';
+import { isCardEmpty } from '@flashcards/shared';
 import { Button } from '@/components/ui/button';
 import { Pencil, Save, Trash2, AlertCircle } from 'lucide-react';
 
@@ -40,7 +40,7 @@ export const EditCardModal: React.FC<EditCardModalProps> = ({
     e.preventDefault();
 
     const updates = { termRichText: term, definitionRichText: definition };
-    if (isCardItemEmpty({ ...card, ...updates })) {
+    if (isCardEmpty({ ...card, ...updates })) {
       setErrorMessage('앞면 또는 뒷면에 내용이나 이미지를 추가해 주세요.');
       return;
     }

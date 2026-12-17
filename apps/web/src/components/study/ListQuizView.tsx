@@ -17,7 +17,8 @@ import { ImageWithSkeleton } from '../common/ImageWithSkeleton';
 import { EmptyState } from '../common/EmptyState';
 import { Button } from '@/components/ui/button';
 import { ResultRing } from './StudyComplete';
-import { cardListItems, quizFrontKey, richTextToText } from '../../utils/search';
+import { cardListItems, quizFrontKey } from '../../utils/search';
+import { plainText } from '@flashcards/shared';
 import { cn } from '@/lib/utils';
 
 interface ListQuizViewProps {
@@ -156,7 +157,7 @@ export const ListQuizView: React.FC<ListQuizViewProps> = ({ setId, onExit }) => 
                   <li key={q.cardId} className={cn('flex flex-col gap-1.5 px-4 py-3', i > 0 && 'border-t border-border')}>
                     <p className="flex items-baseline gap-2">
                       <span className="min-w-0 break-words text-[15px] font-semibold leading-[22px]">
-                        {richTextToText(card.termRichText) || '이미지 카드'}
+                        {plainText(card.termRichText) || '이미지 카드'}
                       </span>
                       <span className="shrink-0 text-xs font-semibold tabular-nums text-muted-foreground">
                         {listAnswerCount(q)}개 중 {hits}개 맞힘

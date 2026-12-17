@@ -13,7 +13,8 @@ import { ConfirmModal } from '../common/ConfirmModal';
 import { ActionMenu } from '../common/ActionMenu';
 import { StudyOrderModal } from '../study/StudyOrderModal';
 import { QuizModeModal } from '../study/QuizModeModal';
-import { cardListItems, quizFrontKey, richTextToText } from '../../utils/search';
+import { cardListItems, quizFrontKey } from '../../utils/search';
+import { plainText } from '@flashcards/shared';
 import {
   ChevronRight,
   Folder,
@@ -74,7 +75,7 @@ export const SetDetailView: React.FC<SetDetailViewProps> = ({
       (card) =>
         (cardFilter === 'all' || cardMatchesLevel(card.familiarity, cardFilter)) &&
         (!q ||
-          richTextToText(`${card.termRichText} ${card.definitionRichText}`)
+          plainText(`${card.termRichText} ${card.definitionRichText}`)
             .toLocaleLowerCase('ko-KR')
             .includes(q))
     );

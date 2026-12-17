@@ -12,10 +12,9 @@ import { ConfirmModal } from '../common/ConfirmModal';
 import { ActionMenu } from '../common/ActionMenu';
 import { SortSelect } from '../common/SortSelect';
 import { Input } from '@/components/ui/input';
-import { richTextToText } from '../../utils/search';
+import { plainText, sortSets } from '@flashcards/shared';
 import { Edit3, Folder, Play, Plus, Search, Trash2 } from 'lucide-react';
 import { averageFamiliarity, matchesSetLevel, type SetLevelFilter } from '@flashcards/types';
-import { sortSets } from '../../utils/setSort';
 
 interface FolderDetailViewProps {
   folderId: string;
@@ -64,7 +63,7 @@ export const FolderDetailView: React.FC<FolderDetailViewProps> = ({
         !q ||
         `${cardSet.title} ${cardSet.description || ''}`.toLocaleLowerCase('ko-KR').includes(q) ||
         (cardIndex.get(cardSet.id) || []).some((card) =>
-          richTextToText(`${card.termRichText} ${card.definitionRichText}`)
+          plainText(`${card.termRichText} ${card.definitionRichText}`)
             .toLocaleLowerCase('ko-KR')
             .includes(q)
         )

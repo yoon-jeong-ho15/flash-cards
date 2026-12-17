@@ -77,109 +77,82 @@ export const CardComposer = forwardRef<
       })),
     ]);
 
+  const sides = {
+    front: {
+      title: "질문 (앞면)",
+      dot: colors.primary,
+      label: "카드 앞면",
+      html: card.termRichText,
+      editor: frontEditor,
+      htmlField: "termRichText",
+      image: card.frontImageUrl,
+      attachTitle: "질문 사진",
+      clear: { frontImageUrl: undefined },
+    },
+    back: {
+      title: "답변 (뒷면)",
+      dot: colors.success,
+      label: "카드 뒷면",
+      html: card.definitionRichText,
+      editor: backEditor,
+      htmlField: "definitionRichText",
+      image: card.backImageUrl || card.imageUrl,
+      attachTitle: "답변 사진",
+      clear: { backImageUrl: undefined, imageUrl: undefined },
+    },
+  } as const;
+  const section = (side: "front" | "back") => {
+    const config = sides[side];
+    return (
+      <View style={{ gap: 8 }}>
+        <View style={[s.row, { gap: 6 }]}>
+          <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: config.dot }} />
+          <Text style={[s.label, { color: colors.ink }]}>{config.title}</Text>
+        </View>
+        <View style={{ borderRadius: 10, overflow: "hidden", borderWidth: 1, borderColor: colors.border }}>
+          <RichText
+            ref={config.editor}
+            html={config.html}
+            side={side}
+            editable
+            label={config.label}
+            onChange={(html) => update({ [config.htmlField]: html })}
+            onImage={openImage}
+            onPickImage={() => attach(side, true)}
+          />
+        </View>
+        <Attachment url={config.image} />
+        <View style={s.row}>
+          <View style={{ flexGrow: 1, flexBasis: 150 }}>
+            <Button
+              title={busy ? "처리 중" : `${config.attachTitle} ${config.image ? "변경" : "첨부"}`}
+              icon="plus"
+              tone="secondary"
+              disabled={busy}
+              onPress={() => attach(side, false)}
+            />
+          </View>
+          {Boolean(config.image) && (
+            <View style={{ flexGrow: 1, flexBasis: 120 }}>
+              <Button
+                title="사진 제거"
+                icon="imageOff"
+                tone="danger"
+                disabled={busy}
+                onPress={() => update(config.clear)}
+              />
+            </View>
+          )}
+        </View>
+      </View>
+    );
+  };
+
   return (
     <View style={{ gap: 16 }}>
-      {/* Question section */}
-      <View style={{ gap: 8 }}>
-        <View style={[s.row, { gap: 6 }]}>
-          <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: colors.primary }} />
-          <Text style={[s.label, { color: colors.ink }]}>질문 (앞면)</Text>
-        </View>
-        <View
-          style={{
-            borderRadius: 10,
-            overflow: "hidden",
-            borderWidth: 1,
-            borderColor: colors.border,
-          }}
-        >
-          <RichText
-            ref={frontEditor}
-            html={card.termRichText}
-            side="front"
-            editable
-            label="카드 앞면"
-            onChange={(html) => update({ termRichText: html })}
-            onImage={openImage}
-            onPickImage={() => attach("front", true)}
-          />
-        </View>
-        <Attachment url={card.frontImageUrl} />
-        <View style={s.row}>
-          <View style={{ flexGrow: 1, flexBasis: 150 }}>
-            <Button
-              title={busy ? "처리 중" : card.frontImageUrl ? "질문 사진 변경" : "질문 사진 첨부"}
-              icon="plus"
-              tone="secondary"
-              disabled={busy}
-              onPress={() => attach("front", false)}
-            />
-          </View>
-          {Boolean(card.frontImageUrl) && (
-            <View style={{ flexGrow: 1, flexBasis: 120 }}>
-              <Button
-                title="사진 제거"
-                icon="imageOff"
-                tone="danger"
-                disabled={busy}
-                onPress={() => update({ frontImageUrl: undefined })}
-              />
-            </View>
-          )}
-        </View>
-      </View>
-
+      {section("front")}
       <View style={{ height: 1, backgroundColor: colors.border, marginVertical: 4 }} />
-
-      {/* Answer section */}
-      <View style={{ gap: 8 }}>
-        <View style={[s.row, { gap: 6 }]}>
-          <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: colors.success }} />
-          <Text style={[s.label, { color: colors.ink }]}>답변 (뒷면)</Text>
-        </View>
-        <View
-          style={{
-            borderRadius: 10,
-            overflow: "hidden",
-            borderWidth: 1,
-            borderColor: colors.border,
-          }}
-        >
-          <RichText
-            ref={backEditor}
-            html={card.definitionRichText}
-            side="back"
-            editable
-            label="카드 뒷면"
-            onChange={(html) => update({ definitionRichText: html })}
-            onImage={openImage}
-            onPickImage={() => attach("back", true)}
-          />
-        </View>
-        <Attachment url={card.backImageUrl || card.imageUrl} />
-        <View style={s.row}>
-          <View style={{ flexGrow: 1, flexBasis: 150 }}>
-            <Button
-              title={busy ? "처리 중" : (card.backImageUrl || card.imageUrl) ? "답변 사진 변경" : "답변 사진 첨부"}
-              icon="plus"
-              tone="secondary"
-              disabled={busy}
-              onPress={() => attach("back", false)}
-            />
-          </View>
-          {Boolean(card.backImageUrl || card.imageUrl) && (
-            <View style={{ flexGrow: 1, flexBasis: 120 }}>
-              <Button
-                title="사진 제거"
-                icon="imageOff"
-                tone="danger"
-                disabled={busy}
-                onPress={() => update({ backImageUrl: undefined, imageUrl: undefined })}
-              />
-            </View>
-          )}
-        </View>
-      </View>
+      {section("back")}
     </View>
   );
 });

@@ -6,6 +6,8 @@ const { DELETE_FIELD } = require('../../../tests/learned-sync-fixture.cjs');
 const image = 'data:image/webp;base64,YWJj';
 const other = 'data:image/png;base64,ZGVm';
 const url = 'https://storage.example/image?alt=media&token=abc';
+// The shared HTML rewriter escapes attribute values, as browsers serialize them.
+const htmlUrl = url.replaceAll('&', '&amp;');
 const storageModule = path.resolve(__dirname, '../src/services/storageService.ts');
 const serviceModule = path.resolve(__dirname, '../src/services/flashcardService.ts');
 const firebaseModule = path.resolve(__dirname, '../src/lib/firebase.ts');
@@ -36,7 +38,7 @@ test('offline large legacy images migrate once across fields/cards/HTML, preserv
   assert.equal(sent.length, 1);
   assert.equal(durable(h).cards[0].imageUrl, url);
   assert.equal(durable(h).cards[0].backImageUrl, url);
-  assert.equal(durable(h).cards[0].termRichText, `<p style="color:red"><strong>hello</strong><img alt='a' src = '${url}' width="10"></p>`);
+  assert.equal(durable(h).cards[0].termRichText, `<p style="color:red"><strong>hello</strong><img alt='a' src = '${htmlUrl}' width="10"></p>`);
   await h.store.getState().updateCard('c1', { familiarity: 30, familiarityAt: 1 });
   await h.store.getState().flushPendingSync();
   assert.equal(uploads.length, 1);
@@ -70,8 +72,8 @@ for (const action of ['edit', 'delete', 'account']) test(`upload completion pres
   gate.resolve(url); await run;
   if (action === 'edit') {
     assert.equal(durable(h).cards[0].frontImageUrl, undefined);
-    assert.equal(durable(h).cards[0].termRichText, `<b>new</b><img src="${url}">`);
-    assert.equal(sent[0].cards[0].termRichText, `<b>new</b><img src="${url}">`);
+    assert.equal(durable(h).cards[0].termRichText, `<b>new</b><img src="${htmlUrl}">`);
+    assert.equal(sent[0].cards[0].termRichText, `<b>new</b><img src="${htmlUrl}">`);
   }
   if (action === 'delete') assert.ok(!durable(h).cards.some(card => card.id === 'c1'));
   if (action === 'account') {
@@ -100,7 +102,7 @@ test('HTML replacement touches only real src attributes and preserves all surrou
   const card = { ...seed.card, termRichText: `<p>${image}</p><img data-src="${other}" title=">" SRC=${image}><img src='${other}'>` };
   assert.deepEqual(Array.from(cardDataImages(card)), [image, other]);
   const replaced = replaceCardImage(card, image, url);
-  assert.equal(replaced.termRichText, `<p>${image}</p><img data-src="${other}" title=">" SRC="${url}"><img src='${other}'>`);
+  assert.equal(replaced.termRichText, `<p>${image}</p><img data-src="${other}" title=">" SRC="${htmlUrl}"><img src='${other}'>`);
 });
 
 function cloudHarness() {
@@ -192,7 +194,7 @@ test('strict upload cancels a stalled transfer and rejects unsupported/oversized
 test('HTML attribute text resembling an image source is preserved', () => {
   const h = createHarness(); const { replaceCardImage } = h.load(path.join(h.root, 'services/imageSync.ts'));
   const card = { ...seed.card, termRichText: `<img title="example src='${image}'" src='${image}'>` };
-  assert.equal(replaceCardImage(card, image, url).termRichText, `<img title="example src='${image}'" src='${url}'>`);
+  assert.equal(replaceCardImage(card, image, url).termRichText, `<img title="example src='${image}'" src='${htmlUrl}'>`);
 });
 
 test('Firestore failure and page reload retain the uploaded URL without repeating upload', async () => {

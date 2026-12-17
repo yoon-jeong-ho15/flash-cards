@@ -1,6 +1,6 @@
 import { useUI } from './theme';
 import { Text } from './Typography';
-import React, { useState } from "react";
+import React from "react";
 import { isRunningInExpoGo } from "expo";
 import { averageFamiliarity, familiarityLevel } from "@flashcards/types";
 import { ScrollView, View } from 'react-native';
@@ -8,14 +8,14 @@ import { login, logout } from "../platform/auth";
 import { mockAuthEnabled } from "../platform/testAuth";
 import { store, useStore } from "../platform/runtime";
 import { Icon } from "./Icon";
-import { Button, Progress, confirm, showError } from "./kit";
+import { Button, Progress, confirm, useBusyAction } from "./kit";
 import { DisplaySettings } from "./DisplaySettings";
 
 export function Account() {
   const { colors, s } = useUI();
   const state = useStore();
   const expoGo = isRunningInExpoGo();
-  const [busy, setBusy] = useState(false);
+  const [busy, run] = useBusyAction();
   const familiar = state.cards.filter((card) => familiarityLevel(card.familiarity) === "familiar").length;
   const averageScore = averageFamiliarity(state.cards);
   const labels = {
@@ -64,10 +64,7 @@ export function Account() {
               icon="login"
               busy={busy}
               onPress={() => {
-                setBusy(true);
-                void login()
-                  .catch(showError)
-                  .finally(() => setBusy(false));
+                void run(login);
               }}
             />
           </View>

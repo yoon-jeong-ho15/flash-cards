@@ -44,7 +44,10 @@ function createHarness(service = {}, storage = new Map(), overrides = {}) {
     const source = ts.transpileModule(fs.readFileSync(file,'utf8'), {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020,jsx:ts.JsxEmit.ReactJSX}}).outputText;
     const localRequire = id => {
       if (mocks[id]) return mocks[id];
-      if (!id.startsWith('.')) return webRequire(id);
+      // Workspace packages ship TypeScript sources; transpile them like app files.
+      const workspace = id.match(/^@flashcards\/([^/]+)$/);
+      if (workspace) return load(path.resolve(__dirname, '../../../packages', workspace[1], 'src/index.ts'));
+      if (!id.startsWith('.')) return (file.startsWith(root) ? webRequire : createRequire(file))(id);
       let target = path.resolve(path.dirname(file),id);
       for (const suffix of ['.ts','.tsx','/index.ts']) if (fs.existsSync(target+suffix)) return load(target+suffix);
       throw Error(`Cannot resolve ${id} from ${file}`);

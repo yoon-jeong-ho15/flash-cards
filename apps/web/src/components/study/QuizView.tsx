@@ -8,7 +8,8 @@ import { ImageWithSkeleton } from '../common/ImageWithSkeleton';
 import { EmptyState } from '../common/EmptyState';
 import { Button } from '@/components/ui/button';
 import { ResultRing } from './StudyComplete';
-import { cardListItems, quizFrontKey, richTextToText } from '../../utils/search';
+import { cardListItems, quizFrontKey } from '../../utils/search';
+import { plainText } from '@flashcards/shared';
 import { cn } from '@/lib/utils';
 
 interface QuizViewProps {
@@ -137,16 +138,16 @@ export const QuizView: React.FC<QuizViewProps> = ({ setId, onExit }) => {
                 return (
                   <li key={q.cardId} className={cn('flex flex-col gap-1 px-4 py-3', i > 0 && 'border-t border-border')}>
                     <p className="line-clamp-2 text-[13px] leading-5 text-muted-foreground">
-                      {richTextToText(card.definitionRichText) || '내용 없음'}
+                      {plainText(card.definitionRichText) || '내용 없음'}
                     </p>
                     <p className="flex items-start gap-1.5 text-[15px] font-semibold leading-[22px] text-success">
                       <Check className="mt-[3px] h-4 w-4 shrink-0" strokeWidth={3} />
-                      <span className="min-w-0 break-words">{richTextToText(card.termRichText) || '이미지 카드'}</span>
+                      <span className="min-w-0 break-words">{plainText(card.termRichText) || '이미지 카드'}</span>
                     </p>
                     {picked && (
                       <p className="flex items-start gap-1.5 text-[13px] leading-5 text-destructive">
                         <X className="mt-[2px] h-4 w-4 shrink-0" strokeWidth={3} />
-                        <span className="min-w-0 break-words">내 답: {richTextToText(picked.termRichText) || '이미지 카드'}</span>
+                        <span className="min-w-0 break-words">내 답: {plainText(picked.termRichText) || '이미지 카드'}</span>
                       </p>
                     )}
                   </li>

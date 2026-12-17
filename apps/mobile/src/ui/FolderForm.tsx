@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { store, useStore } from "../platform/runtime";
 import { Pressable, View } from "react-native";
 import { Icon } from "./Icon";
-import { Button, Dialog, Field, Sheet, showError } from "./kit";
+import { Button, Dialog, Field, Sheet, useBusyAction } from "./kit";
 import { folderColors, folderIcons } from "./folderStyle";
 import { space, useUI } from "./theme";
 import { Text } from "./Typography";
@@ -32,17 +32,12 @@ export function FolderForm({
   const [description, setDescription] = useState(original?.description || "");
   const [color, setColor] = useState<string | undefined>(original?.color);
   const [icon, setIcon] = useState<string | undefined>(original?.icon);
-  const [busy, setBusy] = useState(false);
+  const [busy, run] = useBusyAction();
   const { colors, s } = useUI();
   const accent = folderColors.find((c) => c.key === color)?.hex;
 
   const save = () => {
-    setBusy(true);
-    void store
-      .saveFolder(id, title, description, { color, icon })
-      .then(onSaved)
-      .catch(showError)
-      .finally(() => setBusy(false));
+    void run(() => store.saveFolder(id, title, description, { color, icon }).then(onSaved));
   };
 
   const fields = (
