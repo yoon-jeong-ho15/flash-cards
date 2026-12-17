@@ -1,4 +1,4 @@
-import type { Card } from '../types';
+import { listItems, richTextLines, type Card } from '../types';
 
 /** Search visible rich text instead of matching HTML tags and image URLs. */
 export function richTextToText(html: string): string {
@@ -9,4 +9,12 @@ export function richTextToText(html: string): string {
 export function quizFrontKey(card: Pick<Card, 'termRichText' | 'frontImageUrl'>): string {
   const text = richTextToText(card.termRichText).replace(/\s+/g, ' ').trim().toLocaleLowerCase('ko-KR');
   return text || card.frontImageUrl ? `${text}\u0000${card.frontImageUrl ?? ''}` : card.termRichText;
+}
+
+const itemsByCard = new WeakMap<Card, string[]>();
+/** The '-' items of a card's back, for the "pick every item" test. Cached per card object, which edits replace. */
+export function cardListItems(card: Card): string[] {
+  let items = itemsByCard.get(card);
+  if (!items) itemsByCard.set(card, (items = listItems(richTextLines(card.definitionRichText, richTextToText))));
+  return items;
 }

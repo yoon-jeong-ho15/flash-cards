@@ -24,6 +24,11 @@ const SetEditor = lazy(() =>
     default: module.SetEditor,
   }))
 );
+const ListQuizView = lazy(() =>
+  import('./components/study/ListQuizView').then((module) => ({
+    default: module.ListQuizView,
+  }))
+);
 const QuizView = lazy(() =>
   import('./components/study/QuizView').then((module) => ({
     default: module.QuizView,
@@ -303,7 +308,7 @@ export const App: React.FC = () => {
                   setId={readyView.setId}
                   focusCardId={readyView.focusCardId}
                   onStartStudy={(setId, shuffle, onlyDifficult) => navigateStudy(setId, onlyDifficult, shuffle)}
-                  onStartQuiz={(setId) => navigate(viewUrl({ type: 'quiz', setId }))}
+                  onStartQuiz={(setId, mode) => navigate(viewUrl({ type: 'quiz', setId, mode }))}
                   onEditSet={(setId, focusCardId) =>
                     navigateEditSet(setId, undefined, focusCardId)
                   }
@@ -342,7 +347,15 @@ export const App: React.FC = () => {
                 />
               )}
 
-              {readyView?.type === 'quiz' && (
+              {readyView?.type === 'quiz' && readyView.mode === 'list' && (
+                <ListQuizView
+                  key={`${location.pathname}:${location.search}`}
+                  setId={readyView.setId}
+                  onExit={() => navigateSet(readyView.setId)}
+                />
+              )}
+
+              {readyView?.type === 'quiz' && readyView.mode !== 'list' && (
                 <QuizView
                   key={`${location.pathname}:${location.search}`}
                   setId={readyView.setId}

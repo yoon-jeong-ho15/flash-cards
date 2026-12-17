@@ -34,7 +34,7 @@ export function resolveView(pathname: string, search = ''): ViewMode | null {
     case 'new-set': return { type: 'edit-set', folderId: query.get('folderId') || undefined };
     case 'edit-set': return { type: 'edit-set', setId: setId!, focusCardId: query.get('cardId') || undefined };
     case 'study': return { type: 'study', setId: setId!, onlyDifficult: query.get('onlyDifficult') === '1', shuffle: query.get('shuffle') === '1' };
-    case 'quiz': return { type: 'quiz', setId: setId! };
+    case 'quiz': return { type: 'quiz', setId: setId!, mode: query.get('mode') === 'list' ? 'list' : undefined };
     default: return null;
   }
 }
@@ -65,6 +65,7 @@ export function viewUrl(view: ViewMode): string {
       break;
     case 'quiz':
       path = `/sets/${encodeURIComponent(view.setId)}/quiz`;
+      if (view.mode === 'list') query.set('mode', 'list');
       break;
   }
   return query.size ? `${path}?${query}` : path;

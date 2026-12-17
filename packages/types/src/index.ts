@@ -55,7 +55,10 @@ export type ViewMode =
   | { type: 'set'; setId: string; focusCardId?: string }
   | { type: 'edit-set'; setId?: string; folderId?: string; focusCardId?: string } // setId가 없으면 신규 생성
   | { type: 'study'; setId: string; onlyDifficult?: boolean; shuffle?: boolean }
-  | { type: 'quiz'; setId: string };
+  | { type: 'quiz'; setId: string; mode?: QuizMode };
+
+/** 'choice': pick the front from its back among four. 'list': see the front, pick every '-' item of its back. */
+export type QuizMode = 'choice' | 'list';
 
 // 세트 정렬 옵션
 export type SetSortOption = 'name-asc' | 'name-desc' | 'date-desc' | 'date-asc';
@@ -236,3 +239,146 @@ export function reconcileQuiz(questions: QuizQuestion[], existingIds: Set<string
     .map((q) => ({ ...q, choiceIds: q.choiceIds.filter((id) => existingIds.has(id)) }))
     .filter((q) => q.choiceIds.length > 1);
 }
+
+// ---- 항목 고르기 테스트 (앞면 보고 뒷면 '-' 항목 모두 고르기) ----
+
+/** A line that starts a list item: a dash or a bullet, then the item. */
+const LIST_MARKER = /^[-–—•·▪*]\s*/;
+
+/**
+ * The visible lines of rich text: paragraphs, line breaks, headings and list items each start a new one.
+ * List items come out as "- item", so an editor's bullet list counts the same as typed dashes.
+ * `toText` turns an HTML fragment into its visible text (the app's own HTML decoder).
+ */
+export function richTextLines(html: string, toText: (fragment: string) => string): string[] {
+  return html
+    .replace(/<li\b[^>]*>/gi, '\n- ')
+    .replace(/<br\s*\/?>|<\/(?:p|div|li|h[1-6]|blockquote)>/gi, '\n')
+    .split('\n')
+    .map((line) => toText(line).replace(/\s+/g, ' ').trim())
+    .filter(Boolean);
+}
+
+/** Compares items by their letters and digits only, so "경합성 있음" and "경합성있음." are the same item. */
+const itemKey = (text: string) => text.toLocaleLowerCase('ko-KR').replace(/[^\p{L}\p{N}]/gu, '');
+
+/** The items of a back's list: lines starting with a dash (or a bullet), without the marker. Repeats count once. */
+export function listItems(lines: string[]): string[] {
+  const seen = new Set<string>();
+  const items: string[] = [];
+  for (const line of lines) {
+    const marker = LIST_MARKER.exec(line);
+    if (!marker) continue;
+    const text = line.slice(marker[0].length).trim();
+    const key = itemKey(text);
+    // "---" separators and repeated items are not choices.
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    items.push(text);
+  }
+  return items;
+}
+
+/** One question: show the card's front with how many items its back lists, and pick all of them among `choices`. */
+export interface ListQuizQuestion {
+  cardId: string;
+  choices: { text: string; correct: boolean }[];
+}
+
+/** Choices shown per question, the answers included; more when a back lists so many items that few wrong ones would be left. */
+export const LIST_QUIZ_CHOICE_COUNT = 15;
+/** Below this many wrong items a question would give itself away, so it is not asked. */
+export const LIST_QUIZ_MIN_DISTRACTORS = 2;
+
+const listDistractorCount = (answers: number, choiceCount: number) =>
+  Math.max(choiceCount - answers, Math.ceil(answers / 2), 3);
+
+export interface ListQuizSource<T> {
+  /** The card's back as list items (see `listItems`). */
+  items: (card: T) => string[];
+  /** As for `buildQuiz`: normalized front text, a NUL, then an image URL. */
+  frontKey: (card: T) => string;
+}
+
+/** Cheap check for the button: some card lists items, and other cards list enough different ones to mix in. */
+export function canBuildListQuiz<T>(cards: T[], items: (card: T) => string[]): boolean {
+  const lists = cards.map((card) => new Set(items(card).map(itemKey)));
+  const all = new Set(lists.flatMap((keys) => [...keys]));
+  return lists.some((keys) => keys.size > 0 && all.size - keys.size >= LIST_QUIZ_MIN_DISTRACTORS);
+}
+
+/**
+ * Builds a shuffled "pick every item" quiz. Each card whose back lists items is asked once; its items are mixed
+ * with items from other cards' backs, about `choiceCount` in all. Wrong items that read like the answers, or come
+ * from a card whose front reads like this one, are preferred (weighted draw from the closest, as in `buildQuiz`).
+ * Items that read the same as an answer are never offered as wrong; near-duplicates only as a last resort.
+ */
+export function buildListQuiz<T extends { id: string }>(
+  cards: T[],
+  { items, frontKey }: ListQuizSource<T>,
+  { choiceCount = LIST_QUIZ_CHOICE_COUNT, random = Math.random, onlyIds }: QuizOptions = {}
+): ListQuizQuestion[] {
+  const lists = new Map(cards.map((card) => [card.id, items(card)]));
+  const fronts = new Map(cards.map((card) => {
+    const text = keyText(frontKey(card));
+    return [card.id, { text, grams: bigrams(text) }];
+  }));
+  // Every distinct item once, credited to a random card among those that list it.
+  const pool = new Map<string, { text: string; key: string; grams: Set<string>; cardId: string }>();
+  for (const card of shuffle(cards, random))
+    for (const text of lists.get(card.id)!) {
+      const key = itemKey(text);
+      if (!pool.has(key)) pool.set(key, { text, key, grams: bigrams(key), cardId: card.id });
+    }
+  const asked = onlyIds ? new Set(onlyIds) : null;
+  const questions: ListQuizQuestion[] = [];
+  for (const card of shuffle(asked ? cards.filter((c) => asked.has(c.id)) : cards, random)) {
+    const answers = lists.get(card.id)!;
+    if (!answers.length) continue;
+    const answerKeys = answers.map(itemKey);
+    const answerGrams = answerKeys.map(bigrams);
+    const taken = new Set(answerKeys);
+    const front = fronts.get(card.id)!;
+    const need = listDistractorCount(answers.length, choiceCount);
+    const scored = shuffle([...pool.values()].filter((item) => !taken.has(item.key)), random).map((item) => {
+      let alike = 0;
+      answerKeys.forEach((key, i) => {
+        alike = Math.max(alike, frontSimilarity(key, item.key, answerGrams[i], item.grams));
+      });
+      const source = fronts.get(item.cardId)!;
+      const sibling = frontSimilarity(front.text, source.text, front.grams, source.grams);
+      return { text: item.text, rank: alike >= QUIZ_TOO_SIMILAR ? -1 : 0.75 * alike + 0.25 * sibling };
+    });
+    scored.sort((a, b) => b.rank - a.rank);
+    const closest = scored.filter((d) => d.rank >= 0).slice(0, need * 2);
+    // Squared weights: with many wrong items to fill, the similar ones should clearly win, not just slightly.
+    const distractors = closest
+      .map((d) => ({ ...d, draw: random() ** (1 / (d.rank + 0.05) ** 2) }))
+      .sort((a, b) => b.draw - a.draw)
+      .slice(0, need)
+      .map((d) => d.text);
+    for (const d of scored.slice(closest.length)) if (distractors.length < need) distractors.push(d.text);
+    if (distractors.length < LIST_QUIZ_MIN_DISTRACTORS) continue;
+    questions.push({
+      cardId: card.id,
+      choices: shuffle(
+        [...answers.map((text) => ({ text, correct: true })), ...distractors.map((text) => ({ text, correct: false }))],
+        random
+      ),
+    });
+  }
+  return questions;
+}
+
+/** How many items the question asks for: the "(4)" next to the front. */
+export const listAnswerCount = (question: ListQuizQuestion) => question.choices.filter((c) => c.correct).length;
+
+/** Right only when the picked choices are exactly the answers. */
+export function isListAnswerCorrect(question: ListQuizQuestion, picked: number[]): boolean {
+  const set = new Set(picked);
+  return set.size === listAnswerCount(question) && [...set].every((i) => question.choices[i]?.correct);
+}
+
+/** Drops questions whose cards were deleted mid-quiz. The choices are text and stay as they were asked. */
+export const reconcileListQuiz = (questions: ListQuizQuestion[], existingIds: Set<string>) =>
+  questions.filter((q) => existingIds.has(q.cardId));

@@ -4,8 +4,8 @@ import { type Palette, useUI } from './theme';
 import { Text } from './Typography';
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, Image, Platform, Pressable, StyleSheet, View } from 'react-native';
-import { cardMatches, orderedCards, plainText, quizFrontKey } from "../core/content";
-import { canBuildQuiz } from "@flashcards/types";
+import { cardListItems, cardMatches, orderedCards, plainText, quizFrontKey } from "../core/content";
+import { canBuildListQuiz, canBuildQuiz, type QuizMode } from "@flashcards/types";
 import { parseDocument } from 'htmlparser2';
 import { store, useStore } from "../platform/runtime";
 import { Attachment, Button, Chips, Empty, Dialog, Field, NoticeDialog, attempt, confirm, useImage } from "./kit";
@@ -141,12 +141,21 @@ export function SetDetail({
   const [actions, setActions] = useState(false);
   const [ordering, setOrdering] = useState(false);
   const [choosing, setChoosing] = useState(false);
+  const [choosingQuiz, setChoosingQuiz] = useState(false);
   const cover = useCover(setId);
   const openImage = useImage();
   const own = orderedCards(cards, setId);
   const learnedCount = own.filter((c) => c.learned).length;
   const hasUnlearned = learnedCount < own.length;
-  const canQuiz = useMemo(() => canBuildQuiz(own, quizFrontKey), [cards, setId]);
+  const quizModes = useMemo<Record<QuizMode, boolean>>(
+    () => ({ choice: canBuildQuiz(own, quizFrontKey), list: canBuildListQuiz(own, cardListItems) }),
+    [cards, setId],
+  );
+  const canQuiz = quizModes.choice || quizModes.list;
+  const startQuiz = (mode: QuizMode) => {
+    setChoosingQuiz(false);
+    nav.go({ type: "quiz", setId, mode });
+  };
   const startStudy = (shuffle: boolean, onlyDifficult: boolean) => {
     setChoosing(false);
     nav.go({ type: "study", setId, shuffle, onlyDifficult });
@@ -439,7 +448,7 @@ export function SetDetail({
           icon="target"
           tone="secondary"
           disabled={!canQuiz}
-          onPress={() => nav.go({ type: "quiz", setId })}
+          onPress={() => setChoosingQuiz(true)}
         />
       </View>
       {choosing && (
@@ -453,6 +462,27 @@ export function SetDetail({
             disabled={!hasUnlearned}
             onPress={() => startStudy(false, true)}
           />
+        </Dialog>
+      )}
+      {choosingQuiz && (
+        <Dialog title="테스트 방식 선택" onClose={() => setChoosingQuiz(false)}>
+          <Button
+            title="4지선다 · 뜻 보고 앞면 고르기"
+            icon="listChecks"
+            tone="secondary"
+            disabled={!quizModes.choice}
+            onPress={() => startQuiz("choice")}
+          />
+          <Button
+            title="항목 모두 고르기 · 앞면 보고 '-' 항목 고르기"
+            icon="listTodo"
+            tone="secondary"
+            disabled={!quizModes.list}
+            onPress={() => startQuiz("list")}
+          />
+          {!quizModes.list && (
+            <Text style={s.muted}>항목 고르기는 뒷면에 '-'로 시작하는 목록이 있는 카드가 여러 장 필요해요.</Text>
+          )}
         </Dialog>
       )}
       {ordering && (

@@ -39,3 +39,10 @@ test('quiz choices compare visible fronts: markup and spacing differences read t
   assert.notEqual(quizFrontKey({ termRichText: '', frontImageUrl: 'a' }), quizFrontKey({ termRichText: '', frontImageUrl: 'b' }));
   assert.notEqual(quizFrontKey({ termRichText: '<img src="a">' }), quizFrontKey({ termRichText: '<img src="b">' }));
 });
+test('list quiz items come from dash lines of the back, whether paragraphs, line breaks or bullet lists', () => {
+  const { cardListItems } = load('core/content.ts');
+  const back = (definitionRichText) => cardListItems({ definitionRichText });
+  assert.deepEqual(back('<p>특징</p><p>- 경합성 &amp; 배제성</p><p><strong>- 가격</strong> 기구<br>-시장 거래</p>'), ['경합성 & 배제성', '가격 기구', '시장 거래']);
+  assert.deepEqual(back('<ul><li><p>하나</p></li><li><p>둘</p></li></ul>'), ['하나', '둘']);
+  assert.deepEqual(back('<p>설명만 있는 카드</p>'), []);
+});

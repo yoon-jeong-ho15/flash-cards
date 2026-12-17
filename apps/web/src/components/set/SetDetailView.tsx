@@ -11,7 +11,8 @@ import { EmptyState } from '../common/EmptyState';
 import { ConfirmModal } from '../common/ConfirmModal';
 import { ActionMenu } from '../common/ActionMenu';
 import { StudyOrderModal } from '../study/StudyOrderModal';
-import { quizFrontKey, richTextToText } from '../../utils/search';
+import { QuizModeModal } from '../study/QuizModeModal';
+import { cardListItems, quizFrontKey, richTextToText } from '../../utils/search';
 import {
   ChevronRight,
   Folder,
@@ -26,15 +27,15 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { coverColor } from '@/lib/learning';
-import { canBuildQuiz } from '../../types';
+import { canBuildListQuiz, canBuildQuiz, type QuizMode } from '../../types';
 
 interface SetDetailViewProps {
   setId: string;
   /** Opened from a search result: scroll to this card and briefly highlight it. */
   focusCardId?: string;
   onStartStudy: (id: string, shuffle: boolean, onlyDifficult: boolean) => void;
-  /** Multiple-choice test: show the back, pick the front among four. */
-  onStartQuiz: (id: string) => void;
+  /** A test: 'choice' shows the back and picks the front among four; 'list' shows the front and picks its back's items. */
+  onStartQuiz: (id: string, mode: QuizMode) => void;
   onEditSet: (id: string, focusCardId?: string) => void;
   onNavigateFolder: (id: string) => void;
   onBack: () => void;
@@ -58,6 +59,7 @@ export const SetDetailView: React.FC<SetDetailViewProps> = ({
   const [showResetConfirm, setShowResetConfirm] = useState(false);
   const [moving, setMoving] = useState(false);
   const [choosingOrder, setChoosingOrder] = useState(false);
+  const [choosingQuiz, setChoosingQuiz] = useState(false);
   const [unknownOnly, setUnknownOnly] = useState(true);
   const [cardFilter, setCardFilter] = useState<'all' | 'unlearned' | 'learned'>('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -79,6 +81,10 @@ export const SetDetailView: React.FC<SetDetailViewProps> = ({
   }, [setCards, query, cardFilter]);
   const indices = useMemo(
     () => new Map(setCards.map((card, index) => [card.id, index])),
+    [setCards]
+  );
+  const quizModes = useMemo<Record<QuizMode, boolean>>(
+    () => ({ choice: canBuildQuiz(setCards, quizFrontKey), list: canBuildListQuiz(setCards, cardListItems) }),
     [setCards]
   );
   const [highlightId, setHighlightId] = useState(focusCardId);
@@ -108,8 +114,8 @@ export const SetDetailView: React.FC<SetDetailViewProps> = ({
   const studyCount = onlyUnlearned ? setCards.length - learnedCount : setCards.length;
   const start = () => setChoosingOrder(true);
   const startLabel = setCards.length ? `${studyCount}장 학습 시작` : '학습 시작';
-  const canQuiz = canBuildQuiz(setCards, quizFrontKey);
-  const quizTitle = canQuiz ? '뜻을 보고 앞면 4개 중 하나를 고르는 테스트' : '앞면이 서로 다른 카드가 2장 이상 필요해요';
+  const canQuiz = quizModes.choice || quizModes.list;
+  const quizTitle = canQuiz ? '4지선다 또는 항목 모두 고르기 테스트' : '테스트를 만들 카드가 부족해요';
   return (
     <div className="page-container flex flex-col gap-3 pb-0">
       <section
@@ -179,13 +185,13 @@ export const SetDetailView: React.FC<SetDetailViewProps> = ({
           <Button
             size="lg"
             variant="outline"
-            onClick={() => onStartQuiz(cardSet.id)}
+            onClick={() => setChoosingQuiz(true)}
             disabled={!canQuiz}
             title={quizTitle}
             className="border-transparent bg-card/60 shadow-none hover:bg-card"
             leftIcon={<ListChecks className="h-[18px] w-[18px]" />}
           >
-            4지선다 테스트
+            테스트
           </Button>
         </div>
       </section>
@@ -284,10 +290,9 @@ export const SetDetailView: React.FC<SetDetailViewProps> = ({
           </Button>
           <Button
             variant="secondary"
-            onClick={() => onStartQuiz(cardSet.id)}
+            onClick={() => setChoosingQuiz(true)}
             disabled={!canQuiz}
             title={quizTitle}
-            aria-label="4지선다 테스트"
             leftIcon={<ListChecks className="h-[18px] w-[18px]" />}
           >
             테스트
@@ -303,6 +308,17 @@ export const SetDetailView: React.FC<SetDetailViewProps> = ({
           onChoose={(shuffle) => {
             setChoosingOrder(false);
             onStartStudy(cardSet.id, shuffle, onlyUnlearned);
+          }}
+        />
+      )}
+      {choosingQuiz && (
+        <QuizModeModal
+          title={cardSet.title}
+          available={quizModes}
+          onClose={() => setChoosingQuiz(false)}
+          onChoose={(mode) => {
+            setChoosingQuiz(false);
+            onStartQuiz(cardSet.id, mode);
           }}
         />
       )}

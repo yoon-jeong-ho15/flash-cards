@@ -22,6 +22,7 @@ import { Search } from '../ui/Search';
 import { FolderForm } from '../ui/FolderForm';
 import { Study } from '../ui/Study';
 import { Quiz } from '../ui/Quiz';
+import { ListQuiz } from '../ui/ListQuiz';
 import { StudyFolder, SetStudyOptions } from '../ui/StudySetup';
 import { Button, DialogHost, ImageProvider, showError } from '../ui/kit';
 import { useNav, type HomeTab, type StackParams } from '../ui/navigation';
@@ -190,14 +191,14 @@ function StudyScreen({ route, navigation }: NativeStackScreenProps<StackParams, 
 }
 function QuizScreen({ route, navigation }: NativeStackScreenProps<StackParams, 'quiz'>) {
   const { colors } = useUI();
-  const { setId } = route.params;
+  const { setId, mode } = route.params;
   const exit = () => {
     const { routes, index } = navigation.getState();
     if (routes[index - 1]?.name === 'set') navigation.goBack();
     else navigation.dispatch(StackActions.replace('set', { type: 'set', setId }));
   };
   return <Frame edges={['top', 'bottom', 'left', 'right']} background={colors.studyBg} immersive>
-    <Quiz setId={setId} onExit={exit} />
+    {mode === 'list' ? <ListQuiz setId={setId} onExit={exit} /> : <Quiz setId={setId} onExit={exit} />}
   </Frame>;
 }
 function FolderStudyScreen({ route, navigation }: NativeStackScreenProps<StackParams, 'folder-study'>) {

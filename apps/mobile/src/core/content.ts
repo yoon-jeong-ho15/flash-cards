@@ -1,4 +1,5 @@
 import { Parser } from 'htmlparser2';
+import { listItems, richTextLines } from '@flashcards/types';
 import type { Card, CardInput, CardSet, SetSortOption } from './types';
 
 /** Decode entities and search visible text without indexing markup or image URLs. */
@@ -24,6 +25,13 @@ export const cardMatches = (card: Card, query: string) => matches(plainText(`${c
 export function quizFrontKey(card: Pick<Card, 'termRichText' | 'frontImageUrl'>): string {
   const text = plainText(card.termRichText).toLocaleLowerCase('ko-KR');
   return text || card.frontImageUrl ? `${text}\u0000${card.frontImageUrl ?? ''}` : card.termRichText;
+}
+const itemsByCard = new WeakMap<Card, string[]>();
+/** The '-' items of a card's back, for the "pick every item" test. Cached per card object, which edits replace. */
+export function cardListItems(card: Card): string[] {
+  let items = itemsByCard.get(card);
+  if (!items) itemsByCard.set(card, (items = listItems(richTextLines(card.definitionRichText, plainText))));
+  return items;
 }
 export const orderedCards = (cards: Card[], setId: string) => cards.filter(c => c.setId === setId).sort((a, b) =>
   (a.order ?? Infinity) - (b.order ?? Infinity) || a.id.localeCompare(b.id));
