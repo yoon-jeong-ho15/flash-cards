@@ -72,7 +72,7 @@
 
 ```js
 test('choice quiz: +20% toward 80, never past 80 when the card lists items', () => {
-  assert.equal(applyFamiliarity(undefined, { kind: 'choice', correct: true }, true), 20);
+  assert.equal(applyFamiliarity(undefined, { kind: 'choice', correct: true }, true), 16);
   assert.equal(applyFamiliarity(70, { kind: 'choice', correct: true }, true), 72);
   assert.equal(applyFamiliarity(79, { kind: 'choice', correct: true }, true), 80); // min +1, capped
   assert.equal(applyFamiliarity(80, { kind: 'choice', correct: true }, true), 80);
@@ -206,7 +206,7 @@ test('one-line backs make a list quiz possible', () => {
 
 - [ ] **Step 1: 공유 fixture와 웹 테스트를 새 API로 바꾼다.**
   - 어댑터의 `rate(id, correct)`는 `recordFamiliarity(id, { kind: 'choice', correct }, true)`로 바꾼다.
-  - 서버 문서의 `learned === true` 검사는 `familiarity === 20`(미평가에서 한 번 맞힘)과 `learned` 필드 부재로 바꾼다.
+  - 서버 문서의 `learned === true` 검사는 `familiarity === 16`(미평가에서 4지선다 한 번 맞힘: 0.2×80)과 `learned` 필드 부재로 바꾼다.
   - fixture의 가짜 firestore에 `deleteField()` sentinel을 넣고, update와 merge set이 그 키를 지우게 한다.
   - 새 테스트:
     - `'readCard maps learned:true to 75 and null familiarity to unrated'`
