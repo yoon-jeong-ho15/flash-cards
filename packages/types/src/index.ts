@@ -17,7 +17,10 @@ export interface Card {
   frontImageUrl?: string;     // 앞면 첨부 이미지 (URL 또는 Base64)
   backImageUrl?: string;      // 뒷면 첨부 이미지 (URL 또는 Base64)
   imageUrl?: string;          // 기존 첨부 이미지 (하위 호환용 뒷면 이미지)
-  learned: boolean;           // 학습 완료 여부
+  /** @deprecated legacy, read only for migration */
+  learned?: boolean;
+  familiarity?: number;       // 친숙도 점수 0-100 (없으면 미평가)
+  familiarityAt?: number;     // 점수를 마지막으로 바꾼 시각(ms)
   /** Opaque version of the last confirmed cloud content. Legacy cards omit it. */
   contentVersion?: string;
 }
@@ -382,3 +385,93 @@ export function isListAnswerCorrect(question: ListQuizQuestion, picked: number[]
 /** Drops questions whose cards were deleted mid-quiz. The choices are text and stay as they were asked. */
 export const reconcileListQuiz = (questions: ListQuizQuestion[], existingIds: Set<string>) =>
   questions.filter((q) => existingIds.has(q.cardId));
+
+// ---- 카드 친숙도 점수 ----
+
+export const FAMILIARITY_LEARNING = 40;
+export const FAMILIARITY_FAMILIAR = 75;
+/** Highest score four-choice answers alone can reach on a card that lists items. */
+export const CHOICE_QUIZ_CEILING = 80;
+/** Score given to a legacy `learned: true` card that has no score. */
+export const LEGACY_LEARNED_FAMILIARITY = 75;
+
+export type FamiliarityEvent =
+  | { kind: 'choice'; correct: boolean }
+  | { kind: 'list'; hits: number; total: number };
+
+export type FamiliarityLevel = 'unrated' | 'unfamiliar' | 'learning' | 'familiar';
+
+/** New score after one quiz answer. Unrated counts as 0; always an integer within 0-100. */
+export function applyFamiliarity(
+  score: number | undefined,
+  event: FamiliarityEvent,
+  hasListItems: boolean,
+): number {
+  const s = score ?? 0;
+  let gain: number | undefined;
+  let ceiling = 100;
+  let loss = 0;
+  if (event.kind === 'list') {
+    if (event.total > 0 && event.hits >= event.total) {
+      gain = 0.35;
+    } else {
+      loss = 0.2 * (1 - (event.total > 0 ? event.hits / event.total : 0));
+    }
+  } else if (event.correct) {
+    gain = 0.2;
+    ceiling = hasListItems ? CHOICE_QUIZ_CEILING : 100;
+  } else {
+    loss = 0.4;
+  }
+  if (gain !== undefined) {
+    if (s >= ceiling) return s;
+    const next = Math.round(s + gain * (ceiling - s));
+    return Math.min(ceiling, Math.max(s + 1, next));
+  }
+  if (s <= 0) return 0;
+  return Math.max(0, Math.min(s - 1, Math.round(s - loss * s)));
+}
+
+/** Stage of a score; undefined means never rated. */
+export function familiarityLevel(score: number | undefined): FamiliarityLevel {
+  if (score === undefined) return 'unrated';
+  if (score < FAMILIARITY_LEARNING) return 'unfamiliar';
+  if (score < FAMILIARITY_FAMILIAR) return 'learning';
+  return 'familiar';
+}
+
+/** Rounded mean score of the cards, unrated ones counting as 0. Empty gives 0. */
+export function averageFamiliarity(cards: Pick<Card, 'familiarity'>[]): number {
+  if (cards.length === 0) return 0;
+  return Math.round(cards.reduce((sum, c) => sum + (c.familiarity ?? 0), 0) / cards.length);
+}
+
+/** Reads stored progress, falling back to the legacy `learned` flag. Invalid values are dropped. */
+export function familiarityFromLegacy(data: {
+  familiarity?: unknown;
+  familiarityAt?: unknown;
+  learned?: unknown;
+}): Pick<Card, 'familiarity' | 'familiarityAt'> {
+  const out: Pick<Card, 'familiarity' | 'familiarityAt'> = {};
+  const f = data.familiarity;
+  if (typeof f === 'number' && Number.isInteger(f) && f >= 0 && f <= 100) out.familiarity = f;
+  const at = data.familiarityAt;
+  if (typeof at === 'number' && Number.isInteger(at)) out.familiarityAt = at;
+  if (out.familiarity === undefined && out.familiarityAt === undefined && data.learned === true) {
+    out.familiarity = LEGACY_LEARNED_FAMILIARITY;
+  }
+  return out;
+}
+
+/** The score event for a list quiz answer: correct picks against the number of answers. */
+export function listQuizEvent(question: ListQuizQuestion, picked: number[]): FamiliarityEvent {
+  const hits = [...new Set(picked)].filter((i) => question.choices[i]?.correct).length;
+  return { kind: 'list', hits, total: listAnswerCount(question) };
+}
+
+/** Card fields left out when comparing content: changing them is not an edit. */
+export const PROGRESS_FIELDS = ['familiarity', 'familiarityAt', 'learned'] as const;
+
+/** True when both cards have the same score and score time. */
+export const sameProgress = (a: Card, b: Card): boolean =>
+  a.familiarity === b.familiarity && a.familiarityAt === b.familiarityAt;
