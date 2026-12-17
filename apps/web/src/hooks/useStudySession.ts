@@ -9,6 +9,8 @@ import { useStudyShortcuts } from './useStudyShortcuts';
 interface UseStudySessionOptions {
   setId?: string;
   folderId?: string;
+  /** Today's bundle: these cards in this order, across sets. Overrides setId/folderId; no shuffle or filter. */
+  todayIds?: string[];
   onlyDifficult?: boolean;
   shuffle?: boolean;
   onExit: () => void;
@@ -73,21 +75,33 @@ export interface StudySessionState {
 export const useStudySession = ({
   setId,
   folderId,
-  onlyDifficult = false,
-  shuffle = folderId !== undefined,
+  todayIds,
+  onlyDifficult: onlyDifficultOption = false,
+  shuffle: shuffleOption = folderId !== undefined,
   onExit,
 }: UseStudySessionOptions): StudySessionState => {
+  const isToday = todayIds !== undefined;
+  const onlyDifficult = isToday ? false : onlyDifficultOption;
+  const shuffle = isToday ? false : shuffleOption;
+  const todayKey = todayIds?.join('\n');
   const cardSet = useFlashcardStore((state) => state.sets.find((item) => item.id === setId));
   const folder = useFlashcardStore((state) => state.folders.find((item) => item.id === folderId));
   const sets = useFlashcardStore((state) => state.sets);
   const cards = useFlashcardStore((state) => state.cards);
   const selectSourceCards = useCallback(
-    (state: { cards: Card[]; sets: CardSet[] }) =>
-      folderId !== undefined
+    (state: { cards: Card[]; sets: CardSet[] }) => {
+      if (todayKey !== undefined) {
+        const byId = new Map(state.cards.map((card) => [card.id, card]));
+        return todayKey.split('\n').map((id) => byId.get(id)).filter((card): card is Card => Boolean(card));
+      }
+      return folderId !== undefined
         ? selectFolderCards(state, folderId)
-        : selectSetCards(state, setId ?? ''),
-    [setId, folderId]
+        : selectSetCards(state, setId ?? '');
+    },
+    [setId, folderId, todayKey]
   );
+  // Today's bundle keeps its picked order; sets and folders use the card order.
+  const ordered = useCallback((list: Card[]) => (todayKey !== undefined ? list : sortCardsByOrder(list)), [todayKey]);
   const setCards = useMemo(
     () => selectSourceCards({ cards, sets }),
     [cards, sets, selectSourceCards]
@@ -156,7 +170,7 @@ export const useStudySession = ({
   // 세트 학습의 onlyDifficult는 '익숙함'이 아닌 카드만 고르고, 없으면 전체로 시작합니다. 폴더 학습은 항상 전체입니다.
   const initSession = useCallback(
     (onlyDifficultCards = onlyDifficult, shouldShuffle = shuffle, resetRound = false) => {
-      const storeCards = sortCardsByOrder(selectSourceCards(useFlashcardStore.getState()));
+      const storeCards = ordered(selectSourceCards(useFlashcardStore.getState()));
       let targetCards = storeCards;
       if (onlyDifficultCards && folderId === undefined) {
         const difficult = storeCards.filter(
@@ -166,19 +180,19 @@ export const useStudySession = ({
       }
       applySession(targetCards, shouldShuffle, resetRound);
     },
-    [folderId, onlyDifficult, selectSourceCards, shuffle, applySession]
+    [folderId, onlyDifficult, selectSourceCards, shuffle, applySession, ordered]
   );
 
   // 세션 진입 시 (또는 세트/모드 변경 시) 1회만 초기화하여 학습 중 store 변경으로 인한 리셋 방지
   const lastInitParamsRef = useRef<string>('');
 
   useEffect(() => {
-    const currentParamKey = JSON.stringify([setId, folderId, shuffle, onlyDifficult]);
+    const currentParamKey = JSON.stringify([setId, folderId, todayKey, shuffle, onlyDifficult]);
     if (setCards.length > 0 && lastInitParamsRef.current !== currentParamKey) {
       lastInitParamsRef.current = currentParamKey;
       initSession(onlyDifficult, shuffle, true);
     }
-  }, [setId, folderId, shuffle, onlyDifficult, setCards.length, initSession]);
+  }, [setId, folderId, todayKey, shuffle, onlyDifficult, setCards.length, initSession]);
 
   useEffect(() => {
     setCurrentIndex((index) => Math.min(index, Math.max(0, sessionCards.length - 1)));
@@ -225,14 +239,14 @@ export const useStudySession = ({
   // 다시 볼 카드만으로 다음 라운드를 시작합니다.
   const handleRestartAgain = useCallback(() => {
     const marked = new Set(againIds);
-    const storeCards = sortCardsByOrder(selectSourceCards(useFlashcardStore.getState()));
+    const storeCards = ordered(selectSourceCards(useFlashcardStore.getState()));
     applySession(
       storeCards.filter((card) => marked.has(card.id)),
       shuffle,
       false
     );
     setRound((r) => r + 1);
-  }, [againIds, selectSourceCards, shuffle, applySession]);
+  }, [againIds, selectSourceCards, shuffle, applySession, ordered]);
 
   // 전체 카드 다시 학습 (모달에서 전체 재학습 선택 시)
   const handleRestartAll = useCallback(() => {

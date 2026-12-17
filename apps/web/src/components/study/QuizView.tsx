@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, Check, Layers, RotateCcw, X } from 'lucide-react';
 import { buildQuiz, canBuildQuiz, claimFirstAnswer, reconcileQuiz, type QuizQuestion } from '../../types';
-import { selectSetCards } from '../../store/cardSelectors';
+import { useFinishedOnce, useQuizSource, type TodaySource } from '../../hooks/useQuizSource';
 import { useFlashcardStore } from '../../store/useFlashcardStore';
 import { RichTextViewer } from '../editor/RichTextViewer';
 import { ImageWithSkeleton } from '../common/ImageWithSkeleton';
@@ -13,15 +13,18 @@ import { plainText } from '@flashcards/shared';
 import { cn } from '@/lib/utils';
 
 interface QuizViewProps {
-  setId: string;
+  setId?: string;
+  /** Today's bundle; replaces setId. */
+  today?: TodaySource;
   onExit: () => void;
+  /** Called once when the result screen first shows. */
+  onFinished?: () => void;
 }
 
 /** Multiple-choice test: the card's back is the question, and its front is picked among four. */
-export const QuizView: React.FC<QuizViewProps> = ({ setId, onExit }) => {
-  const cardSet = useFlashcardStore((state) => state.sets.find((item) => item.id === setId));
-  const cards = useFlashcardStore((state) => selectSetCards(state, setId));
-  const [questions, setQuestions] = useState<QuizQuestion[]>(() => buildQuiz(cards, quizFrontKey));
+export const QuizView: React.FC<QuizViewProps> = ({ setId, today, onExit, onFinished }) => {
+  const { title, cards, onlyIds: askIds, backLabel } = useQuizSource(setId, today);
+  const [questions, setQuestions] = useState<QuizQuestion[]>(() => buildQuiz(cards, quizFrontKey, { onlyIds: askIds }));
   const [index, setIndex] = useState(0);
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [round, setRound] = useState(1);
@@ -39,7 +42,7 @@ export const QuizView: React.FC<QuizViewProps> = ({ setId, onExit }) => {
   const wrong = live.filter((q) => answers[q.cardId] !== undefined && answers[q.cardId] !== q.cardId);
 
   const restart = (onlyIds?: string[]) => {
-    setQuestions(buildQuiz(cards, quizFrontKey, { onlyIds }));
+    setQuestions(buildQuiz(cards, quizFrontKey, { onlyIds: onlyIds ?? askIds }));
     setAnswers({});
     setIndex(0);
     setRound((value) => (onlyIds ? value + 1 : 1));
@@ -83,7 +86,9 @@ export const QuizView: React.FC<QuizViewProps> = ({ setId, onExit }) => {
     return () => window.removeEventListener('keydown', onKey);
   });
 
-  if (!cardSet)
+  useFinishedOnce(finished && live.length > 0, onFinished);
+
+  if (title === undefined)
     return (
       <div className="page-container">
         <EmptyState title="학습 세트를 찾을 수 없어요" action={<Button onClick={onExit}>돌아가기</Button>} />
@@ -96,7 +101,7 @@ export const QuizView: React.FC<QuizViewProps> = ({ setId, onExit }) => {
           icon={<Layers className="h-8 w-8 text-primary" />}
           title="테스트할 카드가 부족해요"
           description="앞면이 서로 다른 카드가 2장 이상 있어야 테스트를 만들 수 있어요."
-          action={<Button onClick={onExit}>세트로 돌아가기</Button>}
+          action={<Button onClick={onExit}>{backLabel}</Button>}
         />
       </div>
     );
@@ -110,7 +115,7 @@ export const QuizView: React.FC<QuizViewProps> = ({ setId, onExit }) => {
           <ResultRing percent={percent} label={`${correctCount}/${total}`} caption="정답" />
           <div className="flex flex-col items-center gap-1.5 text-center">
             <p className="text-label">
-              {cardSet.title} · 테스트 {round}회차
+              {title} · 테스트 {round}회차
             </p>
             <h1 className="page-title">{wrong.length ? '테스트를 마쳤어요' : '모두 맞혔어요!'}</h1>
             <p className="text-[13px] leading-5 text-muted-foreground">
@@ -168,7 +173,7 @@ export const QuizView: React.FC<QuizViewProps> = ({ setId, onExit }) => {
             전체 다시 풀기
           </Button>
           <Button variant="secondary" className="bg-card hover:bg-accent" onClick={onExit}>
-            세트로 돌아가기
+            {backLabel}
           </Button>
         </div>
       </div>
@@ -207,7 +212,7 @@ export const QuizView: React.FC<QuizViewProps> = ({ setId, onExit }) => {
       </header>
       <div className="flex items-center gap-2 px-5">
         <h1 className="text-label min-w-0 flex-1 truncate">
-          {cardSet.title} · 뜻 보고 고르기 · {round}회차
+          {title} · 뜻 보고 고르기 · {round}회차
         </h1>
         <span className="text-label text-success">정답 {correctCount}개</span>
       </div>

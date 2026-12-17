@@ -34,6 +34,11 @@ const QuizView = lazy(() =>
     default: module.QuizView,
   }))
 );
+const TodaySession = lazy(() =>
+  import('./components/study/TodaySession').then((module) => ({
+    default: module.TodaySession,
+  }))
+);
 const StudyView = lazy(() =>
   import('./components/study/StudyView').then((module) => ({
     default: module.StudyView,
@@ -167,7 +172,12 @@ export const App: React.FC = () => {
 
   const readyView = status === 'ready' ? routeView : null;
   // Study is immersive like the mobile app; the editor brings its own header.
-  const immersive = readyView?.type === 'study' || readyView?.type === 'folder-study' || readyView?.type === 'quiz';
+  const immersive =
+    readyView?.type === 'study' ||
+    readyView?.type === 'folder-study' ||
+    readyView?.type === 'quiz' ||
+    readyView?.type === 'today-study' ||
+    readyView?.type === 'today-quiz';
   const showNavbar = !immersive && readyView?.type !== 'edit-set';
   const showBottomNavigation = Boolean(readyView && isTabRoot(readyView));
 
@@ -360,6 +370,18 @@ export const App: React.FC = () => {
                   key={`${location.pathname}:${location.search}`}
                   setId={readyView.setId}
                   onExit={() => navigateSet(readyView.setId)}
+                />
+              )}
+
+              {(readyView?.type === 'today-study' || readyView?.type === 'today-quiz') && (
+                <TodaySession
+                  key={`${location.pathname}:${location.search}`}
+                  bundle={readyView.bundle}
+                  step={readyView.type === 'today-study' ? 'study' : 'quiz'}
+                  mode={readyView.type === 'today-quiz' ? readyView.mode : undefined}
+                  onExit={navigateHome}
+                  onQuiz={() => navigate(viewUrl({ type: 'today-quiz', bundle: readyView.bundle }), { replace: true })}
+                  onEditSet={(setId) => navigateEditSet(setId)}
                 />
               )}
 
