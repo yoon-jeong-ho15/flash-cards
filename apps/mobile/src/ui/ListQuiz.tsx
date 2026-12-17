@@ -85,7 +85,7 @@ export function ListQuiz({ setId, onExit }: { setId: string; onExit: () => void 
     return (
       <NoticeDialog
         title="테스트할 카드가 부족해요"
-        message="뒷면에 '-'로 시작하는 목록이 있는 카드가 여러 장 있어야 테스트를 만들 수 있어요."
+        message="뒷면에 항목을 한 줄씩 적은 카드가 여러 장 있어야 테스트를 만들 수 있어요."
         buttons={[{ text: "세트로 돌아가기", onPress: onExit }]}
       />
     );

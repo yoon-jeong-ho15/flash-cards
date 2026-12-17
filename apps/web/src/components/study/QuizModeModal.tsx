@@ -24,8 +24,8 @@ const OPTIONS = [
     mode: 'list',
     Icon: ListTodo,
     label: '항목 모두 고르기',
-    description: "앞면을 보고 뒷면의 '-' 항목을 모두 골라요.",
-    unavailable: "뒷면에 '-' 목록이 있는 카드가 여러 장 필요해요.",
+    description: '앞면을 보고 뒷면의 항목을 모두 골라요.',
+    unavailable: '뒷면에 항목을 한 줄씩 적은 카드가 여러 장 필요해요.',
   },
 ] as const;
 

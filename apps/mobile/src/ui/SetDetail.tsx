@@ -441,14 +441,14 @@ export function SetDetail({
             onPress={() => startQuiz("choice")}
           />
           <Button
-            title="항목 모두 고르기 · 앞면 보고 '-' 항목 고르기"
+            title="항목 모두 고르기 · 앞면 보고 항목 고르기"
             icon="listTodo"
             tone="secondary"
             disabled={!quizModes.list}
             onPress={() => startQuiz("list")}
           />
           {!quizModes.list && (
-            <Text style={s.muted}>항목 고르기는 뒷면에 '-'로 시작하는 목록이 있는 카드가 여러 장 필요해요.</Text>
+            <Text style={s.muted}>항목 고르기는 뒷면에 항목을 한 줄씩 적은 카드가 여러 장 필요해요.</Text>
           )}
         </Dialog>
       )}

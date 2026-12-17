@@ -87,7 +87,11 @@ export interface MissingCardSyncInput {
 
 export type MissingCardSyncDecision = 'remove' | 'preserve-copy';
 
-/** Decides whether a remotely missing card should be removed locally or preserved as a new unsent copy. */
+/**
+ * Decides whether a remotely missing card should be removed locally or preserved as a new unsent copy.
+ * `currentLearnedOnly` keeps its historical name: it now means the card is queued as a progress-only
+ * (familiarity) write.
+ */
 export function decideMissingCardSync({
   sameRevision,
   currentLearnedOnly,
@@ -105,7 +109,11 @@ export interface CardLearnedFollowUpInput {
   currentContentRevision?: number;
 }
 
-/** Decides whether a card edited during a confirmed body write only needs a learned-state follow-up. */
+/**
+ * Decides whether a card changed during a confirmed body write only needs a progress-only follow-up
+ * (familiarity/familiarityAt), not another full write. The name and the `*LearnedOnly` inputs keep
+ * their historical wording so stored queues and callers stay compatible.
+ */
 export function shouldPromoteCardToLearnedOnly({
   sameRevision,
   sentLearnedOnly,

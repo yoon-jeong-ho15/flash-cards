@@ -120,7 +120,6 @@ export interface CardSlice {
   ) => Promise<string>;
   /** Applies one quiz answer to the card's score. A missing card is left alone. */
   recordFamiliarity: (id: string, event: FamiliarityEvent, hasListItems: boolean) => Promise<void>;
-  /** @deprecated removed in a later task */
   resetSetProgress: (setId: string) => Promise<void>;
 }
 

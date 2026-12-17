@@ -111,7 +111,7 @@ export const ListQuizView: React.FC<ListQuizViewProps> = ({ setId, onExit }) => 
         <EmptyState
           icon={<Layers className="h-8 w-8 text-primary" />}
           title="테스트할 카드가 부족해요"
-          description="뒷면에 '-'로 시작하는 목록이 있는 카드가 여러 장 있어야 테스트를 만들 수 있어요."
+          description="뒷면에 항목을 한 줄씩 적은 카드가 여러 장 있어야 테스트를 만들 수 있어요."
           action={<Button onClick={onExit}>세트로 돌아가기</Button>}
         />
       </div>

@@ -12,7 +12,7 @@ export function quizFrontKey(card: Pick<Card, 'termRichText' | 'frontImageUrl'>)
 }
 
 const itemsByCard = new WeakMap<Card, string[]>();
-/** The '-' items of a card's back, for the "pick every item" test. Cached per card object, which edits replace. */
+/** The list items of a card's back (see `listItems`), for the "pick every item" test. Cached per card object, which edits replace. */
 export function cardListItems(card: Card): string[] {
   let items = itemsByCard.get(card);
   if (!items) itemsByCard.set(card, (items = listItems(richTextLines(card.definitionRichText, richTextToText))));
