@@ -64,6 +64,21 @@ test('recordFamiliarity scores the card, stamps the time, and queues a progress-
   assert.equal(h.store.getState().cards.find(item => item.id === 'c2').familiarity, undefined);
 });
 
+test('familiarityAt is the last answer time: it moves even when the score stays the same', async () => {
+  const h = createHarness();
+  h.navigator.onLine = false;
+  const snapshot = seed.snapshot();
+  snapshot.cards = snapshot.cards.map(({ learned, ...card }) =>
+    card.id === 'c1' ? { ...card, familiarity: 0, familiarityAt: 1 } : card);
+  h.storage.set('flashcards_account_v1:user:a', JSON.stringify(snapshot));
+  h.store.getState().setUser({ uid: 'a' });
+  await h.store.getState().recordFamiliarity('c1', { kind: 'choice', correct: false }, false);
+  const card = h.store.getState().cards.find(item => item.id === 'c1');
+  assert.equal(card.familiarity, 0, 'a wrong answer at 0 stays at 0');
+  assert.ok(card.familiarityAt > 1, 'but the answer time is stamped');
+  assert.ok(h.store.getState().pendingSync.cardIds.includes('c1'), 'and synced');
+});
+
 test('updateCard with only progress fields queues a progress-only write', async () => {
   const h = createHarness();
   h.navigator.onLine = false;

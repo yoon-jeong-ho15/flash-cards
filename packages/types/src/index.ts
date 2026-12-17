@@ -18,7 +18,7 @@ export interface Card {
   backImageUrl?: string;      // 뒷면 첨부 이미지 (URL 또는 Base64)
   imageUrl?: string;          // 기존 첨부 이미지 (하위 호환용 뒷면 이미지)
   familiarity?: number;       // 친숙도 점수 0-100 (없으면 미평가)
-  familiarityAt?: number;     // 점수를 마지막으로 바꾼 시각(ms)
+  familiarityAt?: number;     // 퀴즈에서 마지막으로 답한 시각(ms). 점수가 그대로여도 답하면 갱신된다.
   /** Opaque version of the last confirmed cloud content. Legacy cards omit it. */
   contentVersion?: string;
 }

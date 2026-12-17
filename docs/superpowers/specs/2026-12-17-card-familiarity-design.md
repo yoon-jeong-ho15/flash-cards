@@ -90,7 +90,7 @@ averageFamiliarity(cards): number   // 미평가는 0으로 계산
 - **퀴즈 공통:** 한 퀴즈 세션에서 카드마다 첫 답만 반영한다. "틀린 문제 다시 풀기"와 "전체 다시 풀기"는 방금 정답을 본 직후라 반영하지 않는다. 퀴즈 화면을 나갔다가 다시 들어오면 새 세션이다.
 - **저장 실패:** 점수 저장이 실패하면 지금 `setCardLearned` 실패를 다루는 방식과 같이 처리한다. 웹은 진행하지 않고, 모바일은 오류를 보여준다.
 
-스토어 API는 `setCardLearned`(웹)와 `setLearned`(모바일)를 `recordFamiliarity(cardId, event, hasListItems)`로 바꾼다. 퀴즈 화면이 그 카드의 `hasListItems`를 넘기고, 스토어는 현재 점수에 `applyFamiliarity`를 적용하고 `familiarityAt = Date.now()`를 넣는다. 학습하기는 이 API를 부르지 않는다.
+스토어 API는 `setCardLearned`(웹)와 `setLearned`(모바일)를 `recordFamiliarity(cardId, event, hasListItems)`로 바꾼다. 퀴즈 화면이 그 카드의 `hasListItems`를 넘기고, 스토어는 현재 점수에 `applyFamiliarity`를 적용하고 `familiarityAt = Date.now()`를 넣는다. `familiarityAt`은 "점수가 바뀐 시각"이 아니라 "마지막으로 답한 시각"이다. 상한에서 또 맞히거나 0점에서 또 틀려 점수가 그대로여도 갱신한다(오늘의 학습에서 오래 안 본 카드를 고를 때 쓴다). 학습하기는 이 API를 부르지 않는다.
 
 ## 화면 변경 (`learned`를 대신하는 것)
 
