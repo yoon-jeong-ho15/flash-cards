@@ -87,7 +87,7 @@ averageFamiliarity(cards): number   // 미평가는 0으로 계산
   - 표시는 라운드 끝의 "다시 볼게요 누른 카드만 다시 학습"에만 쓴다. 누르지 않고 넘긴 카드는 다시 볼 카드가 아니다.
 - **4지선다 (웹 `QuizView`, 모바일 `Quiz.tsx`):** 문제에 답하는 순간 `choice` 이벤트를 반영한다.
 - **리스트 고르기 (웹 `ListQuizView`, 모바일 `ListQuiz.tsx`):** 제출하는 순간 `list` 이벤트를 반영한다.
-- **퀴즈 공통:** 한 퀴즈 세션에서 카드마다 첫 답만 반영한다. "틀린 문제 다시 풀기" 라운드는 방금 정답을 본 직후라 반영하지 않는다.
+- **퀴즈 공통:** 한 퀴즈 세션에서 카드마다 첫 답만 반영한다. "틀린 문제 다시 풀기"와 "전체 다시 풀기"는 방금 정답을 본 직후라 반영하지 않는다. 퀴즈 화면을 나갔다가 다시 들어오면 새 세션이다.
 - **저장 실패:** 점수 저장이 실패하면 지금 `setCardLearned` 실패를 다루는 방식과 같이 처리한다. 웹은 진행하지 않고, 모바일은 오류를 보여준다.
 
 스토어 API는 `setCardLearned`(웹)와 `setLearned`(모바일)를 `recordFamiliarity(cardId, event, hasListItems)`로 바꾼다. 퀴즈 화면이 그 카드의 `hasListItems`를 넘기고, 스토어는 현재 점수에 `applyFamiliarity`를 적용하고 `familiarityAt = Date.now()`를 넣는다. 학습하기는 이 API를 부르지 않는다.
