@@ -33,11 +33,6 @@ export const ShortcutBadge: React.FC<ShortcutBadgeProps> = ({ className }) => {
       </div>
 
       <div className="flex items-center gap-1.5">
-        <kbd className={kbdClass}>↵ Enter</kbd>
-        <span>기억한 표시</span>
-      </div>
-
-      <div className="flex items-center gap-1.5">
         <kbd className={kbdClass}>E</kbd>
         <span>카드 수정</span>
       </div>
