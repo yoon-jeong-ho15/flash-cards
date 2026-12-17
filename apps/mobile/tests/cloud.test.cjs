@@ -74,19 +74,27 @@ test('readCard maps learned:true to 75 and null familiarity to unrated, and neve
   for (const item of Object.values(cards)) assert.equal('learned' in item, false);
 });
 
-test('card writes send scores or deleteField, never null, and always delete learned', async () => {
+test('card writes send a locally changed score or deleteField, never null, and otherwise leave score fields out', async () => {
   const { cloud, context } = await fixture();
   const cards = [
     { id: 'rated', setId: 's', termRichText: '', definitionRichText: '', familiarity: 16, familiarityAt: 9, learned: true },
-    { id: 'unrated', setId: 's', termRichText: '', definitionRichText: '', learned: false },
+    { id: 'reset', setId: 's', termRichText: '', definitionRichText: '', learned: false },
+    { id: 'stale', setId: 's', termRichText: '', definitionRichText: '', familiarity: 30, familiarityAt: 4, learned: true },
+    { id: 'unrated', setId: 's', termRichText: '', definitionRichText: '' },
   ];
   await cloud.push('a', { folders: [], sets: [], cards, outbox: {
-    'cards:rated': { kind: 'cards', id: 'rated', revision: 1, deleted: false },
+    'cards:rated': { kind: 'cards', id: 'rated', revision: 1, deleted: false, progressChanged: true },
+    'cards:reset': { kind: 'cards', id: 'reset', revision: 1, deleted: false, progressChanged: true },
+    'cards:stale': { kind: 'cards', id: 'stale', revision: 1, deleted: false },
     'cards:unrated': { kind: 'cards', id: 'unrated', revision: 1, deleted: false },
   } }, () => true);
-  const [rated, unrated] = context.batches[0].map(operation => operation.data);
+  const [rated, reset, stale, unrated] = context.batches[0].map(operation => operation.data);
   assert.equal(rated.familiarity, 16); assert.equal(rated.familiarityAt, 9); assert.equal(rated.learned, DELETE_FIELD);
-  for (const field of ['familiarity', 'familiarityAt', 'learned']) assert.equal(unrated[field], DELETE_FIELD, field);
+  for (const field of ['familiarity', 'familiarityAt', 'learned']) {
+    assert.equal(reset[field], DELETE_FIELD, field);
+    assert.equal(field in stale, false, field);
+    assert.equal(field in unrated, false, field);
+  }
 });
 
 test('SHA-256 paths reuse objects across pushes and isolate accounts; only object-not-found permits upload', async () => {

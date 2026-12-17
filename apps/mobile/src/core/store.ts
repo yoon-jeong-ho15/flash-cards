@@ -24,6 +24,7 @@ const withSetId = (card: Card & { deckId?: string }): Card => {
   return { ...rest, setId: rest.setId ?? deckId ?? '' };
 };
 const isProgressField = (key: string) => (PROGRESS_FIELDS as readonly string[]).includes(key);
+const hasScore = (card: Card) => card.familiarity !== undefined || card.familiarityAt !== undefined;
 // Stored cards may predate familiarity: a legacy learned flag without a score reads as 75.
 // The legacy flag is dropped from the in-memory card.
 const readStoredCard = (stored: Card & { deckId?: string }): Card => {
@@ -129,8 +130,12 @@ export class FlashcardStore {
               if (sameContent && (!queued || queued.learnedOnly)) operation.learnedOnly = true;
               else if (sameContent && queued) operation.contentRevision = queued.contentRevision ?? queued.revision;
               else operation.contentRevision = revision;
+              if (queued?.progressChanged || cardChange === 'progress' || !sameProgress(oldCard, card)) {
+                operation.progressChanged = true;
+              }
             } else {
               operation.contentRevision = revision;
+              if (queued?.progressChanged || hasScore(item as Card)) operation.progressChanged = true;
             }
           }
           outbox[key] = operation;
@@ -359,8 +364,11 @@ export class FlashcardStore {
                     cards = cards.filter(card => card.id !== operation.id);
                   } else {
                     const id = `card-${this.uuid()}`;
+                    const original = cards.find(card => card.id === operation.id);
                     cards = cards.map(card => card.id === operation.id ? { ...card, id, contentVersion: undefined } : card);
-                    outbox[`cards:${id}`] = { ...current, id, contentRevision: current.revision, writeState: 'unsent' };
+                    // The copy is a new document: it carries the local score.
+                    outbox[`cards:${id}`] = { ...current, id, contentRevision: current.revision, writeState: 'unsent',
+                      ...(original && hasScore(original) ? { progressChanged: true as const } : {}) };
                   }
                   delete outbox[key];
                 } else if (current.revision === operation.revision) delete outbox[key];
@@ -384,6 +392,16 @@ export class FlashcardStore {
                     ...(current.writeState === 'attempted' ? { writeState: 'existing' as const } : {}) };
                 } else if (current.writeState === 'attempted' && !operation.deleted) {
                   outbox[key] = { ...current, writeState: 'existing' };
+                }
+                const queued = outbox[key];
+                if (outcome === 'written' && queued?.progressChanged && (operation.progressChanged || operation.learnedOnly)) {
+                  // The confirmed write carried the score. Unless it changed since, the server has it.
+                  const card = cards.find(item => item.id === operation.id);
+                  const sentCard = sent.cards.find(item => item.id === operation.id);
+                  if (card && sentCard && sameProgress(card, sentCard)) {
+                    const { progressChanged: _sent, ...rest } = queued;
+                    outbox[key] = rest;
+                  }
                 }
               }
               await this.persist({ ...next, cards, outbox, cardConflicts }, uid);

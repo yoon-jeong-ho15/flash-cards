@@ -140,10 +140,18 @@ export const cloud: Transport = {
           for (const key of operation.kind === 'cards' ? ['frontImageUrl', 'backImageUrl', 'imageUrl'] : ['description']) data[key] ??= null;
           for (const key of Object.keys(data)) if (data[key] === undefined) data[key] = null;
           if (operation.kind === 'cards') {
-            // Never store a null score: an unrated card has no score fields, and learned is retired.
-            data.familiarity = (item as Card).familiarity ?? deleteField();
-            data.familiarityAt = (item as Card).familiarityAt ?? deleteField();
-            data.learned = deleteField();
+            if (operation.progressChanged) {
+              // Never store a null score: an unrated card has no score fields, and learned is retired.
+              data.familiarity = (item as Card).familiarity ?? deleteField();
+              data.familiarityAt = (item as Card).familiarityAt ?? deleteField();
+              data.learned = deleteField();
+            } else {
+              // This device did not change the score: leave the server's score (and a legacy
+              // learned flag it may still read as 75) untouched.
+              delete data.familiarity;
+              delete data.familiarityAt;
+              delete data.learned;
+            }
             const base = (item as Card).contentVersion ?? null;
             const version = randomUUID();
             cardVersions.set(`cards:${operation.id}`, { id: operation.id, base, version });

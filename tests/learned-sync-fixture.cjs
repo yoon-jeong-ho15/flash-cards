@@ -519,18 +519,85 @@ function registerLearnedSyncTests(fixture) {
     assert.equal(h.status(), 'synced');
   });
 
-  test('a full write of an unrated card deletes the score fields instead of sending null', async () => {
+  test('a full write of an unrated card leaves the score fields out instead of deleting them', async () => {
     const h = await fixture();
-    await h.edit('c1', '<p>edited while unrated</p>');
+    // Another device rated the card, and the server still has a legacy flag on c2.
+    h.server.cards.set('c1', { ...h.server.cards.get('c1'), familiarity: 45, familiarityAt: 3 });
+    h.server.cards.set('c2', { ...h.server.cards.get('c2'), learned: true });
+    await h.edit('c1', '<p>edited while unrated here</p>');
+    await h.edit('c2', '<p>edited legacy card</p>');
     await h.connect();
 
-    const writes = h.server.writes.filter(write => write.id === 'c1');
-    assert.deepEqual(writes.map(write => write.kind), ['set']);
-    for (const field of ['familiarity', 'familiarityAt', 'learned']) {
-      assert.equal(writes[0].data[field], DELETE_FIELD, field);
-      assert.equal(field in h.server.cards.get('c1'), false, field);
+    for (const id of ['c1', 'c2']) {
+      const writes = h.server.writes.filter(write => write.id === id);
+      assert.deepEqual(writes.map(write => write.kind), ['set']);
+      for (const field of ['familiarity', 'familiarityAt', 'learned']) {
+        assert.equal(field in writes[0].data, false, `${id} ${field}`);
+      }
     }
-    assert.equal(h.server.cards.get('c1').termRichText, '<p>edited while unrated</p>');
+    assert.equal(h.server.cards.get('c1').termRichText, '<p>edited while unrated here</p>');
+    assert.equal(h.server.cards.get('c1').familiarity, 45);
+    assert.equal(h.server.cards.get('c2').learned, true);
+    // The pull after the write applies the remote scores locally.
+    assert.equal(h.cards().find(card => card.id === 'c1').familiarity, 45);
+    assert.equal(h.cards().find(card => card.id === 'c1').familiarityAt, 3);
+    assert.equal(h.cards().find(card => card.id === 'c2').familiarity, 75);
+  });
+
+  test('a content edit keeps a score recorded on another device after this device already synced its own', async () => {
+    const h = await fixture();
+    await h.rate('c1', true);
+    await h.connect();
+    assertRated(h.server.cards.get('c1'));
+    // Another device answers later; this device still holds its own, older score.
+    h.server.cards.set('c1', { ...h.server.cards.get('c1'), familiarity: 45, familiarityAt: 99 });
+    await h.edit('c1', '<p>typo fixed</p>');
+    await h.flush();
+
+    const [, contentWrite, ...rest] = h.server.writes.filter(write => write.id === 'c1');
+    assert.equal(contentWrite.kind, 'set');
+    assert.deepEqual(rest, []);
+    for (const field of ['familiarity', 'familiarityAt', 'learned']) {
+      assert.equal(field in contentWrite.data, false, field);
+    }
+    assert.equal(h.server.cards.get('c1').termRichText, '<p>typo fixed</p>');
+    assert.equal(h.server.cards.get('c1').familiarity, 45);
+    assert.equal(h.server.cards.get('c1').familiarityAt, 99);
+    assert.equal(h.pending('c1'), false);
+
+    await h.connect();
+    assert.equal(h.cards().find(card => card.id === 'c1').familiarity, 45);
+  });
+
+  test('a content edit after a new local answer carries the new local score', async () => {
+    const h = await fixture();
+    await h.rate('c1', true);
+    await h.connect();
+    await h.rate('c1', true);
+    await h.edit('c1', '<p>edited after answering again</p>');
+    await h.flush();
+
+    const writes = h.server.writes.filter(write => write.id === 'c1');
+    const local = h.cards().find(card => card.id === 'c1');
+    assert.equal(local.familiarity, 29);
+    // Mobile syncs after each change while online, so it may confirm the second answer as
+    // its own update first. Otherwise the content write must carry the unsent score.
+    const [contentWrite] = writes.filter(write => write.kind === 'set');
+    if (writes.filter(write => write.kind === 'update').length === 1) {
+      assert.equal(contentWrite.data.familiarity, local.familiarity);
+      assert.equal(contentWrite.data.familiarityAt, local.familiarityAt);
+      assert.equal(contentWrite.data.learned, DELETE_FIELD);
+    } else assert.equal('familiarity' in contentWrite.data, false);
+    assert.deepEqual(writes.filter(write => write.kind === 'set').length, 1);
+    assert.equal(h.server.cards.get('c1').familiarity, local.familiarity);
+    assert.equal(h.pending('c1'), false);
+
+    // Once confirmed, a later content edit no longer sends the score.
+    await h.edit('c1', '<p>second edit</p>');
+    await h.flush();
+    const last = h.server.writes.filter(write => write.id === 'c1').at(-1);
+    assert.equal(last.kind, 'set');
+    assert.equal('familiarity' in last.data, false);
   });
 
   test('recordFamiliarity on a deleted card is a no-op', async () => {

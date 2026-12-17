@@ -13,6 +13,12 @@ export interface PendingSync {
    * omit this and retain full writes.
    */
   learnedOnlyCardIds?: string[];
+  /**
+   * Cards whose score this device changed since its last confirmed write. A full
+   * write carries familiarity/familiarityAt only for these, so a content edit never
+   * overwrites a score recorded on another device. Older snapshots omit this.
+   */
+  progressChangedCardIds?: string[];
   /** Revision of the latest non-progress edit for cards queued as full writes. */
   cardContentVersions?: Record<string, number>;
   /** Keyed by collection:id. An absent entry in a legacy queue is unknown. */

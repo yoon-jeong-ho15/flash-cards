@@ -110,6 +110,7 @@ export const flashcardService = {
       card?: { id: string; base: string | null; version: string };
     }> = [];
     const learnedOnlyIds = new Set(snapshot.pendingSync.learnedOnlyCardIds);
+    const progressChangedIds = new Set(snapshot.pendingSync.progressChangedCardIds);
     const individualWrites: Array<() => Promise<SyncWriteResult>> = [];
     const missingDeletes: string[] = [];
     const active = () => isActive() && auth?.currentUser?.uid === userId;
@@ -152,11 +153,17 @@ export const flashcardService = {
             data[key] ??= null;
           }
           for (const key of Object.keys(data)) if (data[key] === undefined) data[key] = null;
-          if (kind === 'cards') {
+          if (kind === 'cards' && progressChangedIds.has(item.id)) {
             // Never store a null score: an unrated card has no score fields, and learned is retired.
             data.familiarity = (item as Card).familiarity ?? deleteField();
             data.familiarityAt = (item as Card).familiarityAt ?? deleteField();
             data.learned = deleteField();
+          } else if (kind === 'cards') {
+            // This device did not change the score: leave the server's score (and a legacy
+            // learned flag it may still read as 75) untouched.
+            delete data.familiarity;
+            delete data.familiarityAt;
+            delete data.learned;
           }
           const card = kind === 'cards' ? {
             id: item.id, base: (item as Card).contentVersion ?? null, version: crypto.randomUUID(),

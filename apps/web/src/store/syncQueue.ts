@@ -12,6 +12,7 @@ export const collections = [
 ] as const;
 
 const isProgressField = (key: string) => (PROGRESS_FIELDS as readonly string[]).includes(key);
+const hasScore = (card: Card) => card.familiarity !== undefined || card.familiarityAt !== undefined;
 
 export function enqueueChanges(before: AccountData, after: AccountData, pending: PendingSync,
   versions: Record<string, number>, revision: number, cardChange?: 'progress') {
@@ -19,6 +20,7 @@ export function enqueueChanges(before: AccountData, after: AccountData, pending:
   const nextVersions = { ...versions };
   const writeStates = { ...pending.writeStates };
   const learnedOnly = new Set(pending.learnedOnlyCardIds);
+  const progressChanged = new Set(pending.progressChangedCardIds);
   const refreshImages = new Set(pending.refreshImageCardIds);
   const cardContentVersions = { ...pending.cardContentVersions };
   for (const [collection, upserts, deletes] of collections) {
@@ -36,6 +38,9 @@ export function enqueueChanges(before: AccountData, after: AccountData, pending:
         const sameContent = oldCard && (Object.keys({ ...oldCard, ...card }) as (keyof Card)[])
           .every(key => isProgressField(key) || Object.is(oldCard[key], card[key]));
         if (sameContent && sameProgress(oldCard, card) && cardChange !== 'progress') continue;
+        if (oldCard ? cardChange === 'progress' || !sameProgress(oldCard, card) : hasScore(card)) {
+          progressChanged.add(item.id);
+        }
         if (sameContent && (!updated.has(item.id) || learnedOnly.has(item.id))) {
           learnedOnly.add(item.id);
           delete cardContentVersions[item.id];
@@ -62,6 +67,7 @@ export function enqueueChanges(before: AccountData, after: AccountData, pending:
       if (newIds.has(id)) continue;
       if (collection === 'cards') {
         learnedOnly.delete(id);
+        progressChanged.delete(id);
         refreshImages.delete(id);
         delete cardContentVersions[id];
       }
@@ -82,6 +88,7 @@ export function enqueueChanges(before: AccountData, after: AccountData, pending:
     next[deletes] = [...removed];
   }
   next.learnedOnlyCardIds = [...learnedOnly];
+  if (progressChanged.size || pending.progressChangedCardIds) next.progressChangedCardIds = [...progressChanged];
   next.writeStates = writeStates;
   if (Object.keys(cardContentVersions).length) next.cardContentVersions = cardContentVersions;
   else delete next.cardContentVersions;
@@ -139,6 +146,10 @@ export function acknowledge(current: PendingSync, versions: Record<string, numbe
   }
   const learnedOnly = new Set(current.learnedOnlyCardIds);
   pendingSync.learnedOnlyCardIds = pendingSync.cardIds.filter(id => learnedOnly.has(id));
+  if (current.progressChangedCardIds) {
+    const progressChanged = new Set(current.progressChangedCardIds);
+    pendingSync.progressChangedCardIds = pendingSync.cardIds.filter(id => progressChanged.has(id));
+  }
   pendingSync.writeStates = writeStates;
   return { pendingSync, pendingVersions };
 }
@@ -150,6 +161,9 @@ export function applyWriteResults(latest: AccountSnapshot, sent: AccountSnapshot
   const versions = { ...latest.pendingVersions };
   const pending = { ...latest.pendingSync, writeStates };
   const learnedOnly = new Set(pending.learnedOnlyCardIds);
+  const progressChanged = new Set(pending.progressChangedCardIds);
+  const sentProgress = new Set([...(sent.pendingSync.learnedOnlyCardIds ?? []),
+    ...(sent.pendingSync.progressChangedCardIds ?? [])]);
   const cardContentVersions = { ...pending.cardContentVersions };
   const refreshImages = new Set(pending.refreshImageCardIds);
   const confirmed = { ...EMPTY_PENDING_SYNC };
@@ -208,6 +222,9 @@ export function applyWriteResults(latest: AccountSnapshot, sent: AccountSnapshot
           } else {
             // Keep edits made during the request without recreating a remotely deleted ID.
             const copyId = `card-${crypto.randomUUID()}`;
+            const original = cards.find(card => card.id === id);
+            // The copy is a new document: it carries the local score.
+            if (original && hasScore(original)) progressChanged.add(copyId);
             cards = cards.map(card => card.id === id ? { ...card, id: copyId, contentVersion: undefined } : card);
             pending.cardIds = pending.cardIds.map(value => value === id ? copyId : value);
             versions[`cards:${copyId}`] = versions[key];
@@ -216,6 +233,7 @@ export function applyWriteResults(latest: AccountSnapshot, sent: AccountSnapshot
           }
           refreshImages.delete(id);
           learnedOnly.delete(id);
+          progressChanged.delete(id);
           delete cardContentVersions[id];
           delete versions[key];
           delete writeStates[key];
@@ -240,6 +258,12 @@ export function applyWriteResults(latest: AccountSnapshot, sent: AccountSnapshot
           learnedOnly.add(id);
           delete cardContentVersions[id];
         }
+        if (field === 'cardIds' && outcome === 'written' && sentProgress.has(id) && progressChanged.has(id)) {
+          // The confirmed write carried the score. Unless it changed since, the server has it.
+          const card = cards.find(item => item.id === id);
+          const sentCard = sentCards.get(id);
+          if (card && sentCard && sameProgress(card, sentCard)) progressChanged.delete(id);
+        }
         ids.push(id);
       }
       confirmed[field] = ids;
@@ -247,6 +271,7 @@ export function applyWriteResults(latest: AccountSnapshot, sent: AccountSnapshot
   }
   if (refreshImages.size || pending.refreshImageCardIds) pending.refreshImageCardIds = [...refreshImages];
   if (learnedOnly.size || pending.learnedOnlyCardIds) pending.learnedOnlyCardIds = [...learnedOnly];
+  if (progressChanged.size || pending.progressChangedCardIds) pending.progressChangedCardIds = [...progressChanged];
   const acknowledged = acknowledge(pending, versions, confirmed, sent.pendingVersions);
   const remainingCards = new Set(acknowledged.pendingSync.cardIds);
   for (const id of Object.keys(cardContentVersions)) {

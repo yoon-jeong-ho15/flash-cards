@@ -16,6 +16,12 @@ export interface Operation {
    * already stored on devices still load.
    */
   learnedOnly?: true;
+  /**
+   * This device changed the card's score since its last confirmed write. A full
+   * write carries familiarity/familiarityAt only then, so a content edit never
+   * overwrites a score recorded on another device.
+   */
+  progressChanged?: true;
   /** Missing on legacy operations, whose first transmission is unknown. */
   writeState?: 'unsent' | 'attempted' | 'existing';
 }
