@@ -4,21 +4,33 @@ import * as Haptics from 'expo-haptics';
 import React, { useMemo, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { buildQuiz, canBuildQuiz, claimFirstAnswer, reconcileQuiz, type QuizQuestion } from "@flashcards/types";
-import { cardListItems, orderedCards, plainText, quizFrontKey } from "../core/content";
-import { store, useStore } from "../platform/runtime";
+import { cardListItems, plainText, quizFrontKey } from "../core/content";
+import { store } from "../platform/runtime";
 import { Attachment, Button, NoticeDialog, showError } from "./kit";
 import { Icon } from "./Icon";
 import { CardPreview } from "./SetDetail";
 import { ResultRing } from "./Study";
+import { useFinishedOnce, useQuizSource } from "./useQuizSource";
+import type { TodaySource } from "./Study";
 
 /** Multiple-choice test: the card's back is the question, and its front is picked among four. */
-export function Quiz({ setId, onExit }: { setId: string; onExit: () => void }) {
+export function Quiz({
+  setId,
+  today,
+  onExit,
+  onFinished,
+}: {
+  setId?: string;
+  /** Today's bundle; replaces setId. */
+  today?: TodaySource;
+  onExit: () => void;
+  /** Called once when the result screen first shows. */
+  onFinished?: () => void;
+}) {
   const { colors, s } = useUI();
   const styles = useThemedStyles(createStyles);
-  const { sets, cards } = useStore();
-  const cardSet = sets.find((item) => item.id === setId);
-  const own = useMemo(() => orderedCards(cards, setId), [cards, setId]);
-  const [questions, setQuestions] = useState<QuizQuestion[]>(() => buildQuiz(own, quizFrontKey));
+  const { title, own, onlyIds: askIds, backLabel } = useQuizSource(setId, today);
+  const [questions, setQuestions] = useState<QuizQuestion[]>(() => buildQuiz(own, quizFrontKey, { onlyIds: askIds }));
   const [index, setIndex] = useState(0);
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [round, setRound] = useState(1);
@@ -35,7 +47,7 @@ export function Quiz({ setId, onExit }: { setId: string; onExit: () => void }) {
   const wrong = live.filter((q) => answers[q.cardId] !== undefined && answers[q.cardId] !== q.cardId);
 
   const restart = (onlyIds?: string[]) => {
-    setQuestions(buildQuiz(own, quizFrontKey, { onlyIds }));
+    setQuestions(buildQuiz(own, quizFrontKey, { onlyIds: onlyIds ?? askIds }));
     setAnswers({});
     setIndex(0);
     setRound((value) => (onlyIds ? value + 1 : 1));
@@ -56,14 +68,16 @@ export function Quiz({ setId, onExit }: { setId: string; onExit: () => void }) {
     }
   };
 
-  if (!cardSet)
+  useFinishedOnce(finished && live.length > 0, onFinished);
+
+  if (title === undefined)
     return <NoticeDialog title="세트를 찾을 수 없어요" buttons={[{ text: "테스트 나가기", onPress: onExit }]} />;
   if (!canBuildQuiz(own, quizFrontKey) || !live.length)
     return (
       <NoticeDialog
         title="테스트할 카드가 부족해요"
         message="앞면이 서로 다른 카드가 2장 이상 있어야 테스트를 만들 수 있어요."
-        buttons={[{ text: "세트로 돌아가기", onPress: onExit }]}
+        buttons={[{ text: backLabel, onPress: onExit }]}
       />
     );
 
@@ -75,7 +89,7 @@ export function Quiz({ setId, onExit }: { setId: string; onExit: () => void }) {
         <View style={{ alignItems: "center", gap: 18 }}>
           <ResultRing percent={percent} label={`${correctCount}/${total}`} caption="정답" />
           <View style={{ alignItems: "center", gap: 6 }}>
-            <Text style={s.label}>{cardSet.title} · 테스트 {round}회차</Text>
+            <Text style={s.label}>{title} · 테스트 {round}회차</Text>
             <Text style={[s.title, { textAlign: "center" }]}>
               {wrong.length ? "테스트를 마쳤어요" : "모두 맞혔어요!"}
             </Text>
@@ -132,7 +146,7 @@ export function Quiz({ setId, onExit }: { setId: string; onExit: () => void }) {
             onPress={() => restart(wrong.map((q) => q.cardId))}
           />
           <Button title="전체 다시 풀기" icon="rotate" tone="secondary" onPress={() => restart()} />
-          <Button title="세트로 돌아가기" icon="back" tone="secondary" onPress={onExit} />
+          <Button title={backLabel} icon="back" tone="secondary" onPress={onExit} />
         </View>
       </ScrollView>
     );
@@ -161,7 +175,7 @@ export function Quiz({ setId, onExit }: { setId: string; onExit: () => void }) {
         </View>
         <View style={[s.row, styles.meta]}>
           <Text numberOfLines={1} style={[s.label, { flex: 1 }]}>
-            {cardSet.title} · 뜻 보고 고르기 · {round}회차
+            {title} · 뜻 보고 고르기 · {round}회차
           </Text>
           <Text numberOfLines={1} style={[s.label, { color: colors.success, flexShrink: 0 }]}>정답 {correctCount}개</Text>
         </View>
