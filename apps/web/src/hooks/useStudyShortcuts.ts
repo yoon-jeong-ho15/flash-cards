@@ -12,7 +12,6 @@ interface UseStudyShortcutsOptions {
   onFlip: () => void;
   onPrevious: () => void;
   onNext: () => void;
-  onToggleKnow: () => void;
   onExit: () => void;
 }
 
@@ -38,7 +37,6 @@ export const useStudyShortcuts = ({
   onFlip,
   onPrevious,
   onNext,
-  onToggleKnow,
   onExit,
 }: UseStudyShortcutsOptions) => {
   useEffect(() => {
@@ -74,9 +72,6 @@ export const useStudyShortcuts = ({
       } else if (e.key === 'ArrowRight') {
         e.preventDefault();
         onNext();
-      } else if (e.key === 'Enter') {
-        e.preventDefault();
-        onToggleKnow();
       } else if (e.key === 'e' || e.key === 'E') {
         e.preventDefault();
         if (canEdit) {
@@ -102,7 +97,6 @@ export const useStudyShortcuts = ({
     onFlip,
     onPrevious,
     onNext,
-    onToggleKnow,
-    onExit,
+      onExit,
   ]);
 };

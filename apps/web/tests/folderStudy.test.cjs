@@ -23,7 +23,8 @@ function folderSession() {
     id: `c${order + 1}`,
     setId,
     order,
-    learned: order === 0,
+    learned: undefined,
+    familiarity: order === 0 ? 80 : undefined,
   }));
   const storage = new Map([['flashcards_account_v1:guest', JSON.stringify(snapshot)]]);
   const h = createHarness({}, storage);
@@ -48,7 +49,7 @@ function folderSession() {
 
 const ids = (cards) => Array.from(cards, (card) => card.id);
 
-test('folder study shuffles every card across its sets exactly once, including learned cards', async () => {
+test('folder study shuffles every card across its sets exactly once, including familiar cards', async () => {
   const h = folderSession();
   try {
     const session = h.render();
@@ -56,9 +57,8 @@ test('folder study shuffles every card across its sets exactly once, including l
     assert.equal(session.isShuffle, true);
     assert.deepEqual(ids(session.sessionCards), ['c2', 'c3', 'c1']);
     assert.equal(session.sessionCardCount, 3);
-    assert.equal(session.masteredCount, 1);
-    assert.equal(session.remainingUnlearnedCount, 2);
-    assert.equal(h.store.getState().cards[0].learned, true);
+    assert.equal(session.againCount, 0);
+    assert.equal(h.store.getState().cards[0].familiarity, 80);
     assert.deepEqual(ids(h.store.getState().cards), ['c1', 'c2', 'c3', 'c4', 'c5', 'c6']);
   } finally {
     h.cleanup();
@@ -72,7 +72,12 @@ test('folder progress and edits update the original set without resetting the sh
     session.handleNext();
     session = h.render();
     assert.equal(session.currentCard.id, 'c3');
-    await session.handleToggleKnow();
+    session.handleAgain();
+    session = h.render();
+    assert.equal(session.currentIndex, 2);
+    session.handlePrevious();
+    session = h.render();
+    assert.equal(session.currentCard.id, 'c3');
     await session.handleUpdateCurrentCard({
       termRichText: 'edited',
       definitionRichText: 'new answer',
@@ -82,9 +87,9 @@ test('folder progress and edits update the original set without resetting the sh
     assert.deepEqual(ids(session.sessionCards), ['c2', 'c3', 'c1']);
     const edited = h.store.getState().cards.find((card) => card.id === 'c3');
     assert.equal(edited.setId, 's2');
-    assert.equal(edited.learned, true);
+    assert.equal(edited.familiarity, undefined);
     assert.equal(session.currentCard.termRichText, 'edited');
-    assert.equal(session.remainingUnlearnedCount, 1);
+    assert.equal(session.againCount, 1);
     await session.handleDeleteCurrentCard();
     session = h.render();
     assert.deepEqual(ids(session.sessionCards), ['c2', 'c1']);
@@ -168,15 +173,16 @@ test('study edit form saves image-only cards and rejects completely empty cards'
   }
 });
 
-test('folder restarts filter unlearned cards or reshuffle all cards from the current folder', async () => {
+test('folder restarts keep only again cards or reshuffle all cards from the current folder', async () => {
   const h = folderSession();
   try {
     let session = h.render();
-    await session.handleToggleKnow(); // c2
+    session.handleAgain(); // c2
     session = h.render();
-    session.handleRestartUnlearned();
+    assert.equal(session.againCount, 1);
+    session.handleRestartAgain();
     session = h.render();
-    assert.deepEqual(ids(session.sessionCards), ['c3']);
+    assert.deepEqual(ids(session.sessionCards), ['c2']);
     assert.equal(session.round, 2);
     session.handleNext();
     assert.equal(h.render().isFinishModalOpen, true);
@@ -186,7 +192,7 @@ test('folder restarts filter unlearned cards or reshuffle all cards from the cur
     assert.deepEqual(ids(session.sessionCards), ['c2', 'c1']);
     assert.equal(session.round, 1);
     assert.equal(session.isFinishModalOpen, false);
-    assert.equal(session.remainingUnlearnedCount, 0);
+    assert.equal(session.againCount, 0);
   } finally {
     h.cleanup();
   }
@@ -207,80 +213,56 @@ test('empty folders wait for cards and changing the folder initializes a fresh s
   }
 });
 
-test('set study still starts with only that set’s unlearned cards in order', async () => {
+test('set study starts with all cards, or only non-familiar ones when onlyDifficult', async () => {
   const h = folderSession();
   try {
-    const session = h.render({ setId: 's1' });
+    let session = h.render({ setId: 's1' });
     assert.equal(session.isShuffle, false);
-    assert.deepEqual(ids(session.sessionCards), ['c2']);
-    session.handleRestartAll();
-    assert.deepEqual(ids(h.render({ setId: 's1' }).sessionCards), ['c1', 'c2']);
+    assert.deepEqual(ids(session.sessionCards), ['c1', 'c2']);
+    h.cleanup();
+    const h2 = folderSession();
+    try {
+      session = h2.render({ setId: 's1', onlyDifficult: true });
+      assert.deepEqual(ids(session.sessionCards), ['c2']);
+      session.handleRestartAll();
+      assert.deepEqual(ids(h2.render({ setId: 's1', onlyDifficult: true }).sessionCards), ['c1', 'c2']);
+    } finally {
+      h2.cleanup();
+    }
   } finally {
     h.cleanup();
   }
 });
 
-test('rating stores the answer once before advancing and supports correcting a finished card', async () => {
+test('onlyDifficult falls back to every card when all are familiar', async () => {
   const h = folderSession();
   try {
+    h.store.setState({
+      cards: h.store.getState().cards.map((card) => ({ ...card, familiarity: 90 })),
+    });
+    const session = h.render({ setId: 's1', onlyDifficult: true });
+    assert.deepEqual(ids(session.sessionCards), ['c1', 'c2']);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test('again marks advance once per card, never write cards, and finish after the last card', async () => {
+  const h = folderSession();
+  try {
+    const before = JSON.stringify(h.store.getState().cards);
     let session = h.render();
-    assert.equal(session.currentCard.id, 'c2');
-    const firstRating = session.handleRate(true);
-    await session.handleRate(true);
-    await firstRating;
+    session.handleAgain();
+    session.handleAgain();
     session = h.render();
     assert.equal(session.currentIndex, 1, 'a repeated callback must not skip the next card');
-    assert.equal(h.store.getState().cards.find((card) => card.id === 'c2').learned, true);
-    await session.handleRate(false);
+    session.handleAgain();
     session = h.render();
-    assert.equal(session.currentCard.id, 'c1');
-    await session.handleRate(true);
+    session.handleAgain();
     session = h.render();
     assert.equal(session.isFinishModalOpen, true);
-    session.closeFinishModal();
-    session = h.render();
-    await session.handleRate(false);
-    assert.equal(h.store.getState().cards.find((card) => card.id === 'c1').learned, false);
-    assert.equal(h.render().isFinishModalOpen, true);
-  } finally {
-    h.cleanup();
-  }
-});
-
-test('a mastered set starts a full review and restarts accept ratings again', async () => {
-  const h = folderSession();
-  try {
-    await h.store.getState().setCardLearned('c2', true);
-    let session = h.render({ setId: 's1' });
-    assert.deepEqual(ids(session.sessionCards), ['c1', 'c2']);
-    await session.handleRate(false);
-    assert.equal(h.store.getState().cards.find((card) => card.id === 'c1').learned, false);
-    session = h.render({ setId: 's1' });
-    session.handleRestartAll();
-    session = h.render({ setId: 's1' });
-    await session.handleRate(true);
-    assert.equal(h.store.getState().cards.find((card) => card.id === 'c1').learned, true);
-  } finally {
-    h.cleanup();
-  }
-});
-
-test('a failed rating write does not advance or lock out a retry', async () => {
-  const h = folderSession();
-  try {
-    let session = h.render();
-    const write = h.localStorage.setItem;
-    h.localStorage.setItem = () => {
-      throw Error('quota');
-    };
-    await session.handleRate(true);
-    assert.match(h.store.getState().storageError, /quota/);
-    session = h.render();
-    assert.equal(session.currentIndex, 0);
-    assert.equal(session.currentCard.learned, false);
-    h.localStorage.setItem = write;
-    await session.handleRate(true);
-    assert.equal(h.render().currentIndex, 1);
+    assert.equal(session.againCount, 3);
+    assert.equal(JSON.stringify(h.store.getState().cards), before);
   } finally {
     h.cleanup();
   }

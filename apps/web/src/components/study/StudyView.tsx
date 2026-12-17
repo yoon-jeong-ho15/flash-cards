@@ -8,8 +8,9 @@ import { EditCardModal } from './EditCardModal';
 import { useStudySession } from '../../hooks/useStudySession';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '../common/EmptyState';
-import { Check, Layers, RotateCcw, ArrowLeft, ArrowRight, X, Plus } from 'lucide-react';
+import { Layers, RotateCcw, ArrowLeft, ArrowRight, X, Plus } from 'lucide-react';
 import { useFlashcardStore } from '../../store/useFlashcardStore';
+import { averageFamiliarity } from '@flashcards/types';
 
 interface StudyViewProps {
   setId?: string;
@@ -42,7 +43,7 @@ export const StudyView: React.FC<StudyViewProps> = ({
     currentIndex,
     sessionCardCount,
     currentCard,
-    masteredCount,
+    againCount,
     isFlipped,
     round,
     isCompleted,
@@ -53,16 +54,14 @@ export const StudyView: React.FC<StudyViewProps> = ({
     canGoPrevious,
     isLastCard,
     isFinishModalOpen,
-    remainingUnlearnedCount,
     isEditModalOpen,
     isDeleteModalOpen,
     handleFlip,
     handlePrevious,
     handleNext,
-    handleRate,
-    handleToggleKnow,
+    handleAgain,
     initSession,
-    handleRestartUnlearned,
+    handleRestartAgain,
     handleRestartAll,
     closeFinishModal,
     openEditModal,
@@ -127,10 +126,11 @@ export const StudyView: React.FC<StudyViewProps> = ({
         set={source}
         sourceType={sourceType}
         totalCards={sessionCardCount}
-        difficultCardsCount={Math.max(0, sessionCardCount - masteredCount)}
+        againCount={againCount}
+        averageScore={averageFamiliarity(setCards)}
         roundCount={round}
         onRestartAll={handleRestartAll}
-        onRestartDifficultOnly={handleRestartUnlearned}
+        onRestartAgain={handleRestartAgain}
         onBackToSet={onExit}
         onContinue={closeFinishModal}
       />
@@ -169,7 +169,7 @@ export const StudyView: React.FC<StudyViewProps> = ({
         <h1 className="text-label min-w-0 flex-1 truncate">
           {source.title} · {folderId !== undefined ? '폴더 전체' : isShuffle ? '랜덤' : '순서대로'} · {round}회차
         </h1>
-        <span className="text-label text-success">기억 {masteredCount}장</span>
+        <span className="text-label text-warm">다시 볼 카드 {againCount}장</span>
       </div>
       <div className="flex min-h-[240px] flex-1 flex-col px-5 pb-6 pt-5">
         {folderId !== undefined && currentSet && (
@@ -230,7 +230,7 @@ export const StudyView: React.FC<StudyViewProps> = ({
             <ArrowLeft className="h-5 w-5" />
           </button>
           <p className="text-caption flex-1 text-center">
-            {isFlipped ? '얼마나 기억했는지 표시해 보세요' : '카드를 옆으로 밀어서 넘길 수 있어요'}
+            카드를 옆으로 밀어서 넘길 수 있어요
           </p>
           <button
             type="button"
@@ -242,25 +242,11 @@ export const StudyView: React.FC<StudyViewProps> = ({
             <ArrowRight className="h-5 w-5" />
           </button>
         </div>
-        <div className="grid grid-cols-2 gap-3">
-          <Button variant="secondary" onClick={() => handleRate(false)} leftIcon={<RotateCcw className="h-[18px] w-[18px]" />} className="bg-card hover:bg-accent">
-            다시 볼게요
-          </Button>
-          <Button
-            onClick={handleToggleKnow}
-            rightIcon={session.isCurrentCardLearned ? <X className="h-[18px] w-[18px]" /> : <Check className="h-[18px] w-[18px]" />}
-            variant={session.isCurrentCardLearned ? 'secondary' : 'success'}
-            className={session.isCurrentCardLearned ? 'bg-card hover:bg-accent' : undefined}
-          >
-            {session.isCurrentCardLearned ? '몰라요' : '알아요'}
-          </Button>
-        </div>
+        <Button variant="secondary" onClick={handleAgain} leftIcon={<RotateCcw className="h-[18px] w-[18px]" />} className="bg-card hover:bg-accent">
+          다시 볼게요
+        </Button>
         <span role="status" className="sr-only">
-          {actionFeedback === 'know'
-            ? '기억한 카드로 저장하고 다음으로 이동했습니다.'
-            : actionFeedback === 'unknown'
-              ? '다시 볼 카드로 저장하고 다음으로 이동했습니다.'
-              : ''}
+          {actionFeedback === 'again' ? '다시 볼 카드로 표시하고 다음으로 이동했습니다.' : ''}
         </span>
         <ShortcutBadge />
       </div>

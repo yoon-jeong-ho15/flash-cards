@@ -1,7 +1,7 @@
 import React from 'react';
 import { Card as CardType } from '../../types';
 import { RichTextViewer } from '../editor/RichTextViewer';
-import { Pencil, Trash2, Check, RotateCw } from 'lucide-react';
+import { Pencil, Trash2, RotateCw } from 'lucide-react';
 import { ImageWithSkeleton } from '../common/ImageWithSkeleton';
 import { cn } from '@/lib/utils';
 
@@ -42,8 +42,7 @@ function Face({
       }}
       className={cn(
         back ? 'card-face-back' : 'card-face-front',
-        'flex flex-col rounded-sheet border bg-card p-[22px] shadow-[0_2px_4px_rgb(23_23_28/0.04),0_16px_40px_rgb(23_23_28/0.06)] dark:shadow-none',
-        card.learned ? 'border-success-border' : 'border-[color:var(--surface-border)]'
+        'flex flex-col rounded-sheet border border-[color:var(--surface-border)] bg-card p-[22px] shadow-[0_2px_4px_rgb(23_23_28/0.04),0_16px_40px_rgb(23_23_28/0.06)] dark:shadow-none'
       )}
     >
       <div className="flex shrink-0 items-center justify-between gap-1">
@@ -56,12 +55,6 @@ function Face({
           >
             {back ? '답변' : '질문'}
           </span>
-          {card.learned && (
-            <span className="inline-flex items-center gap-1 rounded-lg border border-success-border bg-success-soft px-2 py-1 text-[11px] font-bold text-success">
-              <Check className="h-3 w-3" strokeWidth={3} />
-              알아요
-            </span>
-          )}
         </div>
         <div className="-mr-3 flex items-center">
           {onDelete && (
