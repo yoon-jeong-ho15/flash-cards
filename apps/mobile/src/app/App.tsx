@@ -186,7 +186,7 @@ function StudyScreen({ route, navigation }: NativeStackScreenProps<StackParams, 
     else navigation.dispatch(StackActions.replace('set', { type: 'set', setId }));
   };
   return <Frame edges={['top', 'bottom', 'left', 'right']} background={colors.studyBg} immersive>
-    <Study setId={setId} shuffle={shuffle} unlearnedOnly={onlyDifficult} onExit={exit} />
+    <Study setId={setId} shuffle={shuffle} unfamiliarOnly={onlyDifficult} onExit={exit} />
   </Frame>;
 }
 function QuizScreen({ route, navigation }: NativeStackScreenProps<StackParams, 'quiz'>) {

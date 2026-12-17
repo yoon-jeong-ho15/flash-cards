@@ -129,7 +129,7 @@ const button = (tree, title) => {
   assert.ok(found, `Missing button: ${title}`);
   return found.props;
 };
-const text = tree => !tree || typeof tree === 'boolean' ? '' : typeof tree !== 'object' ? String(tree)
+const text = tree => tree == null || tree === '' || typeof tree === 'boolean' ? '' : typeof tree !== 'object' ? String(tree)
   : Array.isArray(tree) ? tree.map(text).join('') : text(tree.props?.children);
 const component = (tree, name) => {
   const found = nodes(tree).find(node => typeof node.type === 'function' && node.type.name === name);
@@ -161,7 +161,8 @@ async function fixture() {
   await store.saveSet(undefined, { title: '다른 세트', folderId: other }, [item('outside')]);
   await store.saveSet(undefined, { title: '미분류 세트' }, [item('root')]);
   const own = folderCards(store.getState().cards, store.getState().sets, folder);
-  await store.setLearned(own[0].id, true);
+  await store.setLearned(own[0].id, true); // SetDetail still filters by learned until its own task
+  for (let i = 0; i < 4; i++) await store.recordFamiliarity(own[0].id, { kind: 'list', hits: 1, total: 1 }, true); // 82: familiar
   await store.setPreferences({ lastStudiedSetId: first });
   return { store, folder, other, empty, first, second, ids: own.map(card => card.id) };
 }
@@ -202,14 +203,15 @@ test('folder study shuffles all cards once, retains learned cards, shows source 
     const finished = screen.render(props);
     button(finished, '폴더로 돌아가기').onPress();
     assert.equal(exits, 1);
-    button(finished, '미학습 카드 다시 학습').onPress();
+    assert.equal(button(finished, '다시 볼 카드만 다시 학습').disabled, true, 'nothing marked');
+    button(finished, '전체 카드 다시 학습').onPress();
     let tree = screen.render(props);
-    assert.ok(text(tree).includes('카드 1/2'));
-    assert.notEqual(screen.currentId(), f.ids[0]);
-    screen.next(); screen.render(props); screen.next();
+    assert.ok(text(tree).includes('카드 1/3'), 'folder study restarts with every card');
+    button(tree, '다시 볼게요').onPress();
+    screen.render(props); screen.next(); screen.render(props); screen.next();
     tree = screen.render(props);
-    button(tree, '전체 카드 다시 학습').onPress();
-    assert.ok(text(screen.render(props)).includes('카드 1/3'));
+    button(tree, '다시 볼 카드만 다시 학습').onPress();
+    assert.ok(text(screen.render(props)).includes('카드 1/1'));
   } finally { screen.cleanup(); }
 });
 
@@ -235,94 +237,67 @@ test('folder study preserves position on edits/progress and reconciles deletion 
   } finally { screen.cleanup(); }
 });
 
-test('set study still excludes learned cards and keeps the original ordering', async () => {
+test('set study starts with every card in order and unfamiliarOnly limits it to cards below the familiar level', async () => {
   const f = await fixture();
   const screen = screenHarness(f.store, 'Study');
   try {
     screen.render({ setId: f.first, onExit() {} });
-    assert.equal(screen.currentId(), f.ids[1]);
-    screen.next();
-    const tree = screen.render({ setId: f.first, onExit() {} });
-    button(tree, '전체 카드 다시 학습').onPress();
-    screen.render({ setId: f.first, onExit() {} });
-    assert.equal(screen.currentId(), f.ids[0]);
+    assert.equal(screen.currentId(), f.ids[0], 'the familiar card is still studied by default');
+    const limited = screenHarness(f.store, 'Study');
+    try {
+      limited.render({ setId: f.first, unfamiliarOnly: true, onExit() {} });
+      assert.equal(limited.currentId(), f.ids[1]);
+    } finally { limited.cleanup(); }
   } finally { screen.cleanup(); }
 });
 
-test('rating marks card as learned without advancing and ignores repeated taps while saving', async () => {
+test('study has no know button or badge; Again marks and advances without touching storage or scores', async () => {
   const f = await fixture();
   const screen = screenHarness(f.store, 'Study');
   const props = { setId: f.first, onExit() {} };
-  const original = f.store.setLearned.bind(f.store);
-  let finishSave, calls = 0;
-  f.store.setLearned = async (...args) => {
-    calls++;
-    await new Promise(resolve => { finishSave = resolve; });
-    return original(...args);
-  };
+  f.store.setLearned = async () => { throw new Error('study must not write progress'); };
+  const before = JSON.stringify(f.store.getState().cards);
   try {
-    const tree = screen.render(props);
+    let tree = screen.render(props);
+    assert.ok(!text(tree).includes('알아요') && !text(tree).includes('몰라요'));
+    assert.ok(text(tree).includes('다시 볼 카드 0장'));
     const id = screen.currentId();
-    const rate = button(tree, '알아요');
-    rate.onPress(); rate.onPress();
-    assert.equal(calls, 1);
-    screen.render(props);
-    assert.equal(screen.currentId(), id, 'the card stays visible until durable storage succeeds');
-    finishSave();
-    await new Promise(resolve => setImmediate(resolve));
-    f.store.setLearned = original;
-    const currentScreen = screen.render(props);
-    assert.equal(f.store.getState().cards.find(card => card.id === id).learned, true);
-    assert.equal(screen.currentId(), id, 'the card stays on screen without advancing');
-    assert.ok(text(currentScreen).includes('알아요'), 'card displays learned badge');
-    assert.ok(button(currentScreen, '몰라요'), 'displays 몰라요 button when card is learned');
-    const cancelRate = button(currentScreen, '몰라요');
-    cancelRate.onPress();
-    await new Promise(resolve => setImmediate(resolve));
-    assert.equal(f.store.getState().cards.find(card => card.id === id).learned, false);
-    const toggledScreen = screen.render(props);
-    assert.ok(button(toggledScreen, '알아요'), 'reverts to 알아요 button when unlearned');
-    button(toggledScreen, '알아요').onPress();
-    await new Promise(resolve => setImmediate(resolve));
-    screen.next();
-    const finished = screen.render(props);
-    assert.ok(text(finished).includes('모두 기억했어요!'));
-    assert.ok(button(finished, '미학습 카드 다시 학습').disabled);
+    const again = button(tree, '다시 볼게요');
+    again.onPress(); again.onPress();
+    tree = screen.render(props);
+    assert.equal(screen.currentId(), f.ids[1], 'a double tap advances only once');
+    assert.notEqual(screen.currentId(), id);
+    assert.ok(text(tree).includes('다시 볼 카드 1장'));
+    assert.equal(JSON.stringify(f.store.getState().cards), before, 'nothing is stored');
   } finally { screen.cleanup(); }
 });
 
-test('study result shows the remembered share and lists the cards left to review', async () => {
+test('study result shows the set average familiarity and the cards marked to review again, which restart as the next round', async () => {
   const f = await fixture();
   const screen = screenHarness(f.store, 'Study');
   const props = { setId: f.first, onExit() {} };
   try {
-    screen.render(props);
-    screen.next();
+    let tree = screen.render(props);
+    button(tree, '다시 볼게요').onPress();
+    screen.render(props); screen.next();
     const finished = screen.render(props);
     const ring = component(finished, 'ResultRing');
-    assert.deepEqual([ring.props.percent, ring.props.label], [50, '1/2']);
+    assert.deepEqual([ring.props.percent, ring.props.label, ring.props.caption], [41, '41점', '친숙도']);
     const shown = text(finished);
     assert.ok(shown.includes('학습을 마쳤어요'));
-    assert.ok(shown.includes('전체 2장 중 1장을 기억했어요.'));
-    assert.ok(shown.includes('banana'), 'the unlearned card is listed for review');
-    assert.ok(!shown.includes('apple'), 'learned cards are not listed for review');
-    assert.equal(button(finished, '미학습 카드 다시 학습').disabled, false);
-  } finally { screen.cleanup(); }
-});
-
-test('review starts immediately for an already mastered set and Again clears the learned flag', async () => {
-  const f = await fixture();
-  await f.store.setLearned(f.ids[1], true);
-  const screen = screenHarness(f.store, 'Study');
-  const props = { setId: f.first, onExit() {} };
-  try {
-    const tree = screen.render(props);
-    assert.equal(screen.currentId(), f.ids[0], 'all learned cards are included in a new review');
-    button(tree, '다시 볼게요').onPress();
-    await new Promise(resolve => setImmediate(resolve));
-    screen.render(props);
-    assert.equal(f.store.getState().cards.find(card => card.id === f.ids[0]).learned, false);
-    assert.equal(screen.currentId(), f.ids[1], 'the next card follows automatically');
+    assert.ok(shown.includes('전체 2장 중 1장을 다시 보기로 표시했어요.'));
+    assert.ok(shown.includes('친숙도 41점') && shown.includes('다시 볼 카드 1장'));
+    assert.ok(shown.includes('apple'), 'the marked card is listed');
+    assert.ok(!shown.includes('banana'));
+    button(finished, '다시 볼 카드만 다시 학습').onPress();
+    tree = screen.render(props);
+    assert.ok(text(tree).includes('카드 1/1') && text(tree).includes('2회차'));
+    assert.equal(screen.currentId(), f.ids[0]);
+    assert.ok(text(tree).includes('다시 볼 카드 0장'), 'marks reset each round');
+    screen.next();
+    const unmarked = screen.render(props);
+    assert.ok(text(unmarked).includes('끝까지 살펴봤어요!'));
+    assert.equal(button(unmarked, '다시 볼 카드만 다시 학습').disabled, true);
   } finally { screen.cleanup(); }
 });
 
@@ -340,12 +315,12 @@ test('a swipe interrupts card flipping instead of waiting for the flip animation
     tree = screen.render(props);
     const visibleFace = nodes(tree).find(node => node.props?.importantForAccessibility === 'auto');
     assert.ok(text(visibleFace).includes('답변'));
-    assert.equal(button(tree, '알아요').disabled, true, 'rating stays disabled while the flip animation is in progress');
+    assert.equal(button(tree, '다시 볼게요').disabled, true, 'marking stays disabled while the flip animation is in progress');
     assert.equal(screen.swipeDisabled(), false, 'flipping must not block a new swipe');
     screen.startSwipe();
     tree = screen.render(props);
-    assert.equal(button(tree, '알아요').disabled, false, 'the new swipe immediately cancels the flip');
-    screen.next();
+    assert.equal(button(tree, '다시 볼게요').disabled, false, 'the new swipe immediately cancels the flip');
+    screen.next(); screen.render(props); screen.next();
     assert.ok(button(screen.render(props), '전체 카드 다시 학습'));
   } finally { screen.cleanup(); }
 });
@@ -397,7 +372,7 @@ test('the card scrolls its visible face first and hands only the residual moveme
     assert.deepEqual(scrollViews(screen.render(props)).map(view => view.props.scrollEnabled), [true, true, true]);
 
     screen.swipe().onTouchActive(true);
-    screen.next();
+    screen.next(); screen.render(props); screen.next();
     assert.ok(button(screen.render(props), '전체 카드 다시 학습'));
     assert.deepEqual(outer.enabled, [false, true, false, true], 'unmount releases the page scroll lock');
   } finally { screen.cleanup(); }
@@ -406,7 +381,7 @@ test('the card scrolls its visible face first and hands only the residual moveme
 test('reduced motion flips to the answer immediately and keeps dock navigation working', async () => {
   const f = await fixture();
   const screen = screenHarness(f.store, 'Study');
-  const props = { setId: f.first, unlearnedOnly: false, onExit() {} };
+  const props = { setId: f.first, unfamiliarOnly: false, onExit() {} };
   try {
     screen.render(props);
     await tick();
@@ -419,7 +394,7 @@ test('reduced motion flips to the answer immediately and keeps dock navigation w
     const visibleFace = nodes(tree).find(node => node.props?.importantForAccessibility === 'auto');
     assert.ok(text(visibleFace).includes('답변'));
     assert.deepEqual(screen.flipAnimations, []);
-    assert.equal(button(tree, '몰라요').disabled, false);
+    assert.equal(button(tree, '다시 볼게요').disabled, false);
 
     const next = accessible(tree, 'button', '다음 카드');
     next.onPress();
@@ -471,7 +446,7 @@ test('set detail leads with a cover hero and a study button that opens a mode di
       assert.equal(nodes(tree).some(node => node.type === 'Dialog' && node.props.title === '학습 방식 선택'), false);
 
       const studyScreen = screenHarness(f.store, 'Study');
-      const studyProps = { setId: destination.setId, shuffle: destination.shuffle, unlearnedOnly: destination.onlyDifficult, onExit() {} };
+      const studyProps = { setId: destination.setId, shuffle: destination.shuffle, unfamiliarOnly: destination.onlyDifficult, onExit() {} };
       try {
         studyScreen.render(studyProps);
         const seen = [studyScreen.currentId()];
@@ -558,7 +533,7 @@ test('explicit ordered set study starts at card one including learned cards, whi
   const f = await fixture();
   for (const shuffle of [false, true]) {
     const screen = screenHarness(f.store, 'Study');
-    const props = { setId: f.first, shuffle, unlearnedOnly: false, onExit() {} };
+    const props = { setId: f.first, shuffle, unfamiliarOnly: false, onExit() {} };
     try {
       screen.render(props);
       const seen = [screen.currentId()];
