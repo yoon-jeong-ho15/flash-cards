@@ -13,6 +13,7 @@ const routes = [
   { path: '/sets/:setId', id: 'set' },
   { path: '/sets/:setId/edit', id: 'edit-set' },
   { path: '/sets/:setId/study', id: 'study' },
+  { path: '/sets/:setId/quiz', id: 'quiz' },
 ];
 
 // The URL is the only source of navigation state. ViewMode remains a UI adapter
@@ -33,6 +34,7 @@ export function resolveView(pathname: string, search = ''): ViewMode | null {
     case 'new-set': return { type: 'edit-set', folderId: query.get('folderId') || undefined };
     case 'edit-set': return { type: 'edit-set', setId: setId!, focusCardId: query.get('cardId') || undefined };
     case 'study': return { type: 'study', setId: setId!, onlyDifficult: query.get('onlyDifficult') === '1', shuffle: query.get('shuffle') === '1' };
+    case 'quiz': return { type: 'quiz', setId: setId! };
     default: return null;
   }
 }
@@ -60,6 +62,9 @@ export function viewUrl(view: ViewMode): string {
       path = `/sets/${encodeURIComponent(view.setId)}/study`;
       if (view.onlyDifficult) query.set('onlyDifficult', '1');
       if (view.shuffle) query.set('shuffle', '1');
+      break;
+    case 'quiz':
+      path = `/sets/${encodeURIComponent(view.setId)}/quiz`;
       break;
   }
   return query.size ? `${path}?${query}` : path;

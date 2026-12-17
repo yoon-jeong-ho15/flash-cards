@@ -4,7 +4,8 @@ import { type Palette, useUI } from './theme';
 import { Text } from './Typography';
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, Image, Platform, Pressable, StyleSheet, View } from 'react-native';
-import { cardMatches, orderedCards, plainText } from "../core/content";
+import { cardMatches, orderedCards, plainText, quizFrontKey } from "../core/content";
+import { canBuildQuiz } from "@flashcards/types";
 import { parseDocument } from 'htmlparser2';
 import { store, useStore } from "../platform/runtime";
 import { Attachment, Button, Chips, Empty, Dialog, Field, NoticeDialog, attempt, confirm, useImage } from "./kit";
@@ -145,6 +146,7 @@ export function SetDetail({
   const own = orderedCards(cards, setId);
   const learnedCount = own.filter((c) => c.learned).length;
   const hasUnlearned = learnedCount < own.length;
+  const canQuiz = useMemo(() => canBuildQuiz(own, quizFrontKey), [cards, setId]);
   const startStudy = (shuffle: boolean, onlyDifficult: boolean) => {
     setChoosing(false);
     nav.go({ type: "study", setId, shuffle, onlyDifficult });
@@ -423,12 +425,21 @@ export function SetDetail({
           </View>
         )}
       />
-      <View style={s.dock}>
+      <View style={[s.dock, { flexDirection: "row" }]}>
+        <View style={{ flex: 1 }}>
+          <Button
+            title="학습하기"
+            icon="play"
+            disabled={!own.length}
+            onPress={() => setChoosing(true)}
+          />
+        </View>
         <Button
-          title="학습하기"
-          icon="play"
-          disabled={!own.length}
-          onPress={() => setChoosing(true)}
+          title="테스트"
+          icon="target"
+          tone="secondary"
+          disabled={!canQuiz}
+          onPress={() => nav.go({ type: "quiz", setId })}
         />
       </View>
       {choosing && (

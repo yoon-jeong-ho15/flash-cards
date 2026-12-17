@@ -10,11 +10,12 @@ import { Input } from '@/components/ui/input';
 import { EmptyState } from '../common/EmptyState';
 import { ConfirmModal } from '../common/ConfirmModal';
 import { ActionMenu } from '../common/ActionMenu';
-import { richTextToText } from '../../utils/search';
+import { quizFrontKey, richTextToText } from '../../utils/search';
 import {
   ChevronRight,
   Folder,
   FolderInput,
+  ListChecks,
   Pencil,
   Play,
   Plus,
@@ -25,12 +26,15 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { coverColor } from '@/lib/learning';
+import { canBuildQuiz } from '../../types';
 
 interface SetDetailViewProps {
   setId: string;
   /** Opened from a search result: scroll to this card and briefly highlight it. */
   focusCardId?: string;
   onStartStudy: (id: string, shuffle: boolean, onlyDifficult: boolean) => void;
+  /** Multiple-choice test: show the back, pick the front among four. */
+  onStartQuiz: (id: string) => void;
   onEditSet: (id: string, focusCardId?: string) => void;
   onNavigateFolder: (id: string) => void;
   onBack: () => void;
@@ -39,6 +43,7 @@ export const SetDetailView: React.FC<SetDetailViewProps> = ({
   setId,
   focusCardId,
   onStartStudy,
+  onStartQuiz,
   onEditSet,
   onNavigateFolder,
   onBack,
@@ -103,6 +108,8 @@ export const SetDetailView: React.FC<SetDetailViewProps> = ({
   const studyCount = onlyUnlearned ? setCards.length - learnedCount : setCards.length;
   const start = () => onStartStudy(cardSet.id, shuffle, onlyUnlearned);
   const startLabel = setCards.length ? `${studyCount}장 학습 시작` : '학습 시작';
+  const canQuiz = canBuildQuiz(setCards, quizFrontKey);
+  const quizTitle = canQuiz ? '뜻을 보고 앞면 4개 중 하나를 고르는 테스트' : '앞면이 서로 다른 카드가 2장 이상 필요해요';
   return (
     <div className="page-container flex flex-col gap-3 pb-0">
       <section
@@ -159,15 +166,28 @@ export const SetDetailView: React.FC<SetDetailViewProps> = ({
             {learnedCount} / {setCards.length} 기억
           </span>
         </div>
-        <Button
-          size="lg"
-          onClick={start}
-          disabled={!setCards.length}
-          className="hidden bg-foreground text-background shadow-none hover:bg-foreground/90 sm:flex sm:self-start"
-          leftIcon={<Play className="h-[18px] w-[18px]" />}
-        >
-          {startLabel}
-        </Button>
+        <div className="hidden gap-2 sm:flex">
+          <Button
+            size="lg"
+            onClick={start}
+            disabled={!setCards.length}
+            className="bg-foreground text-background shadow-none hover:bg-foreground/90"
+            leftIcon={<Play className="h-[18px] w-[18px]" />}
+          >
+            {startLabel}
+          </Button>
+          <Button
+            size="lg"
+            variant="outline"
+            onClick={() => onStartQuiz(cardSet.id)}
+            disabled={!canQuiz}
+            title={quizTitle}
+            className="border-transparent bg-card/60 shadow-none hover:bg-card"
+            leftIcon={<ListChecks className="h-[18px] w-[18px]" />}
+          >
+            4지선다 테스트
+          </Button>
+        </div>
       </section>
       <div className="flex flex-wrap gap-2">
         {(
@@ -264,9 +284,21 @@ export const SetDetailView: React.FC<SetDetailViewProps> = ({
       )}
       {/* The mobile dock: one clear call to action, always in reach on narrow screens. */}
       <div className="sticky bottom-0 z-20 -mx-4 mt-3 bg-card px-4 pb-[max(12px,env(safe-area-inset-bottom))] pt-3 shadow-[0_-1px_0_rgb(var(--border)),0_-6px_20px_rgb(23_23_28/0.04)] sm:hidden">
-        <Button onClick={start} disabled={!setCards.length} className="w-full" leftIcon={<Play className="h-[18px] w-[18px]" />}>
-          {startLabel}
-        </Button>
+        <div className="flex gap-2">
+          <Button onClick={start} disabled={!setCards.length} className="flex-1" leftIcon={<Play className="h-[18px] w-[18px]" />}>
+            {startLabel}
+          </Button>
+          <Button
+            variant="secondary"
+            onClick={() => onStartQuiz(cardSet.id)}
+            disabled={!canQuiz}
+            title={quizTitle}
+            aria-label="4지선다 테스트"
+            leftIcon={<ListChecks className="h-[18px] w-[18px]" />}
+          >
+            테스트
+          </Button>
+        </div>
       </div>
       <div className="hidden h-8 sm:block" />
       {moving && (

@@ -458,14 +458,14 @@ export function Study({
     </>
   );
 }
-function ResultRing({ percent, label }: { percent: number; label: string }) {
+export function ResultRing({ percent, label, caption = "기억" }: { percent: number; label: string; caption?: string }) {
   const { colors, s } = useUI();
   const r = 54;
   const circumference = 2 * Math.PI * r;
   return (
     <View
       accessible
-      accessibilityLabel={`기억한 카드 ${label}, ${percent}%`}
+      accessibilityLabel={`${caption === "기억" ? "기억한 카드" : caption} ${label}, ${percent}%`}
       style={{ width: 132, height: 132, alignItems: "center", justifyContent: "center" }}
     >
       <Svg width={132} height={132} viewBox="0 0 132 132" style={{ position: "absolute" }}>
@@ -485,7 +485,7 @@ function ResultRing({ percent, label }: { percent: number; label: string }) {
         )}
       </Svg>
       <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5} style={[s.title, { fontSize: 28, maxWidth: 88, textAlign: "center" }]}>{label}</Text>
-      <Text style={s.caption}>기억</Text>
+      <Text style={s.caption}>{caption}</Text>
     </View>
   );
 }

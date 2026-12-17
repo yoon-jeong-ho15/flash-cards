@@ -16,11 +16,11 @@ interface StudyCompleteProps {
 }
 
 /** The mobile result ring: remembered cards over the round, drawn in the success color. */
-function ResultRing({ percent, label }: { percent: number; label: string }) {
+export function ResultRing({ percent, label, caption = '기억' }: { percent: number; label: string; caption?: string }) {
   const r = 54;
   const circumference = 2 * Math.PI * r;
   return (
-    <div role="img" aria-label={`기억한 카드 ${label}, ${percent}%`} className="relative flex h-[132px] w-[132px] flex-col items-center justify-center">
+    <div role="img" aria-label={`${caption === '기억' ? '기억한 카드' : caption} ${label}, ${percent}%`} className="relative flex h-[132px] w-[132px] flex-col items-center justify-center">
       <svg width="132" height="132" viewBox="0 0 132 132" className="absolute inset-0" aria-hidden="true">
         <circle cx="66" cy="66" r={r} fill="none" stroke="rgb(var(--track))" strokeWidth="12" />
         {percent > 0 && (
@@ -38,7 +38,7 @@ function ResultRing({ percent, label }: { percent: number; label: string }) {
         )}
       </svg>
       <span className="text-[28px] font-bold leading-9 tracking-[-0.6px] tabular-nums">{label}</span>
-      <span className="text-caption">기억</span>
+      <span className="text-caption">{caption}</span>
     </div>
   );
 }

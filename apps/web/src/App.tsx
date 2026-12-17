@@ -24,6 +24,11 @@ const SetEditor = lazy(() =>
     default: module.SetEditor,
   }))
 );
+const QuizView = lazy(() =>
+  import('./components/study/QuizView').then((module) => ({
+    default: module.QuizView,
+  }))
+);
 const StudyView = lazy(() =>
   import('./components/study/StudyView').then((module) => ({
     default: module.StudyView,
@@ -135,7 +140,7 @@ export const App: React.FC = () => {
         ? useFlashcardStore.getState().sets.find((item) => item.id === view.setId)?.folderId
         : undefined;
     if (view.type === 'folder-study') navigateFolder(view.folderId);
-    else if ((view.type === 'study' || view.type === 'edit-set') && view.setId) navigateSet(view.setId);
+    else if ((view.type === 'study' || view.type === 'quiz' || view.type === 'edit-set') && view.setId) navigateSet(view.setId);
     else if (parentFolder) navigateFolder(parentFolder);
     else if (view.type === 'all-sets' || view.type === 'folder' || view.type === 'set') navigateAllFolders();
     else navigateHome();
@@ -157,7 +162,7 @@ export const App: React.FC = () => {
 
   const readyView = status === 'ready' ? routeView : null;
   // Study is immersive like the mobile app; the editor brings its own header.
-  const immersive = readyView?.type === 'study' || readyView?.type === 'folder-study';
+  const immersive = readyView?.type === 'study' || readyView?.type === 'folder-study' || readyView?.type === 'quiz';
   const showNavbar = !immersive && readyView?.type !== 'edit-set';
   const showBottomNavigation = Boolean(readyView && isTabRoot(readyView));
 
@@ -298,6 +303,7 @@ export const App: React.FC = () => {
                   setId={readyView.setId}
                   focusCardId={readyView.focusCardId}
                   onStartStudy={(setId, shuffle, onlyDifficult) => navigateStudy(setId, onlyDifficult, shuffle)}
+                  onStartQuiz={(setId) => navigate(viewUrl({ type: 'quiz', setId }))}
                   onEditSet={(setId, focusCardId) =>
                     navigateEditSet(setId, undefined, focusCardId)
                   }
@@ -333,6 +339,14 @@ export const App: React.FC = () => {
                   shuffle={readyView.shuffle}
                   onExit={() => navigateSet(readyView.setId)}
                   onEditSet={(setId) => navigateEditSet(setId)}
+                />
+              )}
+
+              {readyView?.type === 'quiz' && (
+                <QuizView
+                  key={`${location.pathname}:${location.search}`}
+                  setId={readyView.setId}
+                  onExit={() => navigateSet(readyView.setId)}
                 />
               )}
 

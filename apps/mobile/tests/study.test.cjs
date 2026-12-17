@@ -33,3 +33,9 @@ test('shuffle is non-mutating and complete; numeric Korean name sorting and date
   const sets = [{ title: '세트 10', createdAt: 1 }, { title: '세트 2', createdAt: 1 }];
   assert.deepEqual(sortSets(sets, 'name-asc').map(d => d.title), ['세트 2','세트 10']);
 });
+test('quiz choices compare visible fronts: markup and spacing differences read the same, images tell fronts apart', () => {
+  const { quizFrontKey } = load('core/content.ts');
+  assert.equal(quizFrontKey({ termRichText: '<p>Apple</p>' }), quizFrontKey({ termRichText: '<p><strong>apple </strong></p>' }));
+  assert.notEqual(quizFrontKey({ termRichText: '', frontImageUrl: 'a' }), quizFrontKey({ termRichText: '', frontImageUrl: 'b' }));
+  assert.notEqual(quizFrontKey({ termRichText: '<img src="a">' }), quizFrontKey({ termRichText: '<img src="b">' }));
+});

@@ -20,6 +20,11 @@ export function hasContent(card: CardInput): boolean {
 }
 export const matches = (text: string, query: string) => text.toLocaleLowerCase('ko-KR').includes(query.trim().toLocaleLowerCase('ko-KR'));
 export const cardMatches = (card: Card, query: string) => matches(plainText(`${card.termRichText} ${card.definitionRichText}`), query);
+/** What a quiz choice looks like to the learner: fronts that read the same must never be offered side by side. */
+export function quizFrontKey(card: Pick<Card, 'termRichText' | 'frontImageUrl'>): string {
+  const text = plainText(card.termRichText).toLocaleLowerCase('ko-KR');
+  return text || card.frontImageUrl ? `${text}\u0000${card.frontImageUrl ?? ''}` : card.termRichText;
+}
 export const orderedCards = (cards: Card[], setId: string) => cards.filter(c => c.setId === setId).sort((a, b) =>
   (a.order ?? Infinity) - (b.order ?? Infinity) || a.id.localeCompare(b.id));
 export function folderCards(cards: Card[], sets: CardSet[], folderId: string): Card[] {

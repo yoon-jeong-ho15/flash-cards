@@ -21,6 +21,7 @@ import { FolderLibrary } from '../ui/FolderLibrary';
 import { Search } from '../ui/Search';
 import { FolderForm } from '../ui/FolderForm';
 import { Study } from '../ui/Study';
+import { Quiz } from '../ui/Quiz';
 import { StudyFolder, SetStudyOptions } from '../ui/StudySetup';
 import { Button, DialogHost, ImageProvider, showError } from '../ui/kit';
 import { useNav, type HomeTab, type StackParams } from '../ui/navigation';
@@ -187,6 +188,18 @@ function StudyScreen({ route, navigation }: NativeStackScreenProps<StackParams, 
     <Study setId={setId} shuffle={shuffle} unlearnedOnly={onlyDifficult} onExit={exit} />
   </Frame>;
 }
+function QuizScreen({ route, navigation }: NativeStackScreenProps<StackParams, 'quiz'>) {
+  const { colors } = useUI();
+  const { setId } = route.params;
+  const exit = () => {
+    const { routes, index } = navigation.getState();
+    if (routes[index - 1]?.name === 'set') navigation.goBack();
+    else navigation.dispatch(StackActions.replace('set', { type: 'set', setId }));
+  };
+  return <Frame edges={['top', 'bottom', 'left', 'right']} background={colors.studyBg} immersive>
+    <Quiz setId={setId} onExit={exit} />
+  </Frame>;
+}
 function FolderStudyScreen({ route, navigation }: NativeStackScreenProps<StackParams, 'folder-study'>) {
   const { colors } = useUI();
   return <Frame edges={['top', 'bottom', 'left', 'right']} background={colors.studyBg} immersive>
@@ -251,6 +264,7 @@ function Workspace() {
       <Stack.Screen name="study-options" component={StudyOptionsScreen} options={{ title: '학습 옵션', headerStyle: { backgroundColor: colors.studyBg } }} />
       <Stack.Screen name="edit-set" component={EditSetScreen} options={({ route }) => ({ title: route.params.setId ? '세트 편집' : '세트 만들기', headerBackVisible: false })} />
       <Stack.Screen name="study" component={StudyScreen} options={{ headerShown: false, gestureEnabled: false, animation: 'fade_from_bottom' }} />
+      <Stack.Screen name="quiz" component={QuizScreen} options={{ headerShown: false, gestureEnabled: false, animation: 'fade_from_bottom' }} />
       <Stack.Screen name="folder-study" component={FolderStudyScreen} options={{ headerShown: false, gestureEnabled: false, animation: 'fade_from_bottom' }} />
     </Stack.Navigator>
   </NavigationContainer>;

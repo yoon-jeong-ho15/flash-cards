@@ -21,6 +21,7 @@ test('all screen URLs round-trip IDs, focused cards and study options', () => {
     { type: 'edit-set', folderId: 'folder & 한글' },
     { type: 'edit-set', setId: 's1', focusCardId: 'c?&1' },
     { type: 'study', setId: 's1', onlyDifficult: true, shuffle: true },
+    { type: 'quiz', setId: 'set 한글' },
   ];
   for (const view of views) {
     const url = new URL(h.viewUrl(view), 'https://example.test');
