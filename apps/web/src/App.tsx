@@ -278,6 +278,7 @@ export const App: React.FC = () => {
                   onNavigateFolder={navigateFolder}
                   onNavigateAllFolders={navigateAllFolders}
                   onStartStudy={(setId) => navigateStudy(setId)}
+                  onStartToday={(view) => navigate(viewUrl(view))}
                   onCreateSet={() => navigateEditSet()}
                   onCreateFolder={openNewFolderModal}
                 />

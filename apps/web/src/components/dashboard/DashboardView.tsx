@@ -9,6 +9,8 @@ import { sortSets, travelSample } from '@flashcards/shared';
 import type { CardSet } from '../../types';
 import { showAlert } from '../../lib/dialog';
 import { familiarityClasses } from '../common/FamiliarityBadge';
+import { TodayBundles } from './TodayBundles';
+import type { ViewMode } from '@flashcards/types';
 
 interface DashboardViewProps {
   lastStudiedSetId: string | null;
@@ -19,6 +21,8 @@ interface DashboardViewProps {
   onStartStudy: (id: string) => void;
   onNavigateFolder?: (id: string) => void;
   onNavigateAllFolders?: () => void;
+  /** Opens one of today's bundles. */
+  onStartToday: (view: ViewMode) => void;
 }
 
 /** Picks the set to continue: the last studied one, else the newest set with cards left to learn. */
@@ -40,6 +44,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onNavigateSet,
   onNavigateAllSets,
   onStartStudy,
+  onStartToday,
 }) => {
   const sets = useFlashcardStore((state) => state.sets);
   const cards = useFlashcardStore((state) => state.cards);
@@ -120,6 +125,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </p>
         <h1 className="page-title">오늘의 학습</h1>
       </div>
+
+      <TodayBundles onStart={onStartToday} />
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
         {hero ?? (
