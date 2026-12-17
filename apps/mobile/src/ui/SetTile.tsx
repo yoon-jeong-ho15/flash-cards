@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Pressable } from 'react-native';
+import { averageFamiliarity } from '@flashcards/types';
 import type { CardSet } from '../core/types';
 import { useStore } from '../platform/runtime';
 import { SetSummary } from './CollectionSurface';
@@ -13,7 +14,7 @@ export function SetTile({ set: cardSet, nav }: { set: CardSet; nav: Navigation }
   const [menu, setMenu] = useState(false);
   const [editing, setEditing] = useState(false);
   const setCards = cards.filter((card) => card.setId === cardSet.id);
-  const learnedCount = setCards.filter((card) => card.learned).length;
+  const averageScore = averageFamiliarity(setCards);
   const folderTitle =
     folders.find((folder) => folder.id === cardSet.folderId)?.title || '미분류';
 
@@ -21,7 +22,7 @@ export function SetTile({ set: cardSet, nav }: { set: CardSet; nav: Navigation }
     <>
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${cardSet.title} 세트 열기, 카드 ${setCards.length}장, ${learnedCount}장 학습 완료`}
+      accessibilityLabel={`${cardSet.title} 세트 열기, 카드 ${setCards.length}장, 친숙도 ${averageScore}점`}
       onPress={() => nav.go({ type: 'set', setId: cardSet.id })}
       onLongPress={() => setMenu(true)}
       delayLongPress={400}
@@ -32,7 +33,7 @@ export function SetTile({ set: cardSet, nav }: { set: CardSet; nav: Navigation }
           pressed={pressed}
           title={cardSet.title}
           count={setCards.length}
-          learned={learnedCount}
+          averageScore={averageScore}
           detail={`카드 ${setCards.length}장 · ${folderTitle}`}
           description={cardSet.description}
         />

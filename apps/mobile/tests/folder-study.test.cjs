@@ -5,8 +5,8 @@ const esbuild = require('esbuild');
 const { harness: storeHarness, item, load, tick } = require('./helpers.cjs');
 const { folderCards } = load('core/content.ts');
 
-const externals = ['react-native-safe-area-context', 'react-native-svg', 'react', 'react-native', 'expo-haptics', '../platform/runtime', '../editor/RichText', './kit', './CardComposer', './Icon', './useSwipeMotion', './FolderForm', './FolderPicker', './Typography', './theme'];
-const sources = Object.fromEntries(['Study', 'SetLibrary', 'FolderLibrary', 'Search', 'SetDetail', 'StudySetup'].map(name => [name, esbuild.buildSync({
+const externals = ['react-native-safe-area-context', 'react-native-svg', 'react', 'react-native', 'expo-haptics', '../platform/runtime', '../editor/RichText', './kit', './CardComposer', './Icon', './useSwipeMotion', './FolderForm', './FolderPicker', './Typography', './theme', './SetInfoForm'];
+const sources = Object.fromEntries(['Study', 'SetLibrary', 'FolderLibrary', 'Search', 'SetDetail', 'StudySetup', 'SetTile'].map(name => [name, esbuild.buildSync({
   entryPoints: [path.resolve(__dirname, `../src/ui/${name}.tsx`)], bundle: true, platform: 'node', format: 'cjs',
   write: false, external: externals, tsconfigRaw: { compilerOptions: { jsx: 'react' } },
 }).outputFiles[0].text]));
@@ -65,13 +65,13 @@ function screenHarness(store, screen, exportName = screen, dimensions = { width:
     'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' },
     'react-native-svg': { __esModule: true, default: 'Svg', Path: 'Svg.Path', Rect: 'Svg.Rect', Circle: 'Svg.Circle' },
     './Typography': { Text: 'Text', TextInput: 'TextInput' },
-    './theme': { useUI: () => ({ colors: {}, s: {}, uiScale: 1, dark: false }), useThemedStyles: factory => factory({}), surfaceBorder: () => 'transparent', radius: { control: 10, card: 12, sheet: 20 } },
+    './theme': { useUI: () => ({ colors: {}, s: {}, uiScale: 1, dark: false, shadow: { low: '', card: '' } }), useThemedStyles: factory => factory({}), surfaceBorder: () => 'transparent', radius: { control: 10, card: 12, sheet: 20, pill: 99 }, space: { xxs: 2, xs: 4, sm: 8 } },
     react, 'react-native': native, '../platform/runtime': { store, useStore: () => store.getState() },
     '../editor/RichText': { RichText: 'RichText' }, './CardComposer': { CardComposer: 'CardComposer' },
     './FolderPicker': { FolderPicker: 'FolderPicker' },
-    './Icon': { Icon: 'Icon' }, './FolderForm': { FolderForm: 'FolderForm' },
+    './SetInfoForm': { SetInfoForm: 'SetInfoForm' }, './Icon': { Icon: 'Icon' }, './FolderForm': { FolderForm: 'FolderForm' },
     './kit': { colors: {}, s: {}, useImage: () => () => {}, attempt: fn => fn(), showError: error => { throw error; },
-      ...Object.fromEntries(['Attachment', 'Button', 'Empty', 'Progress', 'Chips', 'Field', 'Select', 'ProgressRing', 'Sheet', 'Dialog', 'NoticeDialog'].map(name => [name, name])),
+      ...Object.fromEntries(['Attachment', 'Button', 'Empty', 'Progress', 'Chips', 'Field', 'Select', 'ProgressRing', 'Sheet', 'Dialog', 'NoticeDialog', 'FamiliarityBadge'].map(name => [name, name])),
     },
     './useSwipeMotion': { useSwipeMotion: props => {
       swipeProps = props;
@@ -161,7 +161,6 @@ async function fixture() {
   await store.saveSet(undefined, { title: '다른 세트', folderId: other }, [item('outside')]);
   await store.saveSet(undefined, { title: '미분류 세트' }, [item('root')]);
   const own = folderCards(store.getState().cards, store.getState().sets, folder);
-  await store.setLearned(own[0].id, true); // SetDetail still filters by learned until its own task
   for (let i = 0; i < 4; i++) await store.recordFamiliarity(own[0].id, { kind: 'list', hits: 1, total: 1 }, true); // 82: familiar
   await store.setPreferences({ lastStudiedSetId: first });
   return { store, folder, other, empty, first, second, ids: own.map(card => card.id) };
@@ -223,7 +222,7 @@ test('folder study preserves position on edits/progress and reconciles deletion 
     screen.render(props); screen.next(); screen.render(props);
     assert.equal(screen.currentId(), f.ids[2]);
     await f.store.updateCard(f.ids[2], { termRichText: '<p>수정한 질문</p>', definitionRichText: '<p>정답</p>' });
-    await f.store.setLearned(f.ids[2], true);
+    await f.store.recordFamiliarity(f.ids[2], { kind: 'list', hits: 1, total: 1 }, true);
     const edited = screen.render(props);
     assert.equal(screen.currentId(), f.ids[2]);
     assert.ok(nodes(edited).some(node => node.type === 'RichText' && node.props.html === '<p>수정한 질문</p>'));
@@ -255,7 +254,7 @@ test('study has no know button or badge; Again marks and advances without touchi
   const f = await fixture();
   const screen = screenHarness(f.store, 'Study');
   const props = { setId: f.first, onExit() {} };
-  f.store.setLearned = async () => { throw new Error('study must not write progress'); };
+  f.store.recordFamiliarity = async () => { throw new Error('study must not write progress'); };
   const before = JSON.stringify(f.store.getState().cards);
   try {
     let tree = screen.render(props);
@@ -286,7 +285,9 @@ test('study result shows the set average familiarity and the cards marked to rev
     const shown = text(finished);
     assert.ok(shown.includes('학습을 마쳤어요'));
     assert.ok(shown.includes('전체 2장 중 1장을 다시 보기로 표시했어요.'));
-    assert.ok(shown.includes('친숙도 41점') && shown.includes('다시 볼 카드 1장'));
+    const values = nodes(finished).filter(node => node.type === 'Text').map(text);
+    assert.ok(values.includes('41점') && values.includes('1장'), 'stat values sit under their labels');
+    assert.ok(!shown.includes('친숙도 41점') && !shown.includes('다시 볼 카드 1장'), 'values do not repeat the label');
     assert.ok(shown.includes('apple'), 'the marked card is listed');
     assert.ok(!shown.includes('banana'));
     button(finished, '다시 볼 카드만 다시 학습').onPress();
@@ -424,7 +425,7 @@ test('set detail leads with a cover hero and a study button that opens a mode di
     const props = { setId: f.first, nav: { go: route => { destination = route; }, back() {} } };
     let tree = screen.render(props);
     const shown = nodes(tree).filter(node => node.type === 'Text').map(text).join('');
-    assert.ok(shown.includes('1 / 2 기억'));
+    assert.ok(shown.includes('친숙도 41점'));
     assert.ok(shown.includes('카드 2장'));
     assert.equal(nodes(tree).some(node => node.type?.name === 'Toggle'), false, 'no inline study toggles');
     accessible(tree, 'button', '카드 추가하기').onPress();
@@ -434,7 +435,7 @@ test('set detail leads with a cover hero and a study button that opens a mode di
     const modes = [
       ['순서대로', false, false],
       ['섞기', true, false],
-      ['못 외운 카드만', false, true],
+      ['익숙하지 않은 카드만 학습', false, true],
     ];
     for (const [title, shuffle, onlyDifficult] of modes) {
       destination = undefined;
@@ -595,7 +596,7 @@ async function layoutFixture() {
   await f.store.saveSet(f.first, { title: '영어', folderId: f.folder }, [...own, item('apricot'), item('제외')]);
   const extra = await f.store.saveSet(undefined, { title: '추가', folderId: f.folder }, [item('apple extra')]);
   const completed = await f.store.saveSet(undefined, { title: '완료', folderId: f.folder }, [item('apple completed')]);
-  await f.store.setLearned(f.store.getState().cards.find(card => card.setId === completed).id, true);
+  for (let i = 0; i < 4; i++) await f.store.recordFamiliarity(f.store.getState().cards.find(card => card.setId === completed).id, { kind: 'list', hits: 1, total: 1 }, true);
   const root = await f.store.saveSet(undefined, { title: '추가 미분류' }, [item('root two')]);
   await f.store.setPreferences({ collectionLayout: 'grid', folderSort: 'name-desc', setSort: 'name-desc', folderSetSort: 'name-desc' });
   return { ...f, extra, completed, root };
@@ -617,7 +618,7 @@ test('fixed library lists preserve items, sorting and active filters when the sh
         let tree = screen.render(props);
         if (name === 'SetLibrary') {
           nodes(tree).find(node => node.type === 'Field').props.onChangeText('a');
-          nodes(tree).find(node => node.type === 'Pressable' && text(node) === '학습 중').props.onPress();
+          nodes(tree).find(node => node.type === 'Pressable' && text(node) === '낯섦').props.onPress();
           tree = screen.render(props);
         }
         const expected = name === 'FolderLibrary' ? [f.folder, f.empty, f.other] : [f.extra, f.first];
@@ -632,7 +633,7 @@ test('fixed library lists preserve items, sorting and active filters when the sh
           assert.equal(nodes(tree).find(node => node.type === 'Select').props.value, 'name-desc');
           if (name === 'SetLibrary') {
             assert.equal(nodes(tree).find(node => node.type === 'Field').props.value, 'a');
-            assert.equal(nodes(tree).find(node => node.type === 'Pressable' && text(node) === '학습 중').props.accessibilityState.selected, true);
+            assert.equal(nodes(tree).find(node => node.type === 'Pressable' && text(node) === '낯섦').props.accessibilityState.selected, true);
           } else {
             const unfiled = nodes(list.props.ListFooterComponent).filter(node => node.type?.name === 'SetTile');
             assert.deepEqual(unfiled.map(node => node.props.set.id), [f.root, f.store.getState().sets.find(cardSet => cardSet.title === '미분류 세트').id]);
@@ -662,7 +663,7 @@ test('switchable study, search and card collections preserve items, order and ac
         let tree = screen.render(props);
         if (name === 'Search' || name === 'SetDetail') {
           nodes(tree).find(node => node.type === 'Field').props.onChangeText('a');
-          if (name === 'SetDetail') nodes(tree).find(node => node.type === 'Chips').props.onChange('unlearned');
+          if (name === 'SetDetail') nodes(tree).find(node => node.type === 'Chips').props.onChange('unfamiliar');
           tree = screen.render(props);
         }
         const list = nodes(tree).find(node => node.type === 'FlatList');
@@ -672,7 +673,7 @@ test('switchable study, search and card collections preserve items, order and ac
         if (name === 'Search') assert.deepEqual(new Set(ids), new Set([f.first, f.extra, f.completed]), 'search excludes nonmatching sets');
         if (name === 'SetDetail') {
           const own = f.store.getState().cards.filter(card => card.setId === f.first);
-          assert.deepEqual(ids, [own[1].id, own[2].id], 'both search and learned status filter the cards in their registered order');
+          assert.deepEqual(ids, [own[1].id, own[2].id], 'both search and level filter the cards in their registered order');
         }
         const preferences = f.store.getState().preferences;
         const content = { folders: f.store.getState().folders, sets: f.store.getState().sets, cards: f.store.getState().cards };
@@ -692,9 +693,93 @@ test('switchable study, search and card collections preserve items, order and ac
           assert.deepEqual(f.store.getState().preferences, { ...preferences, collectionLayout: layout }, 'sort preferences survive the layout change');
           assert.deepEqual({ folders: f.store.getState().folders, sets: f.store.getState().sets, cards: f.store.getState().cards }, content);
           if (name === 'Search' || name === 'SetDetail') assert.equal(nodes(tree).find(node => node.type === 'Field').props.value, 'a');
-          if (name === 'SetDetail') assert.equal(nodes(tree).find(node => node.type === 'Chips').props.value, 'unlearned');
+          if (name === 'SetDetail') assert.equal(nodes(tree).find(node => node.type === 'Chips').props.value, 'unfamiliar');
         }
       } finally { screen.cleanup(); }
     });
   }
+});
+
+test('set level helpers: empty sets match none, unrated counts as unfamiliar', () => {
+  const { matchesSetLevel, cardMatchesLevel, unfamiliarCount } = load('core/setFamiliarity.ts');
+  for (const level of ['unfamiliar', 'learning', 'familiar']) assert.equal(matchesSetLevel([], level), false);
+  assert.equal(matchesSetLevel([{}, {}], 'unfamiliar'), true);
+  assert.equal(matchesSetLevel([{ familiarity: 50 }, { familiarity: 60 }], 'learning'), true);
+  assert.equal(matchesSetLevel([{ familiarity: 90 }], 'familiar'), true);
+  assert.equal(matchesSetLevel([{ familiarity: 90 }], 'learning'), false);
+  assert.equal(cardMatchesLevel(undefined, 'unfamiliar'), true);
+  assert.equal(cardMatchesLevel(75, 'familiar'), true);
+  assert.equal(unfamiliarCount([{}, { familiarity: 80 }, { familiarity: 50 }]), 2);
+});
+
+test('an empty set shows familiarity 0 points with an empty bar and no NaN', async () => {
+  const f = await fixture();
+  const emptySet = await f.store.saveSet(undefined, { title: '빈 세트' }, [item('temp')]);
+  await f.store.deleteCard(f.store.getState().cards.find(card => card.setId === emptySet).id);
+  const tile = screenHarness(f.store, 'SetTile');
+  const detail = screenHarness(f.store, 'SetDetail');
+  try {
+    const set = f.store.getState().sets.find(item => item.id === emptySet);
+    const tileTree = tile.render({ set, nav: { go() {} } });
+    const pressable = nodes(tileTree).find(node => node.type === 'Pressable');
+    const summary = pressable.props.children[0]({ pressed: false });
+    assert.ok(pressable.props.accessibilityLabel.includes('친숙도 0점'));
+    const rendered = summary.type(summary.props);
+    assert.equal(nodes(rendered).find(node => node.type === 'Progress').props.averageScore, 0);
+    assert.ok(text(rendered).includes('친숙도 0점'));
+    assert.ok(!text(rendered).includes('NaN'));
+    const tree = detail.render({ setId: emptySet, nav: { go() {}, back() {} } });
+    const header = nodes(tree).find(node => node.type === 'FlatList').props.ListHeaderComponent;
+    assert.ok(text(header).includes('친숙도 0점'));
+    const bar = nodes(header).find(node => node.props?.accessibilityRole === 'progressbar');
+    assert.deepEqual(bar.props.accessibilityValue, { min: 0, max: 100, now: 0 });
+    assert.ok(!text(header).includes('NaN'));
+  } finally { tile.cleanup(); detail.cleanup(); }
+});
+
+test('set library level filters use the average level and exclude empty sets', async () => {
+  const f = await fixture();
+  const emptySet = await f.store.saveSet(undefined, { title: '빈 세트', folderId: f.folder }, [item('temp')]);
+  await f.store.deleteCard(f.store.getState().cards.find(card => card.setId === emptySet).id);
+  const screen = screenHarness(f.store, 'SetLibrary');
+  const props = { folderId: f.folder, nav: { go() {}, back() {} } };
+  const idsFor = label => {
+    let tree = screen.render(props);
+    nodes(tree).find(node => node.type === 'Pressable' && text(node) === label).props.onPress();
+    tree = screen.render(props);
+    return nodes(tree).find(node => node.type === 'FlatList').props.data.map(item => item.id).sort();
+  };
+  try {
+    assert.deepEqual(idsFor('전체'), [f.first, f.second, emptySet].sort());
+    assert.deepEqual(idsFor('낯섦'), [f.second], 'unrated set is unfamiliar; the empty set is not');
+    assert.deepEqual(idsFor('익숙해지는 중'), [f.first], 'average 41');
+    assert.deepEqual(idsFor('익숙함'), []);
+    const labels = nodes(screen.render(props)).filter(node => node.type === 'Pressable').map(text);
+    assert.ok(!labels.includes('학습 중') && !labels.includes('완료'));
+  } finally { screen.cleanup(); }
+});
+
+test('set detail shows a familiarity badge per card, filters by level and never writes learned', async () => {
+  const f = await fixture();
+  f.store.setLearned = async () => { throw new Error('set detail must not call setLearned'); };
+  const screen = screenHarness(f.store, 'SetDetail');
+  const props = { setId: f.first, nav: { go() {}, back() {} } };
+  try {
+    let tree = screen.render(props);
+    const list = nodes(tree).find(node => node.type === 'FlatList');
+    const cards = list.props.data;
+    const scores = cards.map(card => {
+      const row = list.props.renderItem({ item: card });
+      assert.ok(!nodes(row).some(node => node.props?.accessibilityRole === 'checkbox'), 'no learned checkbox');
+      return nodes(row).find(node => node.type === 'FamiliarityBadge').props.score;
+    });
+    assert.deepEqual(scores, [82, undefined]);
+    const chips = nodes(tree).find(node => node.type === 'Chips');
+    assert.deepEqual(chips.props.options.map(option => option[1]), ['전체 2', '낯섦', '익숙해지는 중', '익숙함']);
+    for (const [value, ids] of [['familiar', [f.ids[0]]], ['unfamiliar', [f.ids[1]]], ['learning', []]]) {
+      chips.props.onChange(value);
+      tree = screen.render(props);
+      assert.deepEqual(nodes(tree).find(node => node.type === 'FlatList').props.data.map(card => card.id), ids, value);
+    }
+  } finally { screen.cleanup(); }
 });

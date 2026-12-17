@@ -4,6 +4,7 @@ import React, { createContext, useContext, useEffect, useRef, useState } from "r
 import { ActivityIndicator, Animated, Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, View, type PressableProps, type StyleProp, type TextInputProps, type ViewStyle } from 'react-native';
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import { familiarityLevel } from "@flashcards/types";
 import { Icon, type IconName } from "./Icon";
 import { radius, space, useUI } from "./theme";
 export { colors, s, useUI } from "./theme";
@@ -292,35 +293,30 @@ export function Select<T extends string>({
   );
 }
 export function Progress({
-  learned,
-  total,
+  averageScore,
   compact = false,
 }: {
-  learned: number;
-  total: number;
+  averageScore: number;
   compact?: boolean;
 }) {
   const { colors, s } = useUI();
-  const percent = total
-    ? Math.min(100, Math.max(0, Math.round((learned / total) * 100)))
-    : 0;
+  const percent = Math.min(100, Math.max(0, Math.round(averageScore) || 0));
   return (
     <View style={{ gap: 8 }}>
       {!compact && (
         <View style={[s.row, { justifyContent: "space-between" }]}>
-          <Text style={s.muted}>
-            {learned} / {total}장 학습
-          </Text>
-          <Text style={[s.label, { color: colors.success }]}>{percent}%</Text>
+          <Text style={s.muted}>친숙도</Text>
+          <Text style={[s.label, { color: colors.success }]}>{percent}점</Text>
         </View>
       )}
       <View
         accessibilityRole="progressbar"
+        accessibilityLabel="친숙도"
         accessibilityValue={{
           min: 0,
-          max: total || 1,
-          now: learned,
-          text: `${percent}%`,
+          max: 100,
+          now: percent,
+          text: `${percent}점`,
         }}
         style={{
           height: 6,
@@ -338,6 +334,31 @@ export function Progress({
           }}
         />
       </View>
+    </View>
+  );
+}
+const BADGE_LEVELS = {
+  unrated: { label: "새 카드", tone: "muted" },
+  unfamiliar: { label: "낯섦", tone: "warm" },
+  learning: { label: "익숙해지는 중", tone: "ink" },
+  familiar: { label: "익숙함", tone: "success" },
+} as const;
+/** A card's familiarity as a pill: the level name and, once rated, the score. */
+export function FamiliarityBadge({ score }: { score: number | undefined }) {
+  const { colors, s } = useUI();
+  const level = familiarityLevel(score);
+  const { label, tone } = BADGE_LEVELS[level];
+  const color = { muted: colors.muted, warm: colors.warm, ink: colors.ink, success: colors.success }[tone];
+  const background = { muted: colors.subtle, warm: colors.warmBg, ink: colors.subtle, success: colors.successBg }[tone];
+  return (
+    <View
+      accessible
+      accessibilityLabel={level === "unrated" ? label : `${label} ${score}점`}
+      style={{ alignSelf: "flex-start", paddingHorizontal: space.sm, paddingVertical: space.xxs, borderRadius: radius.pill, backgroundColor: background }}
+    >
+      <Text style={[s.caption, { color, fontWeight: "600" }]}>
+        {level === "unrated" ? label : `${label} ${score}점`}
+      </Text>
     </View>
   );
 }

@@ -6,6 +6,7 @@ import { useUI } from './theme';
 import { Text } from './Typography';
 import React, { useState } from "react";
 import { FlatList, Pressable, ScrollView, View } from 'react-native';
+import { averageFamiliarity } from "@flashcards/types";
 import { folderCards, sortSets } from "../core/content";
 import { useStore } from "../platform/runtime";
 import { Button, Empty, NoticeDialog } from "./kit";
@@ -95,7 +96,7 @@ export function StudyFolder({
         }
         renderItem={({ item }) => {
           const cards = state.cards.filter((card) => card.setId === item.id);
-          const learned = cards.filter((card) => card.learned).length;
+          const averageScore = averageFamiliarity(cards);
           return (
             <View style={grid.itemStyle}>
               <Pressable
@@ -107,7 +108,7 @@ export function StudyFolder({
                 onPress={() => setSelectedSetId(item.id)}
               >
                 {({ pressed }) => (
-                  <SetSummary hideDetails pressed={pressed} title={item.title} count={cards.length} learned={learned} />
+                  <SetSummary hideDetails pressed={pressed} title={item.title} count={cards.length} averageScore={averageScore} />
                 )}
               </Pressable>
             </View>

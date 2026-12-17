@@ -5,10 +5,11 @@ import { Text } from './Typography';
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, Image, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { cardListItems, cardMatches, orderedCards, plainText, quizFrontKey } from "../core/content";
-import { canBuildListQuiz, canBuildQuiz, type QuizMode } from "@flashcards/types";
+import { averageFamiliarity, canBuildListQuiz, canBuildQuiz, type QuizMode } from "@flashcards/types";
+import { cardMatchesLevel, unfamiliarCount, type SetLevelFilter } from "../core/setFamiliarity";
 import { parseDocument } from 'htmlparser2';
 import { store, useStore } from "../platform/runtime";
-import { Attachment, Button, Chips, Empty, Dialog, Field, NoticeDialog, attempt, confirm, useImage } from "./kit";
+import { Attachment, Button, Chips, Empty, Dialog, FamiliarityBadge, Field, NoticeDialog, attempt, confirm, useImage } from "./kit";
 import { Icon } from "./Icon";
 import { SetInfoForm } from "./SetInfoForm";
 import { CardOrderSheet } from "./CardOrderSheet";
@@ -136,7 +137,7 @@ export function SetDetail({
   const grid = useCollectionGrid();
   const cardSet = sets.find((d) => d.id === setId);
   const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState<"all" | "learned" | "unlearned">("all");
+  const [filter, setFilter] = useState<"all" | SetLevelFilter>("all");
   const [editingInfo, setEditingInfo] = useState(false);
   const [actions, setActions] = useState(false);
   const [ordering, setOrdering] = useState(false);
@@ -145,8 +146,8 @@ export function SetDetail({
   const cover = useCover(setId);
   const openImage = useImage();
   const own = orderedCards(cards, setId);
-  const learnedCount = own.filter((c) => c.learned).length;
-  const hasUnlearned = learnedCount < own.length;
+  const averageScore = averageFamiliarity(own);
+  const hasUnfamiliar = unfamiliarCount(own) > 0;
   const quizModes = useMemo<Record<QuizMode, boolean>>(
     () => ({ choice: canBuildQuiz(own, quizFrontKey), list: canBuildListQuiz(own, cardListItems) }),
     [cards, setId],
@@ -162,7 +163,7 @@ export function SetDetail({
   };
   const visible = own.filter(
     (c) =>
-      (filter === "all" || c.learned === (filter === "learned")) &&
+      (filter === "all" || cardMatchesLevel(c.familiarity, filter)) &&
       cardMatches(c, query),
   );
   const listRef = useRef<FlatList<Card>>(null);
@@ -253,13 +254,13 @@ export function SetDetail({
               <View style={[s.row, { flexWrap: "nowrap", gap: 12 }]}>
                 <View
                   accessibilityRole="progressbar"
-                  accessibilityLabel="세트 진도"
-                  accessibilityValue={{ min: 0, max: own.length, now: learnedCount }}
+                  accessibilityLabel="세트 친숙도"
+                  accessibilityValue={{ min: 0, max: 100, now: averageScore }}
                   style={[styles.heroTrack, { backgroundColor: `${colors.ink}1F` }]}
                 >
                   <View
                     style={{
-                      width: own.length ? `${(learnedCount / own.length) * 100}%` : 0,
+                      width: `${averageScore}%`,
                       height: "100%",
                       borderRadius: 99,
                       backgroundColor: colors.ink,
@@ -267,7 +268,7 @@ export function SetDetail({
                   />
                 </View>
                 <Text numberOfLines={1} style={[s.label, { color: colors.ink, flexShrink: 0 }]}>
-                  {learnedCount} / {own.length} 기억
+                  친숙도 {averageScore}점
                 </Text>
               </View>
             </View>
@@ -315,8 +316,9 @@ export function SetDetail({
               value={filter}
               options={[
                 ["all", `전체 ${own.length}`],
-                ["unlearned", "학습 중"],
-                ["learned", "기억했어요"],
+                ["unfamiliar", "낯섦"],
+                ["learning", "익숙해지는 중"],
+                ["familiar", "익숙함"],
               ]}
               onChange={setFilter}
             />
@@ -394,42 +396,7 @@ export function SetDetail({
                 <CardPreview html={item.definitionRichText} onImage={openImage} />
                 <Attachment url={item.backImageUrl || item.imageUrl} />
               </View>
-              <Pressable
-                accessibilityRole="checkbox"
-                accessibilityState={{ checked: item.learned }}
-                onPress={() => {
-                  void attempt(() => store.setLearned(item.id, !item.learned));
-                }}
-                style={[
-                  s.row,
-                  { minHeight: 44, alignSelf: "flex-start", gap: 8 },
-                ]}
-              >
-                <View
-                  style={{
-                    width: 22,
-                    height: 22,
-                    borderRadius: 7,
-                    borderWidth: 1.5,
-                    borderColor: item.learned ? colors.success : colors.border,
-                    backgroundColor: item.learned ? colors.successBg : colors.card,
-                    justifyContent: "center",
-                    alignItems: "center",
-                  }}
-                >
-                  {item.learned && (
-                    <Icon name="check" size={13} color={colors.success} />
-                  )}
-                </View>
-                <Text
-                  style={[
-                    s.label,
-                    { color: item.learned ? colors.success : colors.muted, flexShrink: 1 },
-                  ]}
-                >
-                  {item.learned ? "기억했어요" : "기억한 카드로 표시"}
-                </Text>
-              </Pressable>
+              <FamiliarityBadge score={item.familiarity} />
             </View>
           </View>
         )}
@@ -456,10 +423,10 @@ export function SetDetail({
           <Button title="순서대로" icon="layers" tone="secondary" onPress={() => startStudy(false, false)} />
           <Button title="섞기" icon="shuffle" tone="secondary" onPress={() => startStudy(true, false)} />
           <Button
-            title="못 외운 카드만"
+            title="익숙하지 않은 카드만 학습"
             icon="rotate"
             tone="secondary"
-            disabled={!hasUnlearned}
+            disabled={!hasUnfamiliar}
             onPress={() => startStudy(false, true)}
           />
         </Dialog>

@@ -200,11 +200,11 @@ export function Study({
         <View style={[s.row, { flexWrap: "nowrap", gap: 10 }]}>
           <View style={study.stat}>
             <Text style={s.muted}>친숙도</Text>
-            <Text style={[s.h2, { fontSize: 20, color: colors.success }]}>친숙도 {averageScore}점</Text>
+            <Text style={[s.h2, { fontSize: 20, color: colors.success }]}>{averageScore}점</Text>
           </View>
           <View style={study.stat}>
             <Text style={s.muted}>다시 볼 카드</Text>
-            <Text style={[s.h2, { fontSize: 20, color: colors.warm }]}>다시 볼 카드 {againCount}장</Text>
+            <Text style={[s.h2, { fontSize: 20, color: colors.warm }]}>{againCount}장</Text>
           </View>
         </View>
         {againCount > 0 && (
