@@ -8,9 +8,13 @@ export interface Operation {
   kind: Kind;
   id: string;
   revision: number;
-  /** Revision of the latest non-learned edit for full card operations. */
+  /** Revision of the latest non-progress edit for full card operations. */
   contentRevision?: number;
   deleted: boolean;
+  /**
+   * Progress-only (familiarity) write. The historical name is kept so outboxes
+   * already stored on devices still load.
+   */
   learnedOnly?: true;
   /** Missing on legacy operations, whose first transmission is unknown. */
   writeState?: 'unsent' | 'attempted' | 'existing';
@@ -53,7 +57,14 @@ export interface Transport {
   push(uid: string, snapshot: Snapshot, active: () => boolean, onImage?: (image: ImageUpload) => Promise<void>, record?: RecordSyncWrites): Promise<void | string[]>;
   pull(uid: string): Promise<Data>;
 }
-export type CardInput = Omit<Card, 'id' | 'setId' | 'userId' | 'order' | 'learned' | 'contentVersion'> & { id?: string; learned?: boolean };
+/** Scores are read here only for progress updates; saveSet keeps each card's stored score. */
+export type CardInput = Omit<Card, 'id' | 'setId' | 'userId' | 'order' | 'learned' | 'contentVersion' | 'familiarity' | 'familiarityAt'> & {
+  id?: string;
+  familiarity?: number;
+  familiarityAt?: number;
+  /** @deprecated Local-only legacy flag still read by study screens; never sent. Removed in a later task. */
+  learned?: boolean;
+};
 export interface SetInput { title: string; description?: string; folderId?: string | null }
 export interface Draft { title: string; description: string; folderId: string | null; cards: CardInput[]; savedAt: number }
 export const emptySnapshot = (): Snapshot => ({ folders: [], sets: [], cards: [], imageCache: {}, cardConflicts: {}, revision: 0, outbox: {}, preferences: {} });
