@@ -129,7 +129,6 @@ export const useSetEditor = ({
           frontImageUrl: c.frontImageUrl,
           backImageUrl: c.backImageUrl || c.imageUrl,
           imageUrl: c.imageUrl || c.backImageUrl,
-          learned: c.learned,
         }));
       }
     }
@@ -169,7 +168,6 @@ export const useSetEditor = ({
             frontImageUrl: c.frontImageUrl,
             backImageUrl: c.backImageUrl || c.imageUrl,
             imageUrl: c.imageUrl || c.backImageUrl,
-            learned: c.learned,
           }));
         }
       }
@@ -449,6 +447,8 @@ export const useSetEditor = ({
     savingRef.current = true;
     setIsSaving(true);
     try {
+      // Existing cards carry their current score through the save unchanged.
+      const savedCards = indexCards(cards).byId;
       const savedSetId = await saveSetWithCards(
         setId || null,
         {
@@ -464,8 +464,8 @@ export const useSetEditor = ({
           frontImageUrl: c.frontImageUrl,
           backImageUrl: c.backImageUrl || c.imageUrl,
           imageUrl: c.imageUrl || c.backImageUrl,
-          learned:
-            (c.id ? indexCards(cards).byId.get(c.id)?.learned : undefined) ?? c.learned ?? false,
+          familiarity: c.id ? savedCards.get(c.id)?.familiarity : undefined,
+          familiarityAt: c.id ? savedCards.get(c.id)?.familiarityAt : undefined,
         })),
         JSON.parse(baseline)
       );

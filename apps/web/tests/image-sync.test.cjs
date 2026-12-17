@@ -2,6 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { createHarness, seed, deferred, tick } = require('./support.cjs');
+const { DELETE_FIELD } = require('../../../tests/learned-sync-fixture.cjs');
 const image = 'data:image/webp;base64,YWJj';
 const other = 'data:image/png;base64,ZGVm';
 const url = 'https://storage.example/image?alt=media&token=abc';
@@ -106,7 +107,7 @@ function cloudHarness() {
   const commits = []; let batch;
   const h = createHarness({}, new Map(), {
     [serviceModule]: null, [firebaseModule]: { db: {}, auth: { currentUser: { uid: 'a' } }, isFirebaseConfigured: true },
-    'firebase/firestore': { doc: (_db, _name, id) => id, writeBatch: () => {
+    'firebase/firestore': { doc: (_db, _name, id) => id, deleteField: () => DELETE_FIELD, writeBatch: () => {
       const ops = []; batch = { set: (id, data) => ops.push({ id, data }), delete: id => ops.push({ id }), commit: async () => commits.push(ops) }; return batch;
     } },
   });

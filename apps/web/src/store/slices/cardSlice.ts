@@ -1,9 +1,11 @@
 import { StateCreator } from 'zustand';
 import { FlashcardStoreState, CardSlice } from '../types';
-import { Card, CardSet } from '../../types';
+import { applyFamiliarity, Card, CardSet, PROGRESS_FIELDS } from '../../types';
 
 const touchSet = (sets: CardSet[], id: string) => sets.map(item =>
   item.id === id ? { ...item, updatedAt: Date.now() } : item);
+const isProgressUpdate = (updates: object) => Object.keys(updates).length > 0 &&
+  Object.keys(updates).every(key => (PROGRESS_FIELDS as readonly string[]).includes(key));
 
 export const createCardSlice: StateCreator<FlashcardStoreState, [], [], CardSlice> = (_set, get) => ({
   cards: [],
@@ -22,7 +24,7 @@ export const createCardSlice: StateCreator<FlashcardStoreState, [], [], CardSlic
     if (!card) throw new Error('카드가 다른 탭에서 삭제되었습니다.');
     return { cards: state.cards.map(c => c.id === id ? { ...c, ...updates } : c),
       sets: card ? touchSet(state.sets, card.setId) : state.sets };
-  }, Object.keys(updates).length === 1 && typeof updates.learned === 'boolean' ? 'learned' : undefined),
+  }, isProgressUpdate(updates) ? 'progress' : undefined),
   deleteCard: async id => {
     await get().applyChanges(state => {
       const card = state.cards.find(c => c.id === id);
@@ -55,13 +57,13 @@ export const createCardSlice: StateCreator<FlashcardStoreState, [], [], CardSlic
       }
       const oldCards = new Map(original.cards.map(card => [card.id, card]));
       const desiredCards: Card[] = items.map((item, index) => ({ ...item, id: item.id || `card-${crypto.randomUUID()}`,
-        setId: id, userId: state.user?.uid, order: index, learned: item.learned ?? false,
+        setId: id, userId: state.user?.uid, order: index,
         backImageUrl: item.backImageUrl || item.imageUrl, imageUrl: item.backImageUrl || item.imageUrl }));
       const desiredById = new Map(desiredCards.map(card => [card.id, card]));
-      const fields = ['termRichText', 'definitionRichText', 'frontImageUrl', 'backImageUrl', 'imageUrl', 'learned', 'order'] as const;
+      // Scores are not edited here: an existing card keeps its latest stored progress.
+      const fields = ['termRichText', 'definitionRichText', 'frontImageUrl', 'backImageUrl', 'imageUrl', 'order'] as const;
       const oldValue = (card: Card, field: typeof fields[number]) =>
-        field === 'backImageUrl' || field === 'imageUrl' ? card.backImageUrl || card.imageUrl :
-          field === 'learned' ? card.learned ?? false : card[field];
+        field === 'backImageUrl' || field === 'imageUrl' ? card.backImageUrl || card.imageUrl : card[field];
       const latestCards = state.cards.filter(card => card.setId === id);
       const latestIds = new Set(latestCards.map(card => card.id));
       for (const card of desiredCards) {
@@ -87,10 +89,23 @@ export const createCardSlice: StateCreator<FlashcardStoreState, [], [], CardSlic
     });
     return id;
   },
+  recordFamiliarity: async (id, event, hasListItems) => {
+    // A card deleted elsewhere (for example during a quiz) is skipped without a write.
+    if (!get().cards.some(card => card.id === id)) return;
+    await get().applyChanges(state => ({
+      cards: state.cards.map(card => card.id === id ? { ...card,
+        familiarity: applyFamiliarity(card.familiarity, event, hasListItems), familiarityAt: Date.now() } : card),
+    }), 'progress');
+  },
+  /** @deprecated removed in a later task */
   setCardLearned: (id, learned) => get().applyChanges(state => ({
     cards: state.cards.map(card => card.id === id ? { ...card, learned } : card),
-  }), 'learned'),
+  }), 'progress'),
   resetSetProgress: setId => get().applyChanges(state => ({
-    cards: state.cards.map(card => card.setId === setId ? { ...card, learned: false } : card),
-  }), 'learned'),
+    cards: state.cards.map(card => {
+      if (card.setId !== setId) return card;
+      const { familiarity, familiarityAt, learned, ...rest } = card;
+      return rest;
+    }),
+  }), 'progress'),
 });

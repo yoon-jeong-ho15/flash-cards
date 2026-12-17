@@ -1,5 +1,7 @@
 import { AccountData, PendingSync, EMPTY_PENDING_SYNC } from './types';
-import { decideMissingCardSync, shouldPromoteCardToLearnedOnly, type SyncWriteResult } from '@flashcards/types';
+import {
+  decideMissingCardSync, PROGRESS_FIELDS, sameProgress, shouldPromoteCardToLearnedOnly, type SyncWriteResult,
+} from '@flashcards/types';
 import type { AccountSnapshot } from './accountStorage';
 import type { Card } from '../types';
 
@@ -9,8 +11,10 @@ export const collections = [
   ['cards', 'cardIds', 'deletedCardIds'],
 ] as const;
 
+const isProgressField = (key: string) => (PROGRESS_FIELDS as readonly string[]).includes(key);
+
 export function enqueueChanges(before: AccountData, after: AccountData, pending: PendingSync,
-  versions: Record<string, number>, revision: number, cardChange?: 'learned') {
+  versions: Record<string, number>, revision: number, cardChange?: 'progress') {
   const next = { ...pending };
   const nextVersions = { ...versions };
   const writeStates = { ...pending.writeStates };
@@ -30,8 +34,8 @@ export function enqueueChanges(before: AccountData, after: AccountData, pending:
         const oldCard = previous as Card | undefined;
         const card = item as Card;
         const sameContent = oldCard && (Object.keys({ ...oldCard, ...card }) as (keyof Card)[])
-          .every(key => key === 'learned' || Object.is(oldCard[key], card[key]));
-        if (sameContent && oldCard.learned === card.learned && cardChange !== 'learned') continue;
+          .every(key => isProgressField(key) || Object.is(oldCard[key], card[key]));
+        if (sameContent && sameProgress(oldCard, card) && cardChange !== 'progress') continue;
         if (sameContent && (!updated.has(item.id) || learnedOnly.has(item.id))) {
           learnedOnly.add(item.id);
           delete cardContentVersions[item.id];

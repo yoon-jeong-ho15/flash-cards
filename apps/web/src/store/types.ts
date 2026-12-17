@@ -1,4 +1,4 @@
-import { Card, CardSet, Folder, UserProfile } from '../types';
+import { Card, CardSet, FamiliarityEvent, Folder, UserProfile } from '../types';
 
 export type SyncStatus = 'pending' | 'synced' | 'syncing' | 'offline' | 'error';
 export type WriteState = 'unsent' | 'attempted' | 'existing';
@@ -7,9 +7,13 @@ export interface PendingSync {
   folderIds: string[];
   setIds: string[];
   cardIds: string[];
-  /** Subset of cardIds. Older snapshots omit this and retain full writes. */
+  /**
+   * Subset of cardIds sent as progress-only (familiarity) writes. The historical
+   * name is kept so queues already stored on devices still load. Older snapshots
+   * omit this and retain full writes.
+   */
   learnedOnlyCardIds?: string[];
-  /** Revision of the latest non-learned edit for cards queued as full writes. */
+  /** Revision of the latest non-progress edit for cards queued as full writes. */
   cardContentVersions?: Record<string, number>;
   /** Keyed by collection:id. An absent entry in a legacy queue is unknown. */
   /** Progress was committed; refresh cached inline images before migrating them. */
@@ -46,7 +50,7 @@ export interface SyncSlice {
   sessionVersion: number;
   mutationRevision: number;
   pendingVersions: Record<string, number>;
-  applyChanges: (change: (state: FlashcardStoreState) => Partial<AccountData>, cardChange?: 'learned') => Promise<void>;
+  applyChanges: (change: (state: FlashcardStoreState) => Partial<AccountData>, cardChange?: 'progress') => Promise<void>;
   refreshAccount: () => Promise<void>;
   storageError: string | null;
   syncStatus: SyncStatus;
@@ -103,10 +107,14 @@ export interface CardSlice {
       frontImageUrl?: string;
       backImageUrl?: string;
       imageUrl?: string;
-      learned?: boolean;
+      familiarity?: number;
+      familiarityAt?: number;
     }>,
     base?: SetEditBase
   ) => Promise<string>;
+  /** Applies one quiz answer to the card's score. A missing card is left alone. */
+  recordFamiliarity: (id: string, event: FamiliarityEvent, hasListItems: boolean) => Promise<void>;
+  /** @deprecated removed in a later task */
   setCardLearned: (id: string, learned: boolean) => Promise<void>;
   resetSetProgress: (setId: string) => Promise<void>;
 }

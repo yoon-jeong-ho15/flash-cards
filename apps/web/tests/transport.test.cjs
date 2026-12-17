@@ -2,6 +2,7 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {createHarness,seed}=require('./support.cjs');
+const {DELETE_FIELD}=require('../../../tests/learned-sync-fixture.cjs');
 
 test('cloud reads never delete or migrate documents, and writes check account ownership',async()=>{
   const operations=[];let commits=0;
@@ -11,6 +12,7 @@ test('cloud reads never delete or migrate documents, and writes check account ow
   const firestore={
     collection:(_db,name)=>name,query:name=>name,where:()=>{},doc:(_db,name,id)=>({name,id}),
     getDocsFromServer:async name=>({docs:snapshots[name].map(item=>({id:item.id,data:()=>item}))}),
+    deleteField:()=>DELETE_FIELD,
     deleteDoc:async ref=>{operations.push({type:'delete',ref});},
     writeBatch:()=>({set:(ref,data)=>operations.push({type:'set',ref,data}),delete:ref=>operations.push({type:'delete',ref}),
       commit:async()=>{commits++;}}),
@@ -33,4 +35,29 @@ test('cloud reads never delete or migrate documents, and writes check account ow
   auth.currentUser.uid='b';
   await assert.rejects(flashcardService.commitChanges(snapshot,'a',()=>true),/session changed/);
   assert.equal(commits,1);
+});
+
+test('readCard maps learned:true to 75 and null familiarity to unrated',async()=>{
+  const card=(id,fields)=>({...seed.card,id,setId:'s1',order:0,...fields});
+  const snapshots={flashcard_folders:[],flashcard_sets:seed.data().sets,flashcard_cards:[
+    card('legacy',{learned:true}),
+    card('cleared',{familiarity:null,familiarityAt:null,learned:false}),
+    card('scored',{familiarity:40,familiarityAt:7,learned:true}),
+  ]};
+  const firestore={collection:(_db,name)=>name,query:name=>name,where:()=>{},
+    getDocsFromServer:async name=>({docs:snapshots[name].map(item=>({id:item.id,data:()=>item}))})};
+  const h=createHarness({},new Map(),{
+    [path.resolve(__dirname,'../src/services/flashcardService.ts')]:null,
+    [path.resolve(__dirname,'../src/lib/firebase.ts')]:{db:{},auth:{currentUser:{uid:'a'}},isFirebaseConfigured:true},
+    'firebase/firestore':firestore,
+  });
+  const {flashcardService}=h.load(path.join(h.root,'services/flashcardService.ts'));
+  const cards=Object.fromEntries((await flashcardService.fetchAllData('a')).cards.map(item=>[item.id,item]));
+  assert.equal(cards.legacy.familiarity,75);
+  assert.equal('familiarityAt' in cards.legacy,false);
+  assert.equal('familiarity' in cards.cleared,false);
+  assert.equal('familiarityAt' in cards.cleared,false);
+  assert.equal(cards.scored.familiarity,40);
+  assert.equal(cards.scored.familiarityAt,7);
+  for(const item of Object.values(cards))assert.equal('learned' in item,false);
 });

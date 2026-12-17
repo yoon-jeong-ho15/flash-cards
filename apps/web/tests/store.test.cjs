@@ -1,6 +1,9 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { createHarness, seed, deferred, tick } = require('./support.cjs');
+const { DELETE_FIELD } = require('../../../tests/learned-sync-fixture.cjs');
+
+const correctChoice = { kind: 'choice', correct: true };
 
 test('failed writes remain durable and retry successfully', async () => {
   let fail = true;
@@ -28,9 +31,83 @@ test('offline set replacement queues removed cards and progress reset', async ()
   await h.store.getState().saveSetWithCards(id, { title: 'set' }, [first]);
   assert.ok(h.store.getState().pendingSync.deletedCardIds.includes(second.id));
   assert.ok(!h.store.getState().pendingSync.cardIds.includes(second.id));
+  await h.store.getState().recordFamiliarity(first.id, correctChoice, true);
+  assert.equal(h.store.getState().cards[0].familiarity, 16);
   await h.store.getState().resetSetProgress(id);
-  assert.equal(h.store.getState().cards[0].learned, false);
+  const reset = h.store.getState().cards[0];
+  for (const field of ['familiarity', 'familiarityAt', 'learned']) assert.equal(field in reset, false, field);
   assert.ok(h.store.getState().pendingSync.cardIds.includes(first.id));
+  assert.ok(h.store.getState().pendingSync.learnedOnlyCardIds.includes(first.id));
+  // A reset card must not read back as a legacy learned card after a restart.
+  const reloaded = createHarness({}, h.storage);
+  reloaded.store.getState().setUser({ uid: 'a' });
+  assert.equal(reloaded.store.getState().cards.find(card => card.id === first.id).familiarity, undefined);
+});
+
+test('recordFamiliarity scores the card, stamps the time, and queues a progress-only write', async () => {
+  const h = createHarness();
+  h.navigator.onLine = false;
+  const snapshot = seed.snapshot();
+  snapshot.cards = snapshot.cards.map(({ learned, ...card }) => card);
+  h.storage.set('flashcards_account_v1:user:a', JSON.stringify(snapshot));
+  h.store.getState().setUser({ uid: 'a' });
+  const before = Date.now();
+  await h.store.getState().recordFamiliarity('c1', correctChoice, false);
+  let card = h.store.getState().cards.find(item => item.id === 'c1');
+  assert.equal(card.familiarity, 20);
+  assert.ok(card.familiarityAt >= before && card.familiarityAt <= Date.now());
+  await h.store.getState().recordFamiliarity('c1', { kind: 'choice', correct: false }, false);
+  card = h.store.getState().cards.find(item => item.id === 'c1');
+  assert.equal(card.familiarity, 12);
+  assert.deepEqual([...h.store.getState().pendingSync.cardIds], ['c1']);
+  assert.deepEqual([...h.store.getState().pendingSync.learnedOnlyCardIds], ['c1']);
+  assert.equal(h.store.getState().cards.find(item => item.id === 'c2').familiarity, undefined);
+});
+
+test('updateCard with only progress fields queues a progress-only write', async () => {
+  const h = createHarness();
+  h.navigator.onLine = false;
+  h.storage.set('flashcards_account_v1:user:a', JSON.stringify(seed.snapshot()));
+  h.store.getState().setUser({ uid: 'a' });
+  await h.store.getState().updateCard('c1', { familiarity: 40, familiarityAt: 5 });
+  assert.deepEqual([...h.store.getState().pendingSync.learnedOnlyCardIds], ['c1']);
+  await h.store.getState().updateCard('c2', { familiarity: 40, termRichText: 'changed' });
+  assert.deepEqual([...h.store.getState().pendingSync.learnedOnlyCardIds], ['c1']);
+  assert.deepEqual([...h.store.getState().pendingSync.cardIds], ['c1', 'c2']);
+});
+
+test("saveSet keeps a card's familiarity when its text changes", async () => {
+  const h = createHarness();
+  h.navigator.onLine = false;
+  h.storage.set('flashcards_account_v1:user:a', JSON.stringify(seed.snapshot()));
+  h.store.getState().setUser({ uid: 'a' });
+  await h.store.getState().recordFamiliarity('c1', correctChoice, true);
+  const rated = h.store.getState().cards.find(card => card.id === 'c1');
+  assert.ok(Number.isInteger(rated.familiarityAt));
+  const base = { set: h.store.getState().sets[0], cards: h.store.getState().cards };
+  // The editor form holds card text only; scores are never part of an edit.
+  const items = h.store.getState().cards.map(({ id, order, termRichText, definitionRichText }) =>
+    ({ id, order, termRichText: id === 'c1' ? 'edited text' : termRichText, definitionRichText }));
+  await h.store.getState().saveSetWithCards('s1', { title: 'set' }, items, base);
+  const saved = h.store.getState().cards.find(card => card.id === 'c1');
+  assert.equal(saved.termRichText, 'edited text');
+  assert.equal(saved.familiarity, rated.familiarity);
+  assert.equal(saved.familiarityAt, rated.familiarityAt);
+  assert.ok(!h.store.getState().pendingSync.learnedOnlyCardIds?.includes('c1'));
+});
+
+test('a stored snapshot with learned:true loads as familiarity 75', async () => {
+  const h = createHarness();
+  h.navigator.onLine = false;
+  const snapshot = seed.snapshot();
+  snapshot.cards[0] = { ...snapshot.cards[0], learned: true };
+  snapshot.cards[1] = { ...snapshot.cards[1], learned: false };
+  h.storage.set('flashcards_account_v1:user:a', JSON.stringify(snapshot));
+  h.store.getState().setUser({ uid: 'a' });
+  const [first, second] = h.store.getState().cards;
+  assert.equal(first.familiarity, 75);
+  assert.equal(second.familiarity, undefined);
+  for (const card of [first, second]) assert.equal('familiarityAt' in card, false);
 });
 
 test('folder deletion queues set detachment and cascading deletes', async () => {
@@ -148,6 +225,7 @@ function createMultiAccountCloudHarness(beforeBatch = async () => {}) {
       return { field, value };
     },
     query: (name, ...filters) => ({ name, filters }),
+    deleteField: () => DELETE_FIELD,
     getDocsFromServer: async ({ name, filters }) => {
       const docs = Array.from(collections[name], ([id, data]) => ({ id, data }))
         .filter(({ id, data }) => filters.every(({ field, value }) => (field === '__name__' ? id : data[field]) === value))
