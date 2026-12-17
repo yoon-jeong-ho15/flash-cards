@@ -34,6 +34,23 @@ test('only dash or bullet lines are items; separators and repeats are dropped', 
   ]);
 });
 
+test('numbered lines are items like dashes', () => {
+  assert.deepEqual(listItems(['특징', '1. 경합성', '2) 배제성', '3.14는 원주율']), ['경합성', '배제성']);
+});
+test('a back without marked lines lists each line', () => {
+  assert.deepEqual(listItems(['경합성 있음', '배제성 있음', '경합성 있음.']), ['경합성 있음', '배제성 있음']);
+  assert.deepEqual(listItems(['가장 가까운 역이 어디인가요?']), ['가장 가까운 역이 어디인가요?']);
+  assert.deepEqual(listItems(['---']), []);
+  assert.deepEqual(listItems([]), []);
+});
+test('a separator line does not make a back marked', () => {
+  assert.deepEqual(listItems(['뜻', '---', '설명']), ['뜻', '설명']);
+});
+test('one-line backs make a list quiz possible', () => {
+  const cards = ['a', 'b', 'c'].map((id) => ({ id, front: `${id}\u0000`, items: listItems([`뜻 ${id}`]) }));
+  assert.equal(canBuildListQuiz(cards, (c) => c.items), true);
+});
+
 const card = (id, front, items) => ({ id, front: `${front}\u0000`, items });
 const source = { items: (c) => c.items, frontKey: (c) => c.front };
 const sets = [

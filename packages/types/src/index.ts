@@ -265,15 +265,26 @@ export function richTextLines(html: string, toText: (fragment: string) => string
 /** Compares items by their letters and digits only, so "경합성 있음" and "경합성있음." are the same item. */
 const itemKey = (text: string) => text.toLocaleLowerCase('ko-KR').replace(/[^\p{L}\p{N}]/gu, '');
 
-/** The items of a back's list: lines starting with a dash (or a bullet), without the marker. Repeats count once. */
+/** A numbered line ("1. item", "2) item") also starts a list item. */
+const NUMBER_MARKER = /^\d+[.)]\s+/;
+
+/**
+ * The items of a back's list. A line is marked when it starts with a dash or bullet, or with a number ("1. ", "2) ")
+ * and an item follows the marker. If any line is marked, only the marked lines are items (the others are headings or notes);
+ * otherwise every line is an item. Markers are removed. Separators like "---" and repeats count for nothing or once.
+ */
 export function listItems(lines: string[]): string[] {
+  const parsed = lines.map((line) => {
+    const marker = LIST_MARKER.exec(line) ?? NUMBER_MARKER.exec(line);
+    const text = (marker ? line.slice(marker[0].length) : line).trim();
+    const key = itemKey(text);
+    return { text, key, marked: Boolean(marker) && key !== '' };
+  });
+  const anyMarked = parsed.some((line) => line.marked);
   const seen = new Set<string>();
   const items: string[] = [];
-  for (const line of lines) {
-    const marker = LIST_MARKER.exec(line);
-    if (!marker) continue;
-    const text = line.slice(marker[0].length).trim();
-    const key = itemKey(text);
+  for (const { text, key, marked } of parsed) {
+    if (anyMarked && !marked) continue;
     // "---" separators and repeated items are not choices.
     if (!key || seen.has(key)) continue;
     seen.add(key);
