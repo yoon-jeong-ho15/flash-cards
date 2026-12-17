@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/input';
 import { EmptyState } from '../common/EmptyState';
 import { ConfirmModal } from '../common/ConfirmModal';
 import { ActionMenu } from '../common/ActionMenu';
+import { StudyOrderModal } from '../study/StudyOrderModal';
 import { quizFrontKey, richTextToText } from '../../utils/search';
 import {
   ChevronRight,
@@ -21,7 +22,6 @@ import {
   Plus,
   RotateCcw,
   Search,
-  Shuffle,
   Trash2,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -57,7 +57,7 @@ export const SetDetailView: React.FC<SetDetailViewProps> = ({
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [showResetConfirm, setShowResetConfirm] = useState(false);
   const [moving, setMoving] = useState(false);
-  const [shuffle, setShuffle] = useState(false);
+  const [choosingOrder, setChoosingOrder] = useState(false);
   const [unknownOnly, setUnknownOnly] = useState(true);
   const [cardFilter, setCardFilter] = useState<'all' | 'unlearned' | 'learned'>('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -106,7 +106,7 @@ export const SetDetailView: React.FC<SetDetailViewProps> = ({
   const canFilter = learnedCount > 0 && learnedCount < setCards.length;
   const onlyUnlearned = unknownOnly && canFilter;
   const studyCount = onlyUnlearned ? setCards.length - learnedCount : setCards.length;
-  const start = () => onStartStudy(cardSet.id, shuffle, onlyUnlearned);
+  const start = () => setChoosingOrder(true);
   const startLabel = setCards.length ? `${studyCount}장 학습 시작` : '학습 시작';
   const canQuiz = canBuildQuiz(setCards, quizFrontKey);
   const quizTitle = canQuiz ? '뜻을 보고 앞면 4개 중 하나를 고르는 테스트' : '앞면이 서로 다른 카드가 2장 이상 필요해요';
@@ -190,28 +190,22 @@ export const SetDetailView: React.FC<SetDetailViewProps> = ({
         </div>
       </section>
       <div className="flex flex-wrap gap-2">
-        {(
-          [
-            ['섞기', Shuffle, shuffle, setShuffle, false],
-            ['못 외운 카드만', RotateCcw, onlyUnlearned, setUnknownOnly, !canFilter],
-          ] as const
-        ).map(([label, Icon, value, change, disabled]) => (
-          <button
-            key={label}
-            type="button"
-            role="switch"
-            aria-checked={value}
-            disabled={disabled}
-            onClick={() => change(!value)}
-            className={cn(
-              'inline-flex min-h-10 items-center gap-1.5 rounded-full border px-3.5 text-sm transition-opacity disabled:opacity-40',
-              value ? 'border-foreground bg-foreground font-bold text-background' : 'border-input bg-card font-medium text-foreground hover:bg-muted'
-            )}
-          >
-            <Icon className="h-4 w-4" />
-            {label}
-          </button>
-        ))}
+        <button
+          type="button"
+          role="switch"
+          aria-checked={onlyUnlearned}
+          disabled={!canFilter}
+          onClick={() => setUnknownOnly(!onlyUnlearned)}
+          className={cn(
+            'inline-flex min-h-10 items-center gap-1.5 rounded-full border px-3.5 text-sm transition-opacity disabled:opacity-40',
+            onlyUnlearned
+              ? 'border-foreground bg-foreground font-bold text-background'
+              : 'border-input bg-card font-medium text-foreground hover:bg-muted'
+          )}
+        >
+          <RotateCcw className="h-4 w-4" />
+          못 외운 카드만
+        </button>
       </div>
       <div className="mt-3 flex items-center justify-between gap-2">
         <h2 className="text-h2 flex-1">카드 {setCards.length}장</h2>
@@ -301,6 +295,17 @@ export const SetDetailView: React.FC<SetDetailViewProps> = ({
         </div>
       </div>
       <div className="hidden h-8 sm:block" />
+      {choosingOrder && (
+        <StudyOrderModal
+          title={cardSet.title}
+          count={studyCount}
+          onClose={() => setChoosingOrder(false)}
+          onChoose={(shuffle) => {
+            setChoosingOrder(false);
+            onStartStudy(cardSet.id, shuffle, onlyUnlearned);
+          }}
+        />
+      )}
       {moving && (
         <MoveSetModal
           setId={cardSet.id}
