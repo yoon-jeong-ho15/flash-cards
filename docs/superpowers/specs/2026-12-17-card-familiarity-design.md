@@ -90,7 +90,7 @@ averageFamiliarity(cards): number   // 미평가는 0으로 계산
 - **퀴즈 공통:** 한 퀴즈 세션에서 카드마다 첫 답만 반영한다. "틀린 문제 다시 풀기" 라운드는 방금 정답을 본 직후라 반영하지 않는다.
 - **저장 실패:** 점수 저장이 실패하면 지금 `setCardLearned` 실패를 다루는 방식과 같이 처리한다. 웹은 진행하지 않고, 모바일은 오류를 보여준다.
 
-스토어 API는 `setCardLearned`(웹)와 `setLearned`(모바일)를 `recordFamiliarity(cardId, event)`로 바꾼다. 스토어 안에서 현재 점수와 그 카드의 `hasListItems`를 읽어 `applyFamiliarity`를 적용하고, `familiarityAt = Date.now()`를 넣는다. 학습하기는 이 API를 부르지 않는다.
+스토어 API는 `setCardLearned`(웹)와 `setLearned`(모바일)를 `recordFamiliarity(cardId, event, hasListItems)`로 바꾼다. 퀴즈 화면이 그 카드의 `hasListItems`를 넘기고, 스토어는 현재 점수에 `applyFamiliarity`를 적용하고 `familiarityAt = Date.now()`를 넣는다. 학습하기는 이 API를 부르지 않는다.
 
 ## 화면 변경 (`learned`를 대신하는 것)
 
@@ -126,11 +126,9 @@ averageFamiliarity(cards): number   // 미평가는 0으로 계산
 
 ## 동기화와 Firestore
 
-- **동기화 경로 이름:** "learned만 보내기"를 "progress만 보내기"로 바꾼다.
-  - 웹: `pendingSync.learnedOnlyCardIds` → `progressOnlyCardIds`, `cardChange: 'learned'` → `'progress'`
-  - 모바일: outbox의 `learnedOnly` → `progressOnly`
-  - 공용 함수: `shouldPromoteCardToLearnedOnly` / `decideMissingCardSync`의 learned 이름도 함께 바꾼다.
-  - 로컬에 남아 있던 옛 대기열 키(`learnedOnlyCardIds`, `learnedOnly`)는 읽을 때 새 키로 옮긴다.
+- **동기화 경로:** "learned만 보내기" 경로가 이제 점수 필드를 보낸다(의미상 "progress만 보내기").
+  - 로컬에 저장되는 대기열 키 이름(웹 `pendingSync.learnedOnlyCardIds`, 모바일 outbox `learnedOnly`)과 공용 함수 이름(`shouldPromoteCardToLearnedOnly`, `decideMissingCardSync`)은 **바꾸지 않는다**. 기기에 남은 대기열을 옮기다 잃는 위험을 없애기 위해서다. 선언부에 주석으로 새 의미를 적는다.
+  - 메모리 안의 API 이름은 바꾼다: `cardChange: 'learned'` → `'progress'`.
 - **보내는 내용:** progress만 보낼 때는 `{ familiarity, familiarityAt, learned: deleteField() }`를 쓴다. 점수가 없으면(초기화) 두 필드도 `deleteField()`로 지운다. 전체 카드를 쓸 때는 `learned` 대신 두 필드를 넣는다.
 - **Firestore 규칙 (`firestore.rules`):** 내용 버전 없이 허용하는 변경을 넓힌다.
 
