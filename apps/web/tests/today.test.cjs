@@ -193,3 +193,12 @@ test('markDone records only the current day', () => {
   same(h.render().picks.done, ['weak']);
   same(h.loadTodayPicks('u1').done, ['weak']);
 });
+
+test('a bundle quiz continues the study step it came from, even after midnight', () => {
+  const { startTodaySession } = require(path.resolve(__dirname, '../../../packages/types/src/index.ts'));
+  const cards = [card('a', 10), card('b', 20)];
+  const today = refreshTodayPicks(undefined, cards, sets, has, now);
+  assert.deepEqual(startTodaySession(today, 'weak', cards), { day: today.day, ids: ['a', 'b'] });
+  const carried = { day: '2026-12-16', ids: ['b', 'gone'] };
+  assert.deepEqual(startTodaySession(today, 'weak', cards, carried), { day: '2026-12-16', ids: ['b'] });
+});

@@ -213,13 +213,14 @@ function TodayStudyScreen({ route, navigation }: NativeStackScreenProps<StackPar
   const { bundle } = route.params;
   return <Frame edges={['top', 'bottom', 'left', 'right']} background={colors.studyBg} immersive>
     <TodaySession bundle={bundle} step="study" onExit={() => navigation.goBack()}
-      onQuiz={() => navigation.dispatch(StackActions.replace('today-quiz', { type: 'today-quiz', bundle }))} />
+      onQuiz={(session) => navigation.dispatch(StackActions.replace('today-quiz', { type: 'today-quiz', bundle, session }))} />
   </Frame>;
 }
 function TodayQuizScreen({ route, navigation }: NativeStackScreenProps<StackParams, 'today-quiz'>) {
   const { colors } = useUI();
   return <Frame edges={['top', 'bottom', 'left', 'right']} background={colors.studyBg} immersive>
-    <TodaySession bundle={route.params.bundle} step="quiz" mode={route.params.mode} onExit={() => navigation.goBack()} onQuiz={() => {}} />
+    <TodaySession bundle={route.params.bundle} step="quiz" mode={route.params.mode} carried={route.params.session}
+      onExit={() => navigation.goBack()} onQuiz={() => {}} />
   </Frame>;
 }
 /** The editor keeps unsaved drafts safe from back gestures, the hardware back button and the close button alike. */

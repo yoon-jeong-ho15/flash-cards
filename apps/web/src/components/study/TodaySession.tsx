@@ -1,5 +1,5 @@
 import React, { lazy, useCallback, useState } from 'react';
-import { liveBundleIds, type QuizMode, type TodayBundleKind } from '@flashcards/types';
+import { startTodaySession, type QuizMode, type TodayBundleKind, type TodaySessionIds } from '@flashcards/types';
 import { useTodayPicks } from '../../hooks/useTodayPicks';
 import { useFlashcardStore } from '../../store/useFlashcardStore';
 import { EmptyState } from '../common/EmptyState';
@@ -13,8 +13,10 @@ interface TodaySessionProps {
   bundle: TodayBundleKind;
   step: 'study' | 'quiz';
   mode?: QuizMode;
+  /** The study step's day and cards, when this quiz follows it. */
+  carried?: TodaySessionIds;
   onExit: () => void;
-  onQuiz: () => void;
+  onQuiz: (session: TodaySessionIds) => void;
   onEditSet: (setId: string) => void;
 }
 
@@ -22,12 +24,10 @@ interface TodaySessionProps {
  * Runs one of today's bundles on the existing study and quiz screens. The day and card ids are fixed
  * when the screen opens, so a session finished after midnight never marks the new day's bundle done.
  */
-export const TodaySession: React.FC<TodaySessionProps> = ({ bundle, step, mode, onExit, onQuiz, onEditSet }) => {
+export const TodaySession: React.FC<TodaySessionProps> = ({ bundle, step, mode, carried, onExit, onQuiz, onEditSet }) => {
   const { picks, markDone } = useTodayPicks();
-  const [session, setSession] = useState<{ day: string; ids: string[] } | null>(null);
-  if (picks && !session) {
-    setSession({ day: picks.day, ids: liveBundleIds(picks, bundle, useFlashcardStore.getState().cards) });
-  }
+  const [session, setSession] = useState<TodaySessionIds | null>(null);
+  if (picks && !session) setSession(startTodaySession(picks, bundle, useFlashcardStore.getState().cards, carried));
   const finish = useCallback(() => {
     if (session) markDone(bundle, session.day);
   }, [bundle, markDone, session]);
@@ -41,7 +41,7 @@ export const TodaySession: React.FC<TodaySessionProps> = ({ bundle, step, mode, 
     );
   const today = { bundle, ids: session.ids };
   if (step === 'study')
-    return <StudyView today={today} nextStep={{ label: '4지선다 풀기', onClick: onQuiz }} onExit={onExit} onEditSet={onEditSet} />;
+    return <StudyView today={today} nextStep={{ label: '4지선다 풀기', onClick: () => onQuiz(session) }} onExit={onExit} onEditSet={onEditSet} />;
   if (mode === 'list') return <ListQuizView today={today} onExit={onExit} onFinished={finish} />;
   return <QuizView today={today} onExit={onExit} onFinished={finish} />;
 };

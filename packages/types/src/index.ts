@@ -701,3 +701,24 @@ export function bundlePool<T extends Pick<Card, 'id' | 'setId'>>(cards: T[], ids
   const setIds = new Set(cards.filter((card) => wanted.has(card.id)).map((card) => card.setId));
   return cards.filter((card) => setIds.has(card.setId));
 }
+
+/** The day and cards one bundle session runs on. */
+export interface TodaySessionIds {
+  day: string;
+  ids: string[];
+}
+
+/**
+ * The cards and day a bundle screen runs on: those carried from the bundle's study step when given
+ * (so a quiz after midnight still asks the cards just studied), else today's pick. Deleted cards drop out.
+ */
+export function startTodaySession(
+  picks: TodayPicks,
+  kind: TodayBundleKind,
+  cards: Pick<Card, 'id'>[],
+  carried?: TodaySessionIds
+): TodaySessionIds {
+  if (!carried) return { day: picks.day, ids: liveBundleIds(picks, kind, cards) };
+  const existing = new Set(cards.map((card) => card.id));
+  return { day: carried.day, ids: carried.ids.filter((id) => existing.has(id)) };
+}
