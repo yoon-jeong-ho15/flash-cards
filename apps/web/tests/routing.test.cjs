@@ -23,6 +23,9 @@ test('all screen URLs round-trip IDs, focused cards and study options', () => {
     { type: 'study', setId: 's1', onlyDifficult: true, shuffle: true },
     { type: 'quiz', setId: 'set 한글' },
     { type: 'quiz', setId: 's1', mode: 'list' },
+    { type: 'today-study', bundle: 'weak' },
+    { type: 'today-quiz', bundle: 'stale' },
+    { type: 'today-quiz', bundle: 'polish', mode: 'list' },
   ];
   for (const view of views) {
     const url = new URL(h.viewUrl(view), 'https://example.test');
@@ -32,6 +35,12 @@ test('all screen URLs round-trip IDs, focused cards and study options', () => {
   assert.equal(h.resolveView('/not-a-page'), null);
   assert.equal(h.resolveView('/sets/s1/unknown'), null);
   assert.equal(h.resolveView('/sets/s1/study', '?shuffle=0').shuffle, false);
+});
+
+test('unknown today bundles are not found', () => {
+  const h = harness();
+  assert.equal(h.resolveView('/today/other/study'), null);
+  assert.equal(h.resolveView('/today/weak/quiz').type, 'today-quiz');
 });
 
 test('deep link stays intact throughout auth restoration and delayed cloud load', async () => {

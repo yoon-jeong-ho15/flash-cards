@@ -10,11 +10,16 @@ import { Button } from '@/components/ui/button';
 import { EmptyState } from '../common/EmptyState';
 import { Layers, RotateCcw, ArrowLeft, ArrowRight, X, Plus } from 'lucide-react';
 import { useFlashcardStore } from '../../store/useFlashcardStore';
-import { averageFamiliarity } from '@flashcards/types';
+import { TODAY_BUNDLE_LABEL, averageFamiliarity } from '@flashcards/types';
+import type { TodaySource } from '../../hooks/useQuizSource';
 
 interface StudyViewProps {
   setId?: string;
   folderId?: string;
+  /** Today's bundle; replaces setId/folderId. */
+  today?: TodaySource;
+  /** The bundle's next step after studying (today's bundle only). */
+  nextStep?: { label: string; onClick: () => void };
   onlyDifficult?: boolean;
   shuffle?: boolean;
   onExit: () => void;
@@ -23,6 +28,8 @@ interface StudyViewProps {
 export const StudyView: React.FC<StudyViewProps> = ({
   setId,
   folderId,
+  today,
+  nextStep,
   onlyDifficult = false,
   shuffle = folderId !== undefined,
   onExit,
@@ -31,6 +38,7 @@ export const StudyView: React.FC<StudyViewProps> = ({
   const session = useStudySession({
     setId,
     folderId,
+    todayIds: today?.ids,
     onlyDifficult,
     shuffle,
     onExit,
@@ -75,8 +83,9 @@ export const StudyView: React.FC<StudyViewProps> = ({
     state.sets.find((item) => item.id === currentCard?.setId)
   );
   const skipClick = useRef(false);
-  const source = folderId !== undefined ? folder : cardSet;
-  const sourceType = folderId !== undefined ? '폴더' : '세트';
+  const source = today ? { title: TODAY_BUNDLE_LABEL[today.bundle] } : folderId !== undefined ? folder : cardSet;
+  const sourceType = today ? '오늘' : folderId !== undefined ? '폴더' : '세트';
+  const acrossSets = today !== undefined || folderId !== undefined;
   if (!source)
     return (
       <div className="page-container">
@@ -133,6 +142,7 @@ export const StudyView: React.FC<StudyViewProps> = ({
         onRestartAgain={handleRestartAgain}
         onBackToSet={onExit}
         onContinue={closeFinishModal}
+        nextStep={nextStep}
       />
     );
   const flip = () => {
@@ -167,12 +177,12 @@ export const StudyView: React.FC<StudyViewProps> = ({
       </header>
       <div className="flex items-center gap-2 px-5">
         <h1 className="text-label min-w-0 flex-1 truncate">
-          {source.title} · {folderId !== undefined ? '폴더 전체' : isShuffle ? '랜덤' : '순서대로'} · {round}회차
+          {source.title} · {today ? '오늘의 학습' : folderId !== undefined ? '폴더 전체' : isShuffle ? '랜덤' : '순서대로'} · {round}회차
         </h1>
         <span className="text-label text-warm">다시 볼 카드 {againCount}장</span>
       </div>
       <div className="flex min-h-[240px] flex-1 flex-col px-5 pb-6 pt-5">
-        {folderId !== undefined && currentSet && (
+        {acrossSets && currentSet && (
           <p className="text-label mb-2.5 truncate">현재 세트: {currentSet.title}</p>
         )}
         <div className="relative min-h-[320px] flex-1 lg:max-h-[640px]">

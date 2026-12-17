@@ -13,23 +13,35 @@ import {
   reconcileListQuiz,
   type ListQuizQuestion,
 } from "@flashcards/types";
-import { cardListItems, orderedCards, plainText, quizFrontKey } from "../core/content";
-import { store, useStore } from "../platform/runtime";
+import { cardListItems, plainText, quizFrontKey } from "../core/content";
+import { store } from "../platform/runtime";
 import { Attachment, Button, NoticeDialog, showError } from "./kit";
 import { Icon } from "./Icon";
 import { CardPreview } from "./SetDetail";
 import { ResultRing } from "./Study";
+import { useFinishedOnce, useQuizSource } from "./useQuizSource";
+import type { TodaySource } from "./Study";
 
 const source = { items: cardListItems, frontKey: quizFrontKey };
 
 /** "Pick every item" test: the card's front and how many items its back lists; pick them all among about fifteen. */
-export function ListQuiz({ setId, onExit }: { setId: string; onExit: () => void }) {
+export function ListQuiz({
+  setId,
+  today,
+  onExit,
+  onFinished,
+}: {
+  setId?: string;
+  /** Today's bundle; replaces setId. */
+  today?: TodaySource;
+  onExit: () => void;
+  /** Called once when the result screen first shows. */
+  onFinished?: () => void;
+}) {
   const { colors, s } = useUI();
   const styles = useThemedStyles(createStyles);
-  const { sets, cards } = useStore();
-  const cardSet = sets.find((item) => item.id === setId);
-  const own = useMemo(() => orderedCards(cards, setId), [cards, setId]);
-  const [questions, setQuestions] = useState<ListQuizQuestion[]>(() => buildListQuiz(own, source));
+  const { title, own, onlyIds: askIds, backLabel } = useQuizSource(setId, today);
+  const [questions, setQuestions] = useState<ListQuizQuestion[]>(() => buildListQuiz(own, source, { onlyIds: askIds }));
   const [index, setIndex] = useState(0);
   const [picked, setPicked] = useState<number[]>([]);
   // Submitted picks per card; a question is answered once it has an entry here.
@@ -50,7 +62,7 @@ export function ListQuiz({ setId, onExit }: { setId: string; onExit: () => void 
   const wrong = live.filter((q) => answers[q.cardId] !== undefined && !isRight(q));
 
   const restart = (onlyIds?: string[]) => {
-    setQuestions(buildListQuiz(own, source, { onlyIds }));
+    setQuestions(buildListQuiz(own, source, { onlyIds: onlyIds ?? askIds }));
     setAnswers({});
     setPicked([]);
     setIndex(0);
@@ -79,14 +91,16 @@ export function ListQuiz({ setId, onExit }: { setId: string; onExit: () => void 
     setIndex((value) => value + 1);
   };
 
-  if (!cardSet)
+  useFinishedOnce(finished && live.length > 0, onFinished);
+
+  if (title === undefined)
     return <NoticeDialog title="세트를 찾을 수 없어요" buttons={[{ text: "테스트 나가기", onPress: onExit }]} />;
   if (!canBuildListQuiz(own, cardListItems) || !live.length)
     return (
       <NoticeDialog
         title="테스트할 카드가 부족해요"
         message="뒷면에 항목을 한 줄씩 적은 카드가 여러 장 있어야 테스트를 만들 수 있어요."
-        buttons={[{ text: "세트로 돌아가기", onPress: onExit }]}
+        buttons={[{ text: backLabel, onPress: onExit }]}
       />
     );
 
@@ -98,7 +112,7 @@ export function ListQuiz({ setId, onExit }: { setId: string; onExit: () => void 
         <View style={{ alignItems: "center", gap: 18 }}>
           <ResultRing percent={percent} label={`${correctCount}/${total}`} caption="정답" />
           <View style={{ alignItems: "center", gap: 6 }}>
-            <Text style={s.label}>{cardSet.title} · 테스트 {round}회차</Text>
+            <Text style={s.label}>{title} · 테스트 {round}회차</Text>
             <Text style={[s.title, { textAlign: "center" }]}>
               {wrong.length ? "테스트를 마쳤어요" : "모두 맞혔어요!"}
             </Text>
@@ -160,7 +174,7 @@ export function ListQuiz({ setId, onExit }: { setId: string; onExit: () => void 
             onPress={() => restart(wrong.map((q) => q.cardId))}
           />
           <Button title="전체 다시 풀기" icon="rotate" tone="secondary" onPress={() => restart()} />
-          <Button title="세트로 돌아가기" icon="back" tone="secondary" onPress={onExit} />
+          <Button title={backLabel} icon="back" tone="secondary" onPress={onExit} />
         </View>
       </ScrollView>
     );
@@ -192,7 +206,7 @@ export function ListQuiz({ setId, onExit }: { setId: string; onExit: () => void 
         </View>
         <View style={[s.row, styles.meta]}>
           <Text numberOfLines={1} style={[s.label, { flex: 1 }]}>
-            {cardSet.title} · 항목 모두 고르기 · {round}회차
+            {title} · 항목 모두 고르기 · {round}회차
           </Text>
           <Text numberOfLines={1} style={[s.label, { color: colors.success, flexShrink: 0 }]}>정답 {correctCount}개</Text>
         </View>

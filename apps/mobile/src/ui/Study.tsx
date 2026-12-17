@@ -11,8 +11,13 @@ import React, {
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import type { Card, CardInput } from "../core/types";
 import { folderCards, orderedCards, orderedFolderCards, plainText } from "../core/content";
-import { averageFamiliarity } from "@flashcards/types";
-import { markAgain, reconcileSession, startSession, stepSession } from "../core/study";
+import { TODAY_BUNDLE_LABEL, averageFamiliarity, type TodayBundleKind } from "@flashcards/types";
+import { markAgain, reconcileSession, startSession, stepSession, todayCards } from "../core/study";
+
+export interface TodaySource {
+  bundle: TodayBundleKind;
+  ids: string[];
+}
 import { offsetAfterTouch, type ScrollMetrics } from "../core/studyScroll";
 import { store, useStore } from "../platform/runtime";
 import { Button, NoticeDialog, Sheet, confirm, familiarityColors, showError, useBusyAction } from "./kit";
@@ -65,12 +70,18 @@ function EditCard({ card, onClose }: { card: Card; onClose: () => void }) {
 export function Study({
   setId,
   folderId,
-  shuffle = folderId !== undefined,
+  today,
+  nextStep,
+  shuffle: shuffleOption = folderId !== undefined,
   unfamiliarOnly,
   onExit,
 }: {
   setId?: string;
   folderId?: string;
+  /** Today's bundle: these cards in this order, across sets. Replaces setId/folderId. */
+  today?: TodaySource;
+  /** The bundle's next step, shown as the main action when studying is done. */
+  nextStep?: { label: string; onPress: () => void };
   shuffle?: boolean;
   unfamiliarOnly?: boolean;
   onExit: () => void;
@@ -78,12 +89,19 @@ export function Study({
   const { colors, s } = useUI();
   const study = useThemedStyles(createStyles);
   const { sets, cards, folders, preferences } = useStore();
+  const shuffle = today ? false : shuffleOption;
+  const todayKey = today?.ids.join("\n");
   const cardSet = sets.find((d) => d.id === setId);
-  const source =
-    folderId !== undefined ? folders.find((f) => f.id === folderId) : cardSet;
+  const source = today
+    ? { title: TODAY_BUNDLE_LABEL[today.bundle] }
+    : folderId !== undefined ? folders.find((f) => f.id === folderId) : cardSet;
+  const backLabel = today ? "오늘로 돌아가기" : folderId !== undefined ? "폴더로 돌아가기" : "세트로 돌아가기";
+  const acrossSets = today !== undefined || folderId !== undefined;
   const own = useMemo(
     () =>
-      folderId !== undefined
+      todayKey !== undefined
+        ? todayCards(cards, todayKey.split("\n"))
+        : folderId !== undefined
         ? shuffle
           ? folderCards(cards, sets, folderId)
           : orderedFolderCards(
@@ -93,13 +111,13 @@ export function Study({
               preferences.folderSetSort,
             )
         : orderedCards(cards, setId ?? ""),
-    [cards, sets, setId, folderId, shuffle, preferences.folderSetSort],
+    [cards, sets, setId, folderId, todayKey, shuffle, preferences.folderSetSort],
   );
   const [session, setSession] = useState(() =>
     startSession(
       own,
       shuffle,
-      folderId === undefined && Boolean(unfamiliarOnly),
+      folderId === undefined && !today && Boolean(unfamiliarOnly),
     ),
   );
   const [editing, setEditing] = useState(false);
@@ -148,13 +166,15 @@ export function Study({
       <NoticeDialog
         title="학습할 카드가 없어요"
         message={`'${source.title}' ${folderId !== undefined ? "폴더 안의 세트에" : "세트에"} 카드를 추가해 주세요.`}
-        buttons={[{ text: folderId !== undefined ? "폴더로 돌아가기" : "세트로 돌아가기", onPress: onExit }]}
+        buttons={[{ text: backLabel, onPress: onExit }]}
       />
     );
   const restart = (againOnly: boolean) => {
     const latest = store.getState();
     const target =
-      folderId !== undefined
+      today
+        ? todayCards(latest.cards, today.ids)
+        : folderId !== undefined
         ? shuffle
           ? folderCards(latest.cards, latest.sets, folderId)
           : orderedFolderCards(
@@ -230,9 +250,11 @@ export function Study({
           </View>
         )}
         <View style={{ gap: 10 }}>
+          {nextStep && <Button title={nextStep.label} icon="play" onPress={nextStep.onPress} />}
           <Button
             title="다시 볼 카드만 다시 학습"
             icon="rotate"
+            tone={nextStep ? "secondary" : undefined}
             disabled={againCount === 0}
             onPress={() => restart(true)}
           />
@@ -254,7 +276,7 @@ export function Study({
             />
           )}
           <Button
-            title={folderId !== undefined ? "폴더로 돌아가기" : "세트로 돌아가기"}
+            title={backLabel}
             icon="back"
             tone="secondary"
             onPress={onExit}
@@ -332,12 +354,12 @@ export function Study({
         </View>
         <View style={[s.row, study.meta]}>
           <Text numberOfLines={1} style={[s.label, { flex: 1 }]}>
-            {source.title} · {shuffle ? "랜덤" : "순서대로"} · {session.round}회차
+            {source.title} · {today ? "오늘의 학습" : shuffle ? "랜덤" : "순서대로"} · {session.round}회차
           </Text>
           <Text numberOfLines={1} style={[s.label, { color: colors.warm, flexShrink: 0 }]}>다시 볼 카드 {againCount}장</Text>
         </View>
         <View style={study.page}>
-          {folderId !== undefined && currentSet && (
+          {acrossSets && currentSet && (
             <Text numberOfLines={1} style={[s.label, { marginBottom: 10 }]}>
               현재 세트: {currentSet.title}
             </Text>

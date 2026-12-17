@@ -1,9 +1,11 @@
 import { useMemo } from "react";
 import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
-import type { ViewMode } from "@flashcards/types";
+import type { TodaySessionIds, ViewMode } from "@flashcards/types";
 export type Route =
-  | Exclude<ViewMode, { type: "edit-set" }>
+  | Exclude<ViewMode, { type: "edit-set" | "today-quiz" }>
+  // A bundle quiz that follows its study step carries that step's day and cards.
+  | (Extract<ViewMode, { type: "today-quiz" }> & { session?: TodaySessionIds })
   | (Extract<ViewMode, { type: "edit-set" }> & { appendCard?: boolean })
   | { type: "folder-study"; folderId: string; shuffle?: boolean }
   | { type: "study-folder"; folderId: string }

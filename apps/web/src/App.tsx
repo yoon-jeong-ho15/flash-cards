@@ -2,6 +2,7 @@ import React, { useState, useEffect, lazy, Suspense, useMemo } from 'react';
 import { auth } from './lib/firebase';
 import { useLocation, useNavigate, Link } from 'react-router';
 import { resolveView, viewUrl, routeStatus } from './routing';
+import type { TodaySessionIds } from '@flashcards/types';
 import { EmptyState } from './components/common/EmptyState';
 import { Button } from './components/ui/button';
 import { useFlashcardStore } from './store/useFlashcardStore';
@@ -32,6 +33,11 @@ const ListQuizView = lazy(() =>
 const QuizView = lazy(() =>
   import('./components/study/QuizView').then((module) => ({
     default: module.QuizView,
+  }))
+);
+const TodaySession = lazy(() =>
+  import('./components/study/TodaySession').then((module) => ({
+    default: module.TodaySession,
   }))
 );
 const StudyView = lazy(() =>
@@ -167,7 +173,12 @@ export const App: React.FC = () => {
 
   const readyView = status === 'ready' ? routeView : null;
   // Study is immersive like the mobile app; the editor brings its own header.
-  const immersive = readyView?.type === 'study' || readyView?.type === 'folder-study' || readyView?.type === 'quiz';
+  const immersive =
+    readyView?.type === 'study' ||
+    readyView?.type === 'folder-study' ||
+    readyView?.type === 'quiz' ||
+    readyView?.type === 'today-study' ||
+    readyView?.type === 'today-quiz';
   const showNavbar = !immersive && readyView?.type !== 'edit-set';
   const showBottomNavigation = Boolean(readyView && isTabRoot(readyView));
 
@@ -268,6 +279,7 @@ export const App: React.FC = () => {
                   onNavigateFolder={navigateFolder}
                   onNavigateAllFolders={navigateAllFolders}
                   onStartStudy={(setId) => navigateStudy(setId)}
+                  onStartToday={(view) => navigate(viewUrl(view))}
                   onCreateSet={() => navigateEditSet()}
                   onCreateFolder={openNewFolderModal}
                 />
@@ -360,6 +372,21 @@ export const App: React.FC = () => {
                   key={`${location.pathname}:${location.search}`}
                   setId={readyView.setId}
                   onExit={() => navigateSet(readyView.setId)}
+                />
+              )}
+
+              {(readyView?.type === 'today-study' || readyView?.type === 'today-quiz') && (
+                <TodaySession
+                  key={`${location.pathname}:${location.search}`}
+                  bundle={readyView.bundle}
+                  step={readyView.type === 'today-study' ? 'study' : 'quiz'}
+                  mode={readyView.type === 'today-quiz' ? readyView.mode : undefined}
+                  onExit={navigateHome}
+                  carried={(location.state as { todaySession?: TodaySessionIds } | null)?.todaySession}
+                  onQuiz={(todaySession) =>
+                    navigate(viewUrl({ type: 'today-quiz', bundle: readyView.bundle }), { replace: true, state: { todaySession } })
+                  }
+                  onEditSet={(setId) => navigateEditSet(setId)}
                 />
               )}
 

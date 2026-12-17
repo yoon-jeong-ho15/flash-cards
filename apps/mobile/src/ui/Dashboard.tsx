@@ -12,6 +12,7 @@ import { Button, familiarityColors, useBusyAction } from './kit';
 import type { Navigation } from './navigation';
 import { radius, useThemedStyles, useUI, type Palette } from './theme';
 import { Text } from './Typography';
+import { TodayBundles } from './TodayBundles';
 
 
 
@@ -53,6 +54,8 @@ export function Dashboard({ nav }: { nav: Navigation }) {
         <Text style={[s.muted, { fontWeight: '500' }]}>{user?.displayName ? `${user.displayName}님 · ${today}` : today}</Text>
         <Text accessibilityRole="header" style={s.title}>오늘의 학습</Text>
       </View>
+
+      <TodayBundles nav={nav} />
 
       {current ? (() => {
         const tally = tallies.get(current.id)!;

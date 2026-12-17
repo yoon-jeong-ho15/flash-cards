@@ -67,3 +67,9 @@ test('startSession with onlyIds restarts just the again cards', () => {
   assert.deepEqual(session.ids, ['a', 'c']); assert.equal(session.round, 2); assert.deepEqual(session.again, []);
   assert.equal(startSession(cards, false, false, 2, []).finished, true);
 });
+test('today bundles study their cards in picked order and drop deleted ones', () => {
+  const { todayCards } = load('core/study.ts');
+  assert.deepEqual(todayCards(cards, ['c', 'gone', 'a']).map((c) => c.id), ['c', 'a']);
+  const session = startSession(todayCards(cards, ['c', 'a']));
+  assert.deepEqual(session.ids, ['c', 'a']);
+});

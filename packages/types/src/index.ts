@@ -56,7 +56,9 @@ export type ViewMode =
   | { type: 'set'; setId: string; focusCardId?: string }
   | { type: 'edit-set'; setId?: string; folderId?: string; focusCardId?: string } // setId가 없으면 신규 생성
   | { type: 'study'; setId: string; onlyDifficult?: boolean; shuffle?: boolean }
-  | { type: 'quiz'; setId: string; mode?: QuizMode };
+  | { type: 'quiz'; setId: string; mode?: QuizMode }
+  | { type: 'today-study'; bundle: TodayBundleKind }
+  | { type: 'today-quiz'; bundle: TodayBundleKind; mode?: QuizMode };
 
 /** 'choice': pick the front from its back among four. 'list': see the front, pick every '-' item of its back. */
 export type QuizMode = 'choice' | 'list';
@@ -562,3 +564,161 @@ export const PROGRESS_FIELDS = ['familiarity', 'familiarityAt', 'learned'] as co
 /** True when both cards have the same score and score time. */
 export const sameProgress = (a: Card, b: Card): boolean =>
   a.familiarity === b.familiarity && a.familiarityAt === b.familiarityAt;
+
+// ---- 오늘의 학습 묶음 ----
+
+export type TodayBundleKind = 'weak' | 'stale' | 'new' | 'polish';
+
+/** Display order on the today tab. */
+export const TODAY_BUNDLES: readonly TodayBundleKind[] = ['weak', 'stale', 'new', 'polish'];
+/** Pick order: 70–74 point cards go to `weak` first, and `polish` is filled before `stale` takes the rest. */
+const TODAY_PICK_ORDER: readonly TodayBundleKind[] = ['weak', 'polish', 'stale', 'new'];
+export const TODAY_BUNDLE_SIZE: Record<TodayBundleKind, number> = { weak: 10, stale: 10, new: 10, polish: 5 };
+export const TODAY_BUNDLE_LABEL: Record<TodayBundleKind, string> = {
+  weak: '약한 카드',
+  stale: '오래 안 본 카드',
+  new: '새 카드',
+  polish: '100점까지 한 걸음',
+};
+export const TODAY_BUNDLE_METHOD: Record<TodayBundleKind, string> = {
+  weak: '학습 → 4지선다',
+  stale: '4지선다',
+  new: '학습 → 4지선다',
+  polish: '리스트 고르기',
+};
+/** A rated card counts as not seen for a while once its last answer is this old. */
+export const TODAY_STALE_MS = 3 * 24 * 60 * 60 * 1000;
+export const TODAY_POLISH_MIN = 70;
+
+export interface TodayPicks {
+  /** Device-local 'YYYY-MM-DD' the bundles were picked for. */
+  day: string;
+  /** Card ids per bundle, in study order. */
+  bundles: Record<TodayBundleKind, string[]>;
+  /** Bundles finished today. */
+  done: TodayBundleKind[];
+}
+
+export const isTodayBundleKind = (value: unknown): value is TodayBundleKind =>
+  typeof value === 'string' && (TODAY_BUNDLES as readonly string[]).includes(value);
+
+/** The device-local calendar day of `now`. */
+export function localDay(now: number): string {
+  const d = new Date(now);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+const byId = (a: Pick<Card, 'id'>, b: Pick<Card, 'id'>) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+const answeredAt = (card: Card) => card.familiarityAt ?? 0;
+
+/**
+ * Picks today's bundles from every card. Bundles are filled in pick order and never share a card.
+ * `only` limits which bundles are filled (others come back empty); `exclude` removes cards from every bundle.
+ */
+export function pickTodayBundles(
+  cards: Card[],
+  sets: Pick<CardSet, 'id' | 'createdAt'>[],
+  hasListItems: (card: Card) => boolean,
+  now: number,
+  only: readonly TodayBundleKind[] = TODAY_BUNDLES,
+  exclude: Set<string> = new Set()
+): Record<TodayBundleKind, string[]> {
+  const taken = new Set(exclude);
+  const setCreated = new Map(sets.map((set) => [set.id, set.createdAt]));
+  const rated = (card: Card) => card.familiarity !== undefined;
+  const rules: Record<TodayBundleKind, { keep: (card: Card) => boolean; order: (a: Card, b: Card) => number }> = {
+    weak: {
+      keep: (c) => rated(c) && familiarityLevel(c.familiarity) !== 'familiar',
+      order: (a, b) => a.familiarity! - b.familiarity! || answeredAt(a) - answeredAt(b) || byId(a, b),
+    },
+    polish: {
+      keep: (c) => rated(c) && c.familiarity! >= TODAY_POLISH_MIN && c.familiarity! < 100 && hasListItems(c),
+      order: (a, b) => b.familiarity! - a.familiarity! || answeredAt(a) - answeredAt(b) || byId(a, b),
+    },
+    stale: {
+      keep: (c) => rated(c) && now - answeredAt(c) >= TODAY_STALE_MS,
+      order: (a, b) => answeredAt(a) - answeredAt(b) || byId(a, b),
+    },
+    new: {
+      keep: (c) => !rated(c),
+      order: (a, b) =>
+        (setCreated.get(b.setId) ?? 0) - (setCreated.get(a.setId) ?? 0) ||
+        (a.setId < b.setId ? -1 : a.setId > b.setId ? 1 : 0) ||
+        (a.order ?? 0) - (b.order ?? 0) ||
+        byId(a, b),
+    },
+  };
+  const result: Record<TodayBundleKind, string[]> = { weak: [], stale: [], new: [], polish: [] };
+  for (const kind of TODAY_PICK_ORDER) {
+    if (!only.includes(kind)) continue;
+    const { keep, order } = rules[kind];
+    const picked = cards.filter((c) => !taken.has(c.id) && keep(c)).sort(order).slice(0, TODAY_BUNDLE_SIZE[kind]);
+    for (const c of picked) taken.add(c.id);
+    result[kind] = picked.map((c) => c.id);
+  }
+  return result;
+}
+
+/**
+ * Today's picks: fresh on a new day; on the same day only empty, unfinished bundles are filled.
+ * Returns `saved` itself when nothing changes, so callers can skip saving.
+ */
+export function refreshTodayPicks(
+  saved: TodayPicks | undefined,
+  cards: Card[],
+  sets: Pick<CardSet, 'id' | 'createdAt'>[],
+  hasListItems: (card: Card) => boolean,
+  now: number
+): TodayPicks {
+  const day = localDay(now);
+  if (!saved || saved.day !== day) return { day, bundles: pickTodayBundles(cards, sets, hasListItems, now), done: [] };
+  const empty = TODAY_BUNDLES.filter((kind) => saved.bundles[kind].length === 0 && !saved.done.includes(kind));
+  if (!empty.length) return saved;
+  const exclude = new Set(TODAY_BUNDLES.flatMap((kind) => saved.bundles[kind]));
+  const filled = pickTodayBundles(cards, sets, hasListItems, now, empty, exclude);
+  if (empty.every((kind) => filled[kind].length === 0)) return saved;
+  const bundles = { ...saved.bundles };
+  for (const kind of empty) bundles[kind] = filled[kind];
+  return { ...saved, bundles };
+}
+
+/** Marks a bundle finished, but only for the day the session started on. */
+export function markTodayDone(picks: TodayPicks, kind: TodayBundleKind, day: string): TodayPicks {
+  if (picks.day !== day || picks.done.includes(kind)) return picks;
+  return { ...picks, done: [...picks.done, kind] };
+}
+
+/** A bundle's card ids in study order, without cards deleted since they were picked. */
+export function liveBundleIds(picks: TodayPicks, kind: TodayBundleKind, cards: Pick<Card, 'id'>[]): string[] {
+  const existing = new Set(cards.map((card) => card.id));
+  return picks.bundles[kind].filter((id) => existing.has(id));
+}
+
+/** Every card of the sets the given cards belong to: the distractor pool for a bundle quiz. */
+export function bundlePool<T extends Pick<Card, 'id' | 'setId'>>(cards: T[], ids: string[]): T[] {
+  const wanted = new Set(ids);
+  const setIds = new Set(cards.filter((card) => wanted.has(card.id)).map((card) => card.setId));
+  return cards.filter((card) => setIds.has(card.setId));
+}
+
+/** The day and cards one bundle session runs on. */
+export interface TodaySessionIds {
+  day: string;
+  ids: string[];
+}
+
+/**
+ * The cards and day a bundle screen runs on: those carried from the bundle's study step when given
+ * (so a quiz after midnight still asks the cards just studied), else today's pick. Deleted cards drop out.
+ */
+export function startTodaySession(
+  picks: TodayPicks,
+  kind: TodayBundleKind,
+  cards: Pick<Card, 'id'>[],
+  carried?: TodaySessionIds
+): TodaySessionIds {
+  if (!carried) return { day: picks.day, ids: liveBundleIds(picks, kind, cards) };
+  const existing = new Set(cards.map((card) => card.id));
+  return { day: carried.day, ids: carried.ids.filter((id) => existing.has(id)) };
+}
