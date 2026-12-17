@@ -8,12 +8,13 @@ import {
   canBuildListQuiz,
   isListAnswerCorrect,
   listAnswerCount,
+  listQuizEvent,
   reconcileListQuiz,
   type ListQuizQuestion,
 } from "@flashcards/types";
 import { cardListItems, orderedCards, plainText, quizFrontKey } from "../core/content";
-import { useStore } from "../platform/runtime";
-import { Attachment, Button, NoticeDialog } from "./kit";
+import { store, useStore } from "../platform/runtime";
+import { Attachment, Button, NoticeDialog, showError } from "./kit";
 import { Icon } from "./Icon";
 import { CardPreview } from "./SetDetail";
 import { ResultRing } from "./Study";
@@ -67,6 +68,8 @@ export function ListQuiz({ setId, onExit }: { setId: string; onExit: () => void 
       isListAnswerCorrect(question, picked) ? Haptics.NotificationFeedbackType.Success : Haptics.NotificationFeedbackType.Error,
     ).catch(() => {});
     setAnswers((previous) => ({ ...previous, [question.cardId]: picked }));
+    // Only the first round counts toward familiarity; retry rounds just drill the misses.
+    if (round === 1) void store.recordFamiliarity(question.cardId, listQuizEvent(question, picked), true).catch(showError);
   };
   const next = () => {
     setPicked([]);

@@ -5,6 +5,7 @@ import {
   canBuildListQuiz,
   isListAnswerCorrect,
   listAnswerCount,
+  listQuizEvent,
   reconcileListQuiz,
   type ListQuizQuestion,
 } from '../../types';
@@ -35,6 +36,7 @@ export const ListQuizView: React.FC<ListQuizViewProps> = ({ setId, onExit }) => 
   // Submitted picks per card; a question is answered once it has an entry here.
   const [answers, setAnswers] = useState<Record<string, number[]>>({});
   const [round, setRound] = useState(1);
+  const recordFamiliarity = useFlashcardStore((state) => state.recordFamiliarity);
 
   const byId = useMemo(() => new Map(cards.map((card) => [card.id, card])), [cards]);
   // Cards deleted elsewhere (another tab or device) drop out instead of leaving a broken question.
@@ -63,6 +65,12 @@ export const ListQuizView: React.FC<ListQuizViewProps> = ({ setId, onExit }) => 
   const submit = () => {
     if (!question || submitted || picked.length !== need) return;
     setAnswers((previous) => ({ ...previous, [question.cardId]: picked }));
+    // Only the first round counts toward familiarity; retry rounds just drill the misses.
+    if (round === 1) {
+      void recordFamiliarity(question.cardId, listQuizEvent(question, picked), true).catch((error) =>
+        console.error('Failed to record card familiarity', error)
+      );
+    }
   };
   const next = () => {
     if (!submitted) return;

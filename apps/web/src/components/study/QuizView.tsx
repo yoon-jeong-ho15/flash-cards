@@ -8,7 +8,7 @@ import { ImageWithSkeleton } from '../common/ImageWithSkeleton';
 import { EmptyState } from '../common/EmptyState';
 import { Button } from '@/components/ui/button';
 import { ResultRing } from './StudyComplete';
-import { quizFrontKey, richTextToText } from '../../utils/search';
+import { cardListItems, quizFrontKey, richTextToText } from '../../utils/search';
 import { cn } from '@/lib/utils';
 
 interface QuizViewProps {
@@ -24,6 +24,7 @@ export const QuizView: React.FC<QuizViewProps> = ({ setId, onExit }) => {
   const [index, setIndex] = useState(0);
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [round, setRound] = useState(1);
+  const recordFamiliarity = useFlashcardStore((state) => state.recordFamiliarity);
 
   const byId = useMemo(() => new Map(cards.map((card) => [card.id, card])), [cards]);
   // Cards deleted elsewhere (another tab or device) drop out instead of leaving a broken question.
@@ -43,6 +44,13 @@ export const QuizView: React.FC<QuizViewProps> = ({ setId, onExit }) => {
   const choose = (choiceId: string) => {
     if (!question || chosen) return;
     setAnswers((previous) => ({ ...previous, [question.cardId]: choiceId }));
+    // Only the first round counts toward familiarity; retry rounds just drill the misses.
+    if (round === 1) {
+      const card = byId.get(question.cardId);
+      void recordFamiliarity(question.cardId, { kind: 'choice', correct: choiceId === question.cardId }, !!card && cardListItems(card).length > 0).catch(
+        (error) => console.error('Failed to record card familiarity', error)
+      );
+    }
   };
   const next = () => {
     if (chosen) setIndex((value) => value + 1);

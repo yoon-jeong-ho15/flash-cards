@@ -4,9 +4,9 @@ import * as Haptics from 'expo-haptics';
 import React, { useMemo, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { buildQuiz, canBuildQuiz, reconcileQuiz, type QuizQuestion } from "@flashcards/types";
-import { orderedCards, plainText, quizFrontKey } from "../core/content";
-import { useStore } from "../platform/runtime";
-import { Attachment, Button, NoticeDialog } from "./kit";
+import { cardListItems, orderedCards, plainText, quizFrontKey } from "../core/content";
+import { store, useStore } from "../platform/runtime";
+import { Attachment, Button, NoticeDialog, showError } from "./kit";
 import { Icon } from "./Icon";
 import { CardPreview } from "./SetDetail";
 import { ResultRing } from "./Study";
@@ -45,6 +45,13 @@ export function Quiz({ setId, onExit }: { setId: string; onExit: () => void }) {
       correct ? Haptics.NotificationFeedbackType.Success : Haptics.NotificationFeedbackType.Error,
     ).catch(() => {});
     setAnswers((previous) => ({ ...previous, [question.cardId]: choiceId }));
+    // Only the first round counts toward familiarity; retry rounds just drill the misses.
+    if (round === 1) {
+      const card = byId.get(question.cardId);
+      void store
+        .recordFamiliarity(question.cardId, { kind: "choice", correct }, !!card && cardListItems(card).length > 0)
+        .catch(showError);
+    }
   };
 
   if (!cardSet)
