@@ -4,20 +4,19 @@ import Svg, { Path } from 'react-native-svg';
 import { radius, space, useUI } from './theme';
 import { Icon } from './Icon';
 import { Text } from './Typography';
-import { Progress } from './kit';
+import { Progress, familiarityColors } from './kit';
 import { folderAccent, folderIconName } from './folderStyle';
 
-export function SetSummary({ title, count, learned, detail, description, pressed = false, hideDetails = false }: {
+export function SetSummary({ title, count, averageScore, detail, description, pressed = false, hideDetails = false }: {
   title: string;
   count: number;
-  learned: number;
+  averageScore: number;
   detail?: string;
   description?: string;
   pressed?: boolean;
   hideDetails?: boolean;
 }) {
   const { colors, s } = useUI();
-  const complete = count > 0 && learned === count;
   return (
     <CollectionSurface kind="set" pressed={pressed} style={{ minHeight: 152, gap: space.sm }}>
       <View style={[s.row, { flexWrap: 'nowrap', alignItems: 'flex-start', gap: space.sm }]}>
@@ -31,12 +30,12 @@ export function SetSummary({ title, count, learned, detail, description, pressed
         {Boolean(description) && <Text numberOfLines={2} style={s.muted}>{description}</Text>}
       </View>
       <View style={[s.row, { justifyContent: 'space-between', flexWrap: 'nowrap' }]}>
-        <View style={{ flexShrink: 1, paddingHorizontal: space.sm, paddingVertical: space.xxs, borderRadius: radius.pill, backgroundColor: complete ? colors.successBg : colors.subtle }}>
-          <Text numberOfLines={1} style={[s.caption, { color: complete ? colors.success : colors.ink }]}>{complete ? '학습 완료' : `카드 ${count}장`}</Text>
+        <View style={{ flexShrink: 1, paddingHorizontal: space.sm, paddingVertical: space.xxs, borderRadius: radius.pill, backgroundColor: colors.subtle }}>
+          <Text numberOfLines={1} style={[s.caption, { color: colors.ink }]}>{`카드 ${count}장`}</Text>
         </View>
-        {!complete && count > 0 && <Text numberOfLines={1} style={[s.caption, { color: colors.success, flexShrink: 0 }]}>{learned}장 기억</Text>}
+        <Text numberOfLines={1} style={[s.caption, { color: familiarityColors(colors, count ? averageScore : undefined).color, flexShrink: 0 }]}>친숙도 {averageScore}점</Text>
       </View>
-      <Progress learned={learned} total={count} compact />
+      <Progress averageScore={averageScore} compact empty={!count} />
     </CollectionSurface>
   );
 }

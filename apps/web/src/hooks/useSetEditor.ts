@@ -1,4 +1,4 @@
-import { selectSetCards, indexCards } from '../store/cardSelectors';
+import { selectSetCards } from '../store/cardSelectors';
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { useFlashcardStore } from '../store/useFlashcardStore';
 import { CardFormItem } from '../components/set/SetCardEditorItem';
@@ -129,7 +129,6 @@ export const useSetEditor = ({
           frontImageUrl: c.frontImageUrl,
           backImageUrl: c.backImageUrl || c.imageUrl,
           imageUrl: c.imageUrl || c.backImageUrl,
-          learned: c.learned,
         }));
       }
     }
@@ -169,7 +168,6 @@ export const useSetEditor = ({
             frontImageUrl: c.frontImageUrl,
             backImageUrl: c.backImageUrl || c.imageUrl,
             imageUrl: c.imageUrl || c.backImageUrl,
-            learned: c.learned,
           }));
         }
       }
@@ -464,8 +462,6 @@ export const useSetEditor = ({
           frontImageUrl: c.frontImageUrl,
           backImageUrl: c.backImageUrl || c.imageUrl,
           imageUrl: c.imageUrl || c.backImageUrl,
-          learned:
-            (c.id ? indexCards(cards).byId.get(c.id)?.learned : undefined) ?? c.learned ?? false,
         })),
         JSON.parse(baseline)
       );

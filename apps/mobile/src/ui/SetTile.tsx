@@ -12,7 +12,7 @@ import type { Navigation } from './navigation';
 /** Renders a tappable summary card for a set with its card and folder counts. */
 export function SetTile({ set: cardSet, nav }: { set: CardSet; nav: Navigation }) {
   const { folders } = useStore();
-  const { total, learned: learnedCount } = tallyOf(useSetTallies(), cardSet.id);
+  const { total, average: averageScore } = tallyOf(useSetTallies(), cardSet.id);
   const [menu, setMenu] = useState(false);
   const [editing, setEditing] = useState(false);
   const folderTitle =
@@ -22,7 +22,7 @@ export function SetTile({ set: cardSet, nav }: { set: CardSet; nav: Navigation }
     <>
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${cardSet.title} 세트 열기, 카드 ${total}장, ${learnedCount}장 학습 완료`}
+      accessibilityLabel={`${cardSet.title} 세트 열기, 카드 ${total}장, 친숙도 ${averageScore}점`}
       onPress={() => nav.go({ type: 'set', setId: cardSet.id })}
       onLongPress={() => setMenu(true)}
       delayLongPress={400}
@@ -33,7 +33,7 @@ export function SetTile({ set: cardSet, nav }: { set: CardSet; nav: Navigation }
           pressed={pressed}
           title={cardSet.title}
           count={total}
-          learned={learnedCount}
+          averageScore={averageScore}
           detail={`카드 ${total}장 · ${folderTitle}`}
           description={cardSet.description}
         />

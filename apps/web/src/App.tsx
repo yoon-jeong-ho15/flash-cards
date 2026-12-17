@@ -24,6 +24,16 @@ const SetEditor = lazy(() =>
     default: module.SetEditor,
   }))
 );
+const ListQuizView = lazy(() =>
+  import('./components/study/ListQuizView').then((module) => ({
+    default: module.ListQuizView,
+  }))
+);
+const QuizView = lazy(() =>
+  import('./components/study/QuizView').then((module) => ({
+    default: module.QuizView,
+  }))
+);
 const StudyView = lazy(() =>
   import('./components/study/StudyView').then((module) => ({
     default: module.StudyView,
@@ -99,7 +109,7 @@ export const App: React.FC = () => {
   // 뷰 변경 시 스크롤 최상단 초기화 (모바일 및 SPA 스크롤 위치 유지 방지)
   useEffect(() => {
     // 특정 카드에 포커스하여 편집기로 진입하는 경우가 아니라면 항상 최상단으로 스크롤
-    if (currentView.type === 'edit-set' && currentView.focusCardId) {
+    if ((currentView.type === 'edit-set' || currentView.type === 'set') && currentView.focusCardId) {
       return;
     }
     window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
@@ -116,7 +126,8 @@ export const App: React.FC = () => {
   const navigateAllFolders = () => navigate(viewUrl({ type: 'all-folders' }));
   const navigateAllSets = () => navigate(viewUrl({ type: 'all-sets' }));
   const navigateFolder = (folderId: string) => navigate(viewUrl({ type: 'folder', folderId }));
-  const navigateSet = (setId: string) => navigate(viewUrl({ type: 'set', setId }));
+  const navigateSet = (setId: string, focusCardId?: string) =>
+    navigate(viewUrl({ type: 'set', setId, focusCardId }));
   const navigateEditSet = (setId?: string, folderId?: string, focusCardId?: string) =>
     navigate(viewUrl({ type: 'edit-set', setId, folderId, focusCardId }));
   const navigateStudy = (setId: string, onlyDifficult = false, shuffle = false) => {
@@ -134,7 +145,7 @@ export const App: React.FC = () => {
         ? useFlashcardStore.getState().sets.find((item) => item.id === view.setId)?.folderId
         : undefined;
     if (view.type === 'folder-study') navigateFolder(view.folderId);
-    else if ((view.type === 'study' || view.type === 'edit-set') && view.setId) navigateSet(view.setId);
+    else if ((view.type === 'study' || view.type === 'quiz' || view.type === 'edit-set') && view.setId) navigateSet(view.setId);
     else if (parentFolder) navigateFolder(parentFolder);
     else if (view.type === 'all-sets' || view.type === 'folder' || view.type === 'set') navigateAllFolders();
     else navigateHome();
@@ -156,7 +167,7 @@ export const App: React.FC = () => {
 
   const readyView = status === 'ready' ? routeView : null;
   // Study is immersive like the mobile app; the editor brings its own header.
-  const immersive = readyView?.type === 'study' || readyView?.type === 'folder-study';
+  const immersive = readyView?.type === 'study' || readyView?.type === 'folder-study' || readyView?.type === 'quiz';
   const showNavbar = !immersive && readyView?.type !== 'edit-set';
   const showBottomNavigation = Boolean(readyView && isTabRoot(readyView));
 
@@ -293,8 +304,11 @@ export const App: React.FC = () => {
 
               {readyView?.type === 'set' && (
                 <SetDetailView
+                  key={`${location.pathname}:${location.search}`}
                   setId={readyView.setId}
+                  focusCardId={readyView.focusCardId}
                   onStartStudy={(setId, shuffle, onlyDifficult) => navigateStudy(setId, onlyDifficult, shuffle)}
+                  onStartQuiz={(setId, mode) => navigate(viewUrl({ type: 'quiz', setId, mode }))}
                   onEditSet={(setId, focusCardId) =>
                     navigateEditSet(setId, undefined, focusCardId)
                   }
@@ -333,6 +347,22 @@ export const App: React.FC = () => {
                 />
               )}
 
+              {readyView?.type === 'quiz' && readyView.mode === 'list' && (
+                <ListQuizView
+                  key={`${location.pathname}:${location.search}`}
+                  setId={readyView.setId}
+                  onExit={() => navigateSet(readyView.setId)}
+                />
+              )}
+
+              {readyView?.type === 'quiz' && readyView.mode !== 'list' && (
+                <QuizView
+                  key={`${location.pathname}:${location.search}`}
+                  setId={readyView.setId}
+                  onExit={() => navigateSet(readyView.setId)}
+                />
+              )}
+
               {readyView?.type === 'folder-study' && (
                 <StudyView
                   key={`${location.pathname}:${location.search}`}
@@ -359,7 +389,8 @@ export const App: React.FC = () => {
           {searchOpen && (
             <GlobalSearch
               onClose={() => setSearchOpen(false)}
-              onNavigateSet={navigateSet}
+              onNavigateSet={(setId) => navigateSet(setId)}
+              onNavigateCard={navigateSet}
               onNavigateFolder={navigateFolder}
             />
           )}

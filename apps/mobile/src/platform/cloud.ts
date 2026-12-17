@@ -1,7 +1,7 @@
-import type { RecordSyncWrites, SyncWriteResult } from '@flashcards/types';
+import { familiarityFromLegacy, type RecordSyncWrites, type SyncWriteResult } from '@flashcards/types';
 import { digest, CryptoDigestAlgorithm, randomUUID } from 'expo-crypto';
 import { bounded, cardDataImages, replaceCardImage } from '@flashcards/shared';
-import { collection, deleteDoc, doc, documentId, getDocsFromServer, query, updateDoc, where, writeBatch, type DocumentData } from 'firebase/firestore';
+import { collection, deleteDoc, deleteField, doc, documentId, getDocsFromServer, query, updateDoc, where, writeBatch, type DocumentData } from 'firebase/firestore';
 import { auth, configured, db, storage } from './firebase';
 import { getDownloadURL, ref, uploadBytesResumable, type UploadTaskSnapshot } from 'firebase/storage';
 import type { Card, Data, Kind, Transport, ImageUpload } from '../core/types';
@@ -77,7 +77,7 @@ function readCard(id: string, data: DocumentData, uid: string): Card {
   return {
     id, userId: uid, setId: data.setId || data.deckId || '', order: data.order == null ? undefined : Number(data.order),
     termRichText: data.termRichText || '', definitionRichText: data.definitionRichText || '',
-    learned: Boolean(data.learned), frontImageUrl: data.frontImageUrl || undefined,
+    ...familiarityFromLegacy(data), frontImageUrl: data.frontImageUrl || undefined,
     backImageUrl: data.backImageUrl || data.imageUrl || undefined,
     imageUrl: data.backImageUrl || data.imageUrl || undefined,
     ...(typeof data.contentVersion === 'string' && { contentVersion: data.contentVersion }),
@@ -109,7 +109,11 @@ export const cloud: Transport = {
       if (!card) throw new Error('동기화할 자료를 찾을 수 없습니다.');
       individualWrites.push(async () => {
         const exists = await writeExisting(names.cards, id, uid, canWrite,
-          () => updateDoc(doc(db!, names.cards, id), { learned: Boolean(card.learned) }));
+          () => updateDoc(doc(db!, names.cards, id), {
+            familiarity: card.familiarity ?? deleteField(),
+            familiarityAt: card.familiarityAt ?? deleteField(),
+            learned: deleteField(),
+          }));
         return { key: `cards:${id}`, outcome: exists ? 'written' : 'missing' };
       });
       return false;
@@ -131,6 +135,18 @@ export const cloud: Transport = {
           for (const key of operation.kind === 'cards' ? ['frontImageUrl', 'backImageUrl', 'imageUrl'] : ['description']) data[key] ??= null;
           for (const key of Object.keys(data)) if (data[key] === undefined) data[key] = null;
           if (operation.kind === 'cards') {
+            if (operation.progressChanged) {
+              // Never store a null score: an unrated card has no score fields, and learned is retired.
+              data.familiarity = (item as Card).familiarity ?? deleteField();
+              data.familiarityAt = (item as Card).familiarityAt ?? deleteField();
+              data.learned = deleteField();
+            } else {
+              // This device did not change the score: leave the server's score (and a legacy
+              // learned flag it may still read as 75) untouched.
+              delete data.familiarity;
+              delete data.familiarityAt;
+              delete data.learned;
+            }
             const base = (item as Card).contentVersion ?? null;
             const version = randomUUID();
             cardVersions.set(`cards:${operation.id}`, { id: operation.id, base, version });

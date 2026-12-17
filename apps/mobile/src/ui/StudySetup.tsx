@@ -92,7 +92,7 @@ export function StudyFolder({
           />
         }
         renderItem={({ item }) => {
-          const { total, learned } = tallyOf(tallies, item.id);
+          const { total, average: averageScore } = tallyOf(tallies, item.id);
           return (
             <View style={grid.itemStyle}>
               <Pressable
@@ -104,7 +104,7 @@ export function StudyFolder({
                 onPress={() => setSelectedSetId(item.id)}
               >
                 {({ pressed }) => (
-                  <SetSummary hideDetails pressed={pressed} title={item.title} count={total} learned={learned} />
+                  <SetSummary hideDetails pressed={pressed} title={item.title} count={total} averageScore={averageScore} />
                 )}
               </Pressable>
             </View>

@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const esbuild = require('esbuild');
-const { firestoreFixture, registerLearnedSyncTests, seedData } = require('../../../tests/learned-sync-fixture.cjs');
+const { DELETE_FIELD, firestoreFixture, registerLearnedSyncTests, seedData } = require('../../../tests/learned-sync-fixture.cjs');
 const { registerSetDeleteTests } = require('../../../tests/set-delete-sync-regressions.cjs');
 const { registerAccountPullTests } = require('../../../tests/account-pull-regressions.cjs');
 const { harness, user, accountKey, emptySnapshot } = require('./helpers.cjs');
@@ -15,6 +15,7 @@ async function fixture(firestoreOverride) {
     where: (field, operator, value) => ({ field, operator, value }),
     query: (name, condition) => { context.queries.push({ name, condition }); return name; },
     getDocsFromServer: async name => ({ docs: (context.records[name] || []).map(([id,data]) => ({ id, data: () => data })) }),
+    deleteField: () => DELETE_FIELD,
     writeBatch: () => { const operations = []; return { set: (doc, data, options) => operations.push({ type: 'set', doc, data, options }), delete: doc => operations.push({ type: 'delete', doc }), commit: async () => (() => { if (context.failBatch === context.batches.length + 1) throw Error('batch failed'); context.batches.push(operations); })() }; },
   };
   const storage = {
@@ -53,9 +54,47 @@ test('cloud reads filter by account, normalize legacy images and orphan cards, a
   const { cloud, context } = await fixture();
   context.records = { flashcard_folders: [['f', { title: '폴더' }]], flashcard_sets: [['s', { title: '세트', folderId: 'f' }]], flashcard_cards: [['c', { setId: 's', imageUrl: 'https://example.com/old.jpg', learned: true }], ['orphan', { setId: 'missing' }]] };
   const data = await cloud.pull('a');
-  assert.equal(data.cards.length, 1); assert.equal(data.cards[0].backImageUrl, 'https://example.com/old.jpg'); assert.equal(data.cards[0].learned, true);
+  assert.equal(data.cards.length, 1); assert.equal(data.cards[0].backImageUrl, 'https://example.com/old.jpg'); assert.equal(data.cards[0].familiarity, 75);
   assert.equal(context.queries.length, 3); assert.ok(context.queries.every(query => query.condition.field === 'userId' && query.condition.value === 'a'));
   assert.equal(context.batches.length, 0); assert.equal(context.uploads.length, 0);
+});
+
+test('readCard maps learned:true to 75 and null familiarity to unrated, and never keeps learned', async () => {
+  const { cloud, context } = await fixture();
+  const card = fields => ({ setId: 's', termRichText: '', definitionRichText: '', ...fields });
+  context.records = { flashcard_folders: [], flashcard_sets: [['s', { title: '세트' }]], flashcard_cards: [
+    ['legacy', card({ learned: true })],
+    ['cleared', card({ familiarity: null, familiarityAt: null, learned: false })],
+    ['scored', card({ familiarity: 40, familiarityAt: 7, learned: true })],
+  ] };
+  const cards = Object.fromEntries((await cloud.pull('a')).cards.map(item => [item.id, item]));
+  assert.equal(cards.legacy.familiarity, 75); assert.equal('familiarityAt' in cards.legacy, false);
+  assert.equal('familiarity' in cards.cleared, false); assert.equal('familiarityAt' in cards.cleared, false);
+  assert.equal(cards.scored.familiarity, 40); assert.equal(cards.scored.familiarityAt, 7);
+  for (const item of Object.values(cards)) assert.equal('learned' in item, false);
+});
+
+test('card writes send a locally changed score or deleteField, never null, and otherwise leave score fields out', async () => {
+  const { cloud, context } = await fixture();
+  const cards = [
+    { id: 'rated', setId: 's', termRichText: '', definitionRichText: '', familiarity: 16, familiarityAt: 9, learned: true },
+    { id: 'reset', setId: 's', termRichText: '', definitionRichText: '', learned: false },
+    { id: 'stale', setId: 's', termRichText: '', definitionRichText: '', familiarity: 30, familiarityAt: 4, learned: true },
+    { id: 'unrated', setId: 's', termRichText: '', definitionRichText: '' },
+  ];
+  await cloud.push('a', { folders: [], sets: [], cards, outbox: {
+    'cards:rated': { kind: 'cards', id: 'rated', revision: 1, deleted: false, progressChanged: true },
+    'cards:reset': { kind: 'cards', id: 'reset', revision: 1, deleted: false, progressChanged: true },
+    'cards:stale': { kind: 'cards', id: 'stale', revision: 1, deleted: false },
+    'cards:unrated': { kind: 'cards', id: 'unrated', revision: 1, deleted: false },
+  } }, () => true);
+  const [rated, reset, stale, unrated] = context.batches[0].map(operation => operation.data);
+  assert.equal(rated.familiarity, 16); assert.equal(rated.familiarityAt, 9); assert.equal(rated.learned, DELETE_FIELD);
+  for (const field of ['familiarity', 'familiarityAt', 'learned']) {
+    assert.equal(reset[field], DELETE_FIELD, field);
+    assert.equal(field in stale, false, field);
+    assert.equal(field in unrated, false, field);
+  }
 });
 
 test('SHA-256 paths reuse objects across pushes and isolate accounts; only object-not-found permits upload', async () => {
@@ -95,7 +134,7 @@ test('a failed second batch reuses previously uploaded objects on replay', async
   assert.equal(context.uploads.length, 1); assert.deepEqual(context.batches.map(b => b.length), [400, 400, 1]);
 });
 
-test('store and real cloud transport retain canonical URLs across learned/text edits and restart', async () => {
+test('store and real cloud transport retain canonical URLs across rating/text edits and restart', async () => {
   const { harness, user, item, accountKey } = require('./helpers.cjs');
   const { cloud, context } = await fixture();
   const h = harness({ push: cloud.push });
@@ -105,7 +144,7 @@ test('store and real cloud transport retain canonical URLs across learned/text e
   await h.store.saveSet(undefined, { title: '세트' }, [{ ...item(), frontImageUrl: original, backImageUrl: original, imageUrl: original, definitionRichText: `<img src="${original}">` }]);
   h.cloud.available = true; await h.store.sync(false);
   const card = h.store.getState().cards[0]; assert.match(card.frontImageUrl, /^https:/);
-  await h.store.setLearned(card.id, true); await h.store.sync(false);
+  await h.store.recordFamiliarity(card.id, { kind: 'choice', correct: true }, true); await h.store.sync(false);
   await h.store.updateCard(card.id, { termRichText: '<p>edited</p>' }); await h.store.sync(false);
   assert.equal(context.uploads.length, 1);
   const restarted = harness({}, h.map).store; await restarted.switchUser(user('a'));
@@ -113,7 +152,7 @@ test('store and real cloud transport retain canonical URLs across learned/text e
   assert.equal(restarted.resolveImage(card.frontImageUrl), original);
   assert.ok(restarted.displayHTML(restarted.getState().cards[0].definitionRichText).includes(original));
   assert.equal(restarted.canonicalHTML(`<img src="${original}">`), `<img src="${card.frontImageUrl}">`);
-  assert.equal(JSON.parse(h.map.get(accountKey('a'))).cards[0].learned, true);
+  assert.equal(JSON.parse(h.map.get(accountKey('a'))).cards[0].familiarity, 16);
   await restarted.switchUser(user('b')); assert.equal(restarted.resolveImage(card.frontImageUrl), card.frontImageUrl);
 });
 
@@ -181,7 +220,8 @@ async function syncFixture({ legacy = false, existingSet = false, legacySet = fa
       const operation = JSON.parse(map.get(accountKey('a'))).outbox[token];
       if (operation) return { state: operation.writeState, deleted: operation.deleted };
     },
-    rate: (id, learned) => h.store.setLearned(id, learned),
+    rate: (id, correct) => h.store.recordFamiliarity(id, { kind: 'choice', correct }, true),
+    resetProgress: setId => h.store.resetProgress(setId),
     edit: (id, termRichText) => h.store.updateCard(id, { termRichText }),
     editInSet: (id, termRichText) => h.store.saveSet('s1', { title: 'set' },
       h.store.getState().cards.map(card => card.id === id ? { ...card, termRichText } : card)),
@@ -205,6 +245,20 @@ async function syncFixture({ legacy = false, existingSet = false, legacySet = fa
 registerLearnedSyncTests(syncFixture);
 registerAccountPullTests(syncFixture);
 registerSetDeleteTests(syncFixture);
+
+test('resetting progress deletes the stored score instead of writing null', async () => {
+  const h = await syncFixture();
+  await h.rate('c1', true);
+  await h.connect();
+  assert.equal(h.server.cards.get('c1').familiarity, 16);
+  await h.resetProgress('s1');
+  await h.flush();
+  const writes = h.server.writes.filter(write => write.id === 'c1');
+  assert.deepEqual(writes.map(write => write.kind), ['update', 'update']);
+  assert.deepEqual(writes[1].data, { familiarity: DELETE_FIELD, familiarityAt: DELETE_FIELD, learned: DELETE_FIELD });
+  for (const field of ['familiarity', 'familiarityAt', 'learned']) assert.equal(field in h.server.cards.get('c1'), false, field);
+  assert.equal(h.status(), 'synced');
+});
 
 test('mobile retires a stale body and uses the winning version only for a new edit', async () => {
   const h = await syncFixture();
@@ -268,6 +322,7 @@ async function multiAccountFixture(beforeBatch = async () => {}) {
       return { field, value };
     },
     query: (name, ...filters) => ({ name, filters }),
+    deleteField: () => DELETE_FIELD,
     getDocsFromServer: async ({ name, filters }) => {
       const docs = Array.from(context.collections[name], ([id, data]) => ({ id, data }))
         .filter(({ id, data }) => filters.every(({ field, value }) => (field === '__name__' ? id : data[field]) === value))

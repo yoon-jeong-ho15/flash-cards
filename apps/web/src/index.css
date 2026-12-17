@@ -34,6 +34,8 @@
     --success-border: 185 224 210;
     --warm: 181 64 11;
     --warm-soft: 255 241 232;
+    --caution: 146 100 0;
+    --caution-soft: 255 245 210;
     --highlight: 248 231 181;
     --highlight-foreground: 120 83 25;
     --code: 75 75 87;
@@ -92,6 +94,8 @@
     --success-border: 45 90 77;
     --warm: 242 168 119;
     --warm-soft: 51 36 28;
+    --caution: 240 196 90;
+    --caution-soft: 52 44 20;
     --highlight: 81 65 38;
     --highlight-foreground: 244 212 141;
     --code: 201 201 209;

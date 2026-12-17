@@ -12,9 +12,9 @@ import { ConfirmModal } from '../common/ConfirmModal';
 import { ActionMenu } from '../common/ActionMenu';
 import { SortSelect } from '../common/SortSelect';
 import { Input } from '@/components/ui/input';
-import { plainText } from '@flashcards/shared';
+import { plainText, sortSets } from '@flashcards/shared';
 import { Edit3, Folder, Play, Plus, Search, Trash2 } from 'lucide-react';
-import { sortSets } from '@flashcards/shared';
+import { averageFamiliarity, matchesSetLevel, type SetLevelFilter } from '@flashcards/types';
 
 interface FolderDetailViewProps {
   folderId: string;
@@ -37,7 +37,7 @@ export const FolderDetailView: React.FC<FolderDetailViewProps> = ({
   const cards = useFlashcardStore((state) => state.cards);
   const deleteFolder = useFlashcardStore((state) => state.deleteFolder);
   const [query, setQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'in-progress' | 'completed'>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | SetLevelFilter>('all');
   const cardIndex = useMemo(() => indexCards(cards).bySet, [cards]);
   const [showEditModal, setShowEditModal] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
@@ -58,8 +58,7 @@ export const FolderDetailView: React.FC<FolderDetailViewProps> = ({
     const q = query.trim().toLocaleLowerCase('ko-KR');
     const list = folderSets.filter((cardSet) => {
       const own = cardIndex.get(cardSet.id) || [];
-      if (statusFilter === 'in-progress' && !own.some((card) => !card.learned)) return false;
-      if (statusFilter === 'completed' && !(own.length && own.every((card) => card.learned))) return false;
+      if (statusFilter !== 'all' && !matchesSetLevel(own, statusFilter)) return false;
       return (
         !q ||
         `${cardSet.title} ${cardSet.description || ''}`.toLocaleLowerCase('ko-KR').includes(q) ||
@@ -146,8 +145,9 @@ export const FolderDetailView: React.FC<FolderDetailViewProps> = ({
           {(
             [
               ['all', '전체'],
-              ['in-progress', '학습 중'],
-              ['completed', '완료'],
+              ['unfamiliar', '낯섦'],
+              ['learning', '익숙해지는 중'],
+              ['familiar', '익숙함'],
             ] as const
           ).map(([value, label]) => (
             <button
@@ -204,7 +204,7 @@ export const FolderDetailView: React.FC<FolderDetailViewProps> = ({
                 key={cardSet.id}
                 set={cardSet}
                 cardsCount={own.length}
-                learnedCount={own.filter((card) => card.learned).length}
+                averageScore={averageFamiliarity(own)}
                 showFolderBadge={false}
                 onNavigateSet={onNavigateSet}
               />

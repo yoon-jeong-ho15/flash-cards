@@ -33,6 +33,8 @@ export const iconNames = {
   settings: "settings",
   grid: "layout-grid",
   list: "list",
+  listChecks: "list-checks",
+  listTodo: "list-todo",
   logout: "log-out",
   login: "log-in",
   sync: "refresh-cw",

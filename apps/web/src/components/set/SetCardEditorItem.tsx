@@ -13,7 +13,6 @@ export interface CardFormItem {
   frontImageUrl?: string;
   backImageUrl?: string;
   imageUrl?: string;
-  learned?: boolean;
 }
 
 interface SetCardEditorItemProps {

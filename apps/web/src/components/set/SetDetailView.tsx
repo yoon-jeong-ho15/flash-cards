@@ -1,6 +1,7 @@
 import { CollectionLayoutToggle } from '../common/CollectionLayoutToggle';
 import { useCollectionLayout } from '../../hooks/useCollectionLayout';
-import React, { useState, useMemo, useDeferredValue } from 'react';
+import { averageFamiliarity, canStudyUnfamiliarOnly, cardMatchesLevel, unfamiliarCount } from '@flashcards/types';
+import React, { useState, useMemo, useDeferredValue, useEffect } from 'react';
 import { selectSetCards } from '../../store/cardSelectors';
 import { useFlashcardStore } from '../../store/useFlashcardStore';
 import { SetCardPreviewItem } from './SetCardPreviewItem';
@@ -10,32 +11,42 @@ import { Input } from '@/components/ui/input';
 import { EmptyState } from '../common/EmptyState';
 import { ConfirmModal } from '../common/ConfirmModal';
 import { ActionMenu } from '../common/ActionMenu';
+import { StudyOrderModal } from '../study/StudyOrderModal';
+import { QuizModeModal } from '../study/QuizModeModal';
+import { cardListItems, quizFrontKey } from '../../utils/search';
 import { plainText } from '@flashcards/shared';
 import {
   ChevronRight,
   Folder,
   FolderInput,
+  ListChecks,
   Pencil,
   Play,
   Plus,
   RotateCcw,
   Search,
-  Shuffle,
   Trash2,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { coverColor } from '@/lib/learning';
+import { canBuildListQuiz, canBuildQuiz, type QuizMode } from '../../types';
 
 interface SetDetailViewProps {
   setId: string;
+  /** Opened from a search result: scroll to this card and briefly highlight it. */
+  focusCardId?: string;
   onStartStudy: (id: string, shuffle: boolean, onlyDifficult: boolean) => void;
+  /** A test: 'choice' shows the back and picks the front among four; 'list' shows the front and picks its back's items. */
+  onStartQuiz: (id: string, mode: QuizMode) => void;
   onEditSet: (id: string, focusCardId?: string) => void;
   onNavigateFolder: (id: string) => void;
   onBack: () => void;
 }
 export const SetDetailView: React.FC<SetDetailViewProps> = ({
   setId,
+  focusCardId,
   onStartStudy,
+  onStartQuiz,
   onEditSet,
   onNavigateFolder,
   onBack,
@@ -49,20 +60,20 @@ export const SetDetailView: React.FC<SetDetailViewProps> = ({
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [showResetConfirm, setShowResetConfirm] = useState(false);
   const [moving, setMoving] = useState(false);
-  const [shuffle, setShuffle] = useState(false);
-  const [unknownOnly, setUnknownOnly] = useState(true);
-  const [cardFilter, setCardFilter] = useState<'all' | 'unlearned' | 'learned'>('all');
+  const [choosingOrder, setChoosingOrder] = useState(false);
+  const [choosingQuiz, setChoosingQuiz] = useState(false);
+  const [unfamiliarOnly, setUnfamiliarOnly] = useState(true);
+  const [cardFilter, setCardFilter] = useState<'all' | 'unfamiliar' | 'learning' | 'familiar'>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const query = useDeferredValue(searchQuery);
   const cardSet = sets.find((item) => item.id === setId);
   const folder = folders.find((item) => item.id === cardSet?.folderId);
-  const learnedCount = setCards.filter((card) => card.learned).length;
-  const progress = setCards.length ? Math.round((learnedCount / setCards.length) * 100) : 0;
+  const averageScore = averageFamiliarity(setCards);
   const filteredCards = useMemo(() => {
     const q = query.trim().toLocaleLowerCase('ko-KR');
     return setCards.filter(
       (card) =>
-        (cardFilter === 'all' || card.learned === (cardFilter === 'learned')) &&
+        (cardFilter === 'all' || cardMatchesLevel(card.familiarity, cardFilter)) &&
         (!q ||
           plainText(`${card.termRichText} ${card.definitionRichText}`)
             .toLocaleLowerCase('ko-KR')
@@ -73,6 +84,21 @@ export const SetDetailView: React.FC<SetDetailViewProps> = ({
     () => new Map(setCards.map((card, index) => [card.id, index])),
     [setCards]
   );
+  const quizModes = useMemo<Record<QuizMode, boolean>>(
+    () => ({ choice: canBuildQuiz(setCards, quizFrontKey), list: canBuildListQuiz(setCards, cardListItems) }),
+    [setCards]
+  );
+  const [highlightId, setHighlightId] = useState(focusCardId);
+  const hasCards = setCards.length > 0;
+  useEffect(() => {
+    if (!focusCardId || !hasCards) return;
+    // Only on arrival; later edits to the list must not yank the scroll position.
+    document
+      .querySelector(`[data-card-id="${CSS.escape(focusCardId)}"]`)
+      ?.scrollIntoView({ block: 'center', behavior: 'instant' });
+    const fade = setTimeout(() => setHighlightId(undefined), 2200);
+    return () => clearTimeout(fade);
+  }, [focusCardId, hasCards]);
   if (!cardSet)
     return (
       <div className="page-container">
@@ -84,11 +110,13 @@ export const SetDetailView: React.FC<SetDetailViewProps> = ({
       </div>
     );
   const back = () => (folder ? onNavigateFolder(folder.id) : onBack());
-  const canFilter = learnedCount > 0 && learnedCount < setCards.length;
-  const onlyUnlearned = unknownOnly && canFilter;
-  const studyCount = onlyUnlearned ? setCards.length - learnedCount : setCards.length;
-  const start = () => onStartStudy(cardSet.id, shuffle, onlyUnlearned);
+  const canFilter = canStudyUnfamiliarOnly(setCards);
+  const onlyUnfamiliar = unfamiliarOnly && canFilter;
+  const studyCount = onlyUnfamiliar ? unfamiliarCount(setCards) : setCards.length;
+  const start = () => setChoosingOrder(true);
   const startLabel = setCards.length ? `${studyCount}장 학습 시작` : '학습 시작';
+  const canQuiz = quizModes.choice || quizModes.list;
+  const quizTitle = canQuiz ? '4지선다 또는 항목 모두 고르기 테스트' : '테스트를 만들 카드가 부족해요';
   return (
     <div className="page-container flex flex-col gap-3 pb-0">
       <section
@@ -133,51 +161,58 @@ export const SetDetailView: React.FC<SetDetailViewProps> = ({
         <div className="flex items-center gap-3">
           <div
             role="progressbar"
-            aria-label="세트 진도"
+            aria-label="세트 친숙도"
             aria-valuemin={0}
-            aria-valuemax={setCards.length}
-            aria-valuenow={learnedCount}
+            aria-valuemax={100}
+            aria-valuenow={averageScore}
             className="h-2 flex-1 overflow-hidden rounded-full bg-foreground/[0.12]"
           >
-            <div className="h-full rounded-full bg-foreground transition-[width]" style={{ width: `${progress}%` }} />
+            <div className="h-full rounded-full bg-foreground transition-[width]" style={{ width: `${averageScore}%` }} />
           </div>
           <span className="text-xs font-semibold">
-            {learnedCount} / {setCards.length} 기억
+            친숙도 {averageScore}점
           </span>
         </div>
-        <Button
-          size="lg"
-          onClick={start}
-          disabled={!setCards.length}
-          className="hidden bg-foreground text-background shadow-none hover:bg-foreground/90 sm:flex sm:self-start"
-          leftIcon={<Play className="h-[18px] w-[18px]" />}
-        >
-          {startLabel}
-        </Button>
+        <div className="hidden gap-2 sm:flex">
+          <Button
+            size="lg"
+            onClick={start}
+            disabled={!setCards.length}
+            className="bg-foreground text-background shadow-none hover:bg-foreground/90"
+            leftIcon={<Play className="h-[18px] w-[18px]" />}
+          >
+            {startLabel}
+          </Button>
+          <Button
+            size="lg"
+            variant="outline"
+            onClick={() => setChoosingQuiz(true)}
+            disabled={!canQuiz}
+            title={quizTitle}
+            className="border-transparent bg-card/60 shadow-none hover:bg-card"
+            leftIcon={<ListChecks className="h-[18px] w-[18px]" />}
+          >
+            테스트
+          </Button>
+        </div>
       </section>
       <div className="flex flex-wrap gap-2">
-        {(
-          [
-            ['섞기', Shuffle, shuffle, setShuffle, false],
-            ['못 외운 카드만', RotateCcw, onlyUnlearned, setUnknownOnly, !canFilter],
-          ] as const
-        ).map(([label, Icon, value, change, disabled]) => (
-          <button
-            key={label}
-            type="button"
-            role="switch"
-            aria-checked={value}
-            disabled={disabled}
-            onClick={() => change(!value)}
-            className={cn(
-              'inline-flex min-h-10 items-center gap-1.5 rounded-full border px-3.5 text-sm transition-opacity disabled:opacity-40',
-              value ? 'border-foreground bg-foreground font-bold text-background' : 'border-input bg-card font-medium text-foreground hover:bg-muted'
-            )}
-          >
-            <Icon className="h-4 w-4" />
-            {label}
-          </button>
-        ))}
+        <button
+          type="button"
+          role="switch"
+          aria-checked={onlyUnfamiliar}
+          disabled={!canFilter}
+          onClick={() => setUnfamiliarOnly(!onlyUnfamiliar)}
+          className={cn(
+            'inline-flex min-h-10 items-center gap-1.5 rounded-full border px-3.5 text-sm transition-opacity disabled:opacity-40',
+            onlyUnfamiliar
+              ? 'border-foreground bg-foreground font-bold text-background'
+              : 'border-input bg-card font-medium text-foreground hover:bg-muted'
+          )}
+        >
+          <RotateCcw className="h-4 w-4" />
+          익숙하지 않은 카드만 학습
+        </button>
       </div>
       <div className="mt-3 flex items-center justify-between gap-2">
         <h2 className="text-h2 flex-1">카드 {setCards.length}장</h2>
@@ -197,8 +232,9 @@ export const SetDetailView: React.FC<SetDetailViewProps> = ({
         {(
           [
             ['all', `전체 ${setCards.length}`],
-            ['unlearned', '학습 중'],
-            ['learned', '기억했어요'],
+            ['unfamiliar', '낯섦'],
+            ['learning', '익숙해지는 중'],
+            ['familiar', '익숙함'],
           ] as const
         ).map(([key, label]) => (
           <button key={key} type="button" onClick={() => setCardFilter(key)} aria-pressed={cardFilter === key}>
@@ -242,6 +278,7 @@ export const SetDetailView: React.FC<SetDetailViewProps> = ({
               layout={layout}
               card={card}
               index={indices.get(card.id) || 0}
+              highlighted={card.id === highlightId}
               onEdit={(id) => onEditSet(cardSet.id, id)}
             />
           ))}
@@ -249,11 +286,44 @@ export const SetDetailView: React.FC<SetDetailViewProps> = ({
       )}
       {/* The mobile dock: one clear call to action, always in reach on narrow screens. */}
       <div className="sticky bottom-0 z-20 -mx-4 mt-3 bg-card px-4 pb-[max(12px,env(safe-area-inset-bottom))] pt-3 shadow-[0_-1px_0_rgb(var(--border)),0_-6px_20px_rgb(23_23_28/0.04)] sm:hidden">
-        <Button onClick={start} disabled={!setCards.length} className="w-full" leftIcon={<Play className="h-[18px] w-[18px]" />}>
-          {startLabel}
-        </Button>
+        <div className="flex gap-2">
+          <Button onClick={start} disabled={!setCards.length} className="flex-1" leftIcon={<Play className="h-[18px] w-[18px]" />}>
+            {startLabel}
+          </Button>
+          <Button
+            variant="secondary"
+            onClick={() => setChoosingQuiz(true)}
+            disabled={!canQuiz}
+            title={quizTitle}
+            leftIcon={<ListChecks className="h-[18px] w-[18px]" />}
+          >
+            테스트
+          </Button>
+        </div>
       </div>
       <div className="hidden h-8 sm:block" />
+      {choosingOrder && (
+        <StudyOrderModal
+          title={cardSet.title}
+          count={studyCount}
+          onClose={() => setChoosingOrder(false)}
+          onChoose={(shuffle) => {
+            setChoosingOrder(false);
+            onStartStudy(cardSet.id, shuffle, onlyUnfamiliar);
+          }}
+        />
+      )}
+      {choosingQuiz && (
+        <QuizModeModal
+          title={cardSet.title}
+          available={quizModes}
+          onClose={() => setChoosingQuiz(false)}
+          onChoose={(mode) => {
+            setChoosingQuiz(false);
+            onStartQuiz(cardSet.id, mode);
+          }}
+        />
+      )}
       {moving && (
         <MoveSetModal
           setId={cardSet.id}

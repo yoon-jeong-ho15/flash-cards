@@ -1,6 +1,7 @@
-import type { RecordSyncWrites, SyncWriteResult } from '@flashcards/types';
+import { familiarityFromLegacy, type RecordSyncWrites, type SyncWriteResult } from '@flashcards/types';
 import {
   collection,
+  deleteField,
   type DocumentData,
   doc,
   documentId,
@@ -93,7 +94,7 @@ function readCard(id: string, data: DocumentData, userId: string): Card {
     frontImageUrl: data.frontImageUrl || undefined,
     backImageUrl: data.backImageUrl || data.imageUrl || undefined,
     imageUrl: data.imageUrl || data.backImageUrl || undefined,
-    learned: Boolean(data.learned),
+    ...familiarityFromLegacy(data),
     ...(typeof data.contentVersion === 'string' && { contentVersion: data.contentVersion }),
   };
 }
@@ -109,6 +110,7 @@ export const flashcardService = {
       card?: { id: string; base: string | null; version: string };
     }> = [];
     const learnedOnlyIds = new Set(snapshot.pendingSync.learnedOnlyCardIds);
+    const progressChangedIds = new Set(snapshot.pendingSync.progressChangedCardIds);
     const individualWrites: Array<() => Promise<SyncWriteResult>> = [];
     const missingDeletes: string[] = [];
     const active = () => isActive() && auth?.currentUser?.uid === userId;
@@ -130,9 +132,14 @@ export const flashcardService = {
         for (const item of snapshot[kind]) {
           if (!ids.has(item.id)) continue;
           if (kind === 'cards' && learnedOnlyIds.has(item.id)) {
+            const { familiarity, familiarityAt } = item as Card;
             individualWrites.push(async () => {
               const exists = await writeExisting(names.cards, item.id, userId, active,
-                () => updateDoc(doc(db!, names.cards, item.id), { learned: Boolean((item as Card).learned) }));
+                () => updateDoc(doc(db!, names.cards, item.id), {
+                  familiarity: familiarity ?? deleteField(),
+                  familiarityAt: familiarityAt ?? deleteField(),
+                  learned: deleteField(),
+                }));
               return { key: `cards:${item.id}`, outcome: exists ? 'written' : 'missing' };
             });
             continue;
@@ -146,6 +153,18 @@ export const flashcardService = {
             data[key] ??= null;
           }
           for (const key of Object.keys(data)) if (data[key] === undefined) data[key] = null;
+          if (kind === 'cards' && progressChangedIds.has(item.id)) {
+            // Never store a null score: an unrated card has no score fields, and learned is retired.
+            data.familiarity = (item as Card).familiarity ?? deleteField();
+            data.familiarityAt = (item as Card).familiarityAt ?? deleteField();
+            data.learned = deleteField();
+          } else if (kind === 'cards') {
+            // This device did not change the score: leave the server's score (and a legacy
+            // learned flag it may still read as 75) untouched.
+            delete data.familiarity;
+            delete data.familiarityAt;
+            delete data.learned;
+          }
           const card = kind === 'cards' ? {
             id: item.id, base: (item as Card).contentVersion ?? null, version: crypto.randomUUID(),
           } : undefined;

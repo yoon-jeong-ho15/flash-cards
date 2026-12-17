@@ -2,7 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { createHarness, seed } = require('./support.cjs');
-const { firestoreFixture, registerLearnedSyncTests, seedData } = require('../../../tests/learned-sync-fixture.cjs');
+const { DELETE_FIELD, firestoreFixture, registerLearnedSyncTests, seedData } = require('../../../tests/learned-sync-fixture.cjs');
 const { registerSetDeleteTests } = require('../../../tests/set-delete-sync-regressions.cjs');
 const { registerAccountPullTests } = require('../../../tests/account-pull-regressions.cjs');
 
@@ -58,14 +58,15 @@ function fixture({ legacy = false, cachedImage = false, existingSet = false, leg
       const deleted = pendingSync[deletes].includes(id);
       if (deleted || pendingSync[upserts].includes(id)) return { state: pendingSync.writeStates?.[token], deleted };
     },
-    rate: (id, learned) => h.store.getState().setCardLearned(id, learned),
+    rate: (id, correct) => h.store.getState().recordFamiliarity(id, { kind: 'choice', correct }, true),
+    resetProgress: setId => h.store.getState().resetSetProgress(setId),
     edit: (id, termRichText) => h.store.getState().updateCard(id, { termRichText }),
     editInSet: (id, termRichText) => {
       const state = h.store.getState();
       return state.saveSetWithCards('s1', { title: 'set' },
         state.cards.map(card => card.id === id ? { ...card, termRichText } : card));
     },
-    create: (termRichText) => h.store.getState().addCard({ setId: 's1', termRichText, definitionRichText: '', learned: false }),
+    create: (termRichText) => h.store.getState().addCard({ setId: 's1', termRichText, definitionRichText: '' }),
     connect: () => {
       h.navigator.onLine = true;
       return h.store.getState().initCloudSync();
@@ -97,6 +98,20 @@ test('web progress-only sync refreshes stale cached data images without uploadin
   assert.equal(h.cards().find(card => card.id === 'c1').frontImageUrl, undefined);
   assert.equal(h.cards().find(card => card.id === 'c1').termRichText, '<p>server edit</p>');
   assert.deepEqual(h.server.writes.map(write => write.kind), ['update']);
+});
+
+test('resetting progress deletes the stored score instead of writing null', async () => {
+  const h = fixture();
+  await h.rate('c1', true);
+  await h.connect();
+  assert.equal(h.server.cards.get('c1').familiarity, 16);
+  await h.resetProgress('s1');
+  await h.flush();
+  const writes = h.server.writes.filter(write => write.id === 'c1');
+  assert.deepEqual(writes.map(write => write.kind), ['update', 'update']);
+  assert.deepEqual(writes[1].data, { familiarity: DELETE_FIELD, familiarityAt: DELETE_FIELD, learned: DELETE_FIELD });
+  for (const field of ['familiarity', 'familiarityAt', 'learned']) assert.equal(field in h.server.cards.get('c1'), false, field);
+  assert.equal(h.status(), 'synced');
 });
 
 test('pending count includes each write or delete once across queue versions', () => {

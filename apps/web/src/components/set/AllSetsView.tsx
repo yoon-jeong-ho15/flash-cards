@@ -10,10 +10,10 @@ import { SortSelect } from '../common/SortSelect';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Plus, Search } from 'lucide-react';
-import { sortSets } from '@flashcards/shared';
-import { plainText } from '@flashcards/shared';
+import { averageFamiliarity, matchesSetLevel, type SetLevelFilter } from '@flashcards/types';
+import { plainText, sortSets } from '@flashcards/shared';
 
-type StatusFilter = 'all' | 'root' | 'in-progress' | 'completed';
+type StatusFilter = 'all' | 'root' | SetLevelFilter;
 
 interface AllSetsViewProps {
   onNavigateSet: (setId: string) => void;
@@ -43,8 +43,7 @@ export const AllSetsView: React.FC<AllSetsViewProps> = ({ onNavigateSet, onCreat
       sets.filter((cardSet) => {
         const own = cardIndex.get(cardSet.id) || [];
         if (statusFilter === 'root' && cardSet.folderId && folderIds.has(cardSet.folderId)) return false;
-        if (statusFilter === 'in-progress' && !own.some((card) => !card.learned)) return false;
-        if (statusFilter === 'completed' && !(own.length && own.every((card) => card.learned))) return false;
+        if ((statusFilter === 'unfamiliar' || statusFilter === 'learning' || statusFilter === 'familiar') && !matchesSetLevel(own, statusFilter)) return false;
         if (!q) return true;
         return (
           cardSet.title.toLowerCase().includes(q) ||
@@ -76,8 +75,9 @@ export const AllSetsView: React.FC<AllSetsViewProps> = ({ onNavigateSet, onCreat
             [
               ['all', '전체'],
               ['root', '미분류'],
-              ['in-progress', '학습 중'],
-              ['completed', '완료'],
+              ['unfamiliar', '낯섦'],
+              ['learning', '익숙해지는 중'],
+              ['familiar', '익숙함'],
             ] as const
           ).map(([value, label]) => (
             <button
@@ -128,7 +128,7 @@ export const AllSetsView: React.FC<AllSetsViewProps> = ({ onNavigateSet, onCreat
                 key={cardSet.id}
                 set={cardSet}
                 cardsCount={own.length}
-                learnedCount={own.filter((card) => card.learned).length}
+                averageScore={averageFamiliarity(own)}
                 parentFolderTitle={folders.find((folder) => folder.id === cardSet.folderId)?.title}
                 onNavigateSet={onNavigateSet}
               />

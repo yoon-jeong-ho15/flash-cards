@@ -545,7 +545,6 @@ export function SetEditor({
                 copy.splice(selected + 1, 0, {
                   ...copy[selected],
                   id: `temp-${randomUUID()}`,
-                  learned: false,
                 });
                 return { cards: copy, selected: selected + 1 };
               });

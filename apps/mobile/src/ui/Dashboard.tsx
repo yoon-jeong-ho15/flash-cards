@@ -1,13 +1,14 @@
 import React, { useMemo } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { EMPTY_SET_TALLY, averageFamiliarity, familiarityLevel, type SetTally } from '@flashcards/types';
 import { travelSample } from '@flashcards/shared';
-import { sortSets, type Tally } from '../core/content';
+import { sortSets } from '../core/content';
 import { useSetTallies } from './useSetTallies';
 import type { CardSet } from '../core/types';
 import { store, useStore } from '../platform/runtime';
 import { coverColor, coverGlyph } from './cover';
 import { Icon } from './Icon';
-import { Button, useBusyAction } from './kit';
+import { Button, familiarityColors, useBusyAction } from './kit';
 import type { Navigation } from './navigation';
 import { radius, useThemedStyles, useUI, type Palette } from './theme';
 import { Text } from './Typography';
@@ -15,9 +16,9 @@ import { Text } from './Typography';
 
 
 /** Picks the set to continue: the last studied one, else the newest set with cards left to learn. */
-export function continueSet(sets: CardSet[], tallies: Map<string, Tally>, lastStudiedSetId?: string) {
+export function continueSet(sets: CardSet[], tallies: Map<string, SetTally>, lastStudiedSetId?: string) {
   const has = (set: CardSet) => (tallies.get(set.id)?.total ?? 0) > 0;
-  const left = (set: CardSet) => { const t = tallies.get(set.id); return t ? t.total - t.learned : 0; };
+  const left = (set: CardSet) => { const t = tallies.get(set.id); return t ? t.total - t.familiar : 0; };
   const recent = sortSets(sets, 'date-desc');
   const last = sets.find(set => set.id === lastStudiedSetId && has(set));
   return { set: last ?? recent.find(set => left(set) > 0) ?? recent.find(has), resumed: Boolean(last) };
@@ -32,7 +33,8 @@ export function Dashboard({ nav }: { nav: Navigation }) {
   const tallies = useSetTallies();
   const recentSets = useMemo(() => sortSets(sets, 'date-desc'), [sets]);
   const { set: current, resumed } = continueSet(sets, tallies, preferences.lastStudiedSetId);
-  const learnedCount = cards.filter(card => card.learned).length;
+  const familiarCount = cards.filter(card => familiarityLevel(card.familiarity) === 'familiar').length;
+  const overall = averageFamiliarity(cards);
   const hero = dark
     ? { bg: colors.pale, ink: colors.ink, muted: colors.muted, track: colors.accentBorder, bar: colors.primary }
     : { bg: colors.ink, ink: colors.card, muted: '#B9BAC9', track: '#3A3B52', bar: '#A5B4FC' };
@@ -54,8 +56,8 @@ export function Dashboard({ nav }: { nav: Navigation }) {
 
       {current ? (() => {
         const tally = tallies.get(current.id)!;
-        const left = tally.total - tally.learned;
-        const percent = Math.round((tally.learned / tally.total) * 100);
+        const left = tally.total - tally.familiar;
+        const percent = tally.average;
         return (
           <View style={[styles.hero, { backgroundColor: hero.bg }]}>
             <Pressable accessibilityRole="button" accessibilityLabel={`${current.title} 세트 열기`} onPress={() => nav.go({ type: 'set', setId: current.id })}
@@ -63,13 +65,13 @@ export function Dashboard({ nav }: { nav: Navigation }) {
               <View style={{ flex: 1, gap: 6 }}>
                 <Text style={{ fontSize: 12, fontWeight: '600', color: hero.muted }}>{resumed ? '이어서 학습' : '오늘 시작해 볼 세트'}</Text>
                 <Text numberOfLines={2} style={{ fontSize: 21, lineHeight: 28, fontWeight: '700', letterSpacing: -0.4, color: hero.ink }}>{current.title}</Text>
-                <Text numberOfLines={2} style={{ fontSize: 13, color: hero.muted }}>{left ? `${tally.total}장 중 ${left}장 남았어요` : `${tally.total}장 모두 기억했어요`}</Text>
+                <Text numberOfLines={2} style={{ fontSize: 13, color: hero.muted }}>{left ? `${tally.total}장 중 ${left}장 남았어요` : `${tally.total}장 모두 익숙해졌어요`}</Text>
               </View>
               <View style={[styles.heroCover, { backgroundColor: coverColor(current.id, dark) }]}>
                 <Text style={{ fontSize: 17, fontWeight: '700', color: colors.ink }}>{coverGlyph(current.title)}</Text>
               </View>
             </Pressable>
-            <View accessibilityRole="progressbar" accessibilityLabel="세트 진도" accessibilityValue={{ min: 0, max: 100, now: percent }} style={[styles.bar, { backgroundColor: hero.track }]}>
+            <View accessibilityRole="progressbar" accessibilityLabel="세트 친숙도" accessibilityValue={{ min: 0, max: 100, now: percent }} style={[styles.bar, { backgroundColor: hero.track }]}>
               <View style={{ width: `${percent}%`, height: '100%', borderRadius: radius.pill, backgroundColor: hero.bar }} />
             </View>
             <Pressable accessibilityRole="button" onPress={() => nav.go({ type: 'study', setId: current.id })}
@@ -106,16 +108,16 @@ export function Dashboard({ nav }: { nav: Navigation }) {
           </View>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -16 }} contentContainerStyle={{ paddingHorizontal: 16, gap: 12 }}>
             {recentSets.slice(0, 8).map(set => {
-              const tally = tallies.get(set.id) ?? { total: 0, learned: 0 };
-              const percent = tally.total ? Math.round((tally.learned / tally.total) * 100) : 0;
+              const tally = tallies.get(set.id) ?? EMPTY_SET_TALLY;
+              const percent = tally.average;
               return (
-                <Pressable key={set.id} accessibilityRole="button" accessibilityLabel={`${set.title}, 카드 ${tally.total}장, ${percent}% 기억`}
+                <Pressable key={set.id} accessibilityRole="button" accessibilityLabel={`${set.title}, 카드 ${tally.total}장, 친숙도 ${percent}점`}
                   onPress={() => nav.go({ type: 'set', setId: set.id })} style={({ pressed }) => [styles.tile, { opacity: pressed ? 0.7 : 1 }]}>
                   <View style={[styles.tileCover, { backgroundColor: coverColor(set.id, dark) }]}>
                     <Text style={{ fontSize: 22, fontWeight: '700', color: colors.ink }}>{coverGlyph(set.title)}</Text>
                   </View>
                   <Text numberOfLines={2} style={[s.text, { fontSize: 14, lineHeight: 20, fontWeight: '600' }]}>{set.title}</Text>
-                  <Text style={s.caption}>{tally.total}장 · {percent}%</Text>
+                  <Text style={s.caption}>{tally.total}장 · <Text style={[s.caption, { color: familiarityColors(colors, percent).color }]}>친숙도 {percent}점</Text></Text>
                 </Pressable>
               );
             })}
@@ -127,13 +129,13 @@ export function Dashboard({ nav }: { nav: Navigation }) {
         <View style={[s.box, { gap: 12 }]}>
           <View style={[s.row, { justifyContent: 'space-between', flexWrap: 'nowrap' }]}>
             <View style={{ gap: 2, flex: 1 }}>
-              <Text style={s.muted}>전체 진도</Text>
-              <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={[s.h2, { fontSize: 20 }]}>{learnedCount} / {cards.length}장 기억</Text>
+              <Text style={s.muted}>평균 친숙도</Text>
+              <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={[s.h2, { fontSize: 20 }]}>{familiarCount} / {cards.length}장 익숙함</Text>
             </View>
-            <Text style={[s.h2, { color: colors.success, flexShrink: 0 }]}>{Math.round((learnedCount / cards.length) * 100)}%</Text>
+            <Text style={[s.h2, { color: familiarityColors(colors, overall).color, flexShrink: 0 }]}>{overall}점</Text>
           </View>
           <View style={[styles.bar, { backgroundColor: colors.track }]}>
-            <View style={{ width: `${(learnedCount / cards.length) * 100}%`, height: '100%', borderRadius: radius.pill, backgroundColor: colors.success }} />
+            <View style={{ width: `${overall}%`, height: '100%', borderRadius: radius.pill, backgroundColor: familiarityColors(colors, overall).color }} />
           </View>
           <Text style={s.caption}>세트 {sets.length}개</Text>
         </View>

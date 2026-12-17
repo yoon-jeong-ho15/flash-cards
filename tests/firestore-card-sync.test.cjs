@@ -197,3 +197,30 @@ test('legacy cards accept learned-only updates and one initial content version',
   assert.equal(saved.contentVersion, version);
   assert.equal(saved.learned, false);
 });
+
+test('familiarity progress updates are allowed without a content version, invalid ones are denied', async () => {
+  const owner = env.authenticatedContext(uid).firestore();
+  const target = cardRef(owner);
+  await updateDoc(target, { familiarity: 42, familiarityAt: 1, learned: deleteField() });
+  let saved = (await getDocFromServer(target)).data();
+  assert.equal(saved.familiarity, 42);
+  assert.equal(saved.familiarityAt, 1);
+  assert.equal(saved.learned, undefined);
+  assert.equal(saved.contentVersion, undefined);
+
+  await updateDoc(target, { familiarity: deleteField(), familiarityAt: deleteField() });
+  saved = (await getDocFromServer(target)).data();
+  assert.equal(saved.familiarity, undefined);
+  assert.equal(saved.familiarityAt, undefined);
+
+  // An old mobile client still sends learned only.
+  await updateDoc(target, { learned: true });
+  assert.equal((await getDocFromServer(target)).data().learned, true);
+
+  await assertFails(updateDoc(target, { familiarity: 101 }));
+  await assertFails(updateDoc(target, { familiarity: -1 }));
+  await assertFails(updateDoc(target, { familiarity: 4.5 }));
+  await assertFails(updateDoc(target, { familiarity: 42, familiarityAt: 1.5 }));
+  await assertFails(updateDoc(target, { familiarity: 42, termRichText: 'x' }));
+  await assertFails(updateDoc(cardRef(env.authenticatedContext('b').firestore()), { familiarity: 42, familiarityAt: 1 }));
+});

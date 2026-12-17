@@ -55,7 +55,7 @@ test('study sessions resolve current card content without copying or resetting o
     session.handleNext();session=render();assert.equal(session.currentCard.id,'c2');
     await h.store.getState().updateCard('c2',{termRichText:'updated elsewhere'});
     session=render();assert.equal(session.currentCard.termRichText,'updated elsewhere');
-    await session.handleToggleKnow();session=render();assert.equal(session.currentCard.learned,true);
+    session.handleAgain();session=render();assert.equal(session.againCount,1);
     assert.equal(session.currentIndex,1);
     await h.store.getState().deleteCard('c2');session=render();assert.equal(session.currentCard.id,'c1');
   } finally { renderer.cleanup(); }

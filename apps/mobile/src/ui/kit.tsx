@@ -4,8 +4,9 @@ import React, { createContext, useContext, useEffect, useRef, useState } from "r
 import { ActivityIndicator, Animated, Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, View, type PressableProps, type StyleProp, type TextInputProps, type ViewStyle } from 'react-native';
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import { familiarityLevel, familiarityTone } from "@flashcards/types";
 import { Icon, type IconName } from "./Icon";
-import { radius, space, useUI } from "./theme";
+import { radius, space, useUI, type Palette } from "./theme";
 export { colors, s, useUI } from "./theme";
 /** Pressable that springs down slightly while held, the shared touch feedback for tappable surfaces. */
 export function PressableScale({
@@ -291,36 +292,44 @@ export function Select<T extends string>({
     </>
   );
 }
+/** Text and background colors for a score: red unfamiliar, yellow learning, green familiar. */
+export function familiarityColors(colors: Palette, score: number | undefined) {
+  return {
+    neutral: { color: colors.muted, background: colors.subtle },
+    red: { color: colors.red, background: colors.dangerBg },
+    yellow: { color: colors.caution, background: colors.cautionBg },
+    green: { color: colors.success, background: colors.successBg },
+  }[familiarityTone(score)];
+}
 export function Progress({
-  learned,
-  total,
+  averageScore,
   compact = false,
+  empty = false,
 }: {
-  learned: number;
-  total: number;
+  averageScore: number;
   compact?: boolean;
+  /** A set with no cards: neutral color instead of "unfamiliar" red. */
+  empty?: boolean;
 }) {
   const { colors, s } = useUI();
-  const percent = total
-    ? Math.min(100, Math.max(0, Math.round((learned / total) * 100)))
-    : 0;
+  const percent = Math.min(100, Math.max(0, Math.round(averageScore) || 0));
+  const tone = familiarityColors(colors, empty ? undefined : percent);
   return (
     <View style={{ gap: 8 }}>
       {!compact && (
         <View style={[s.row, { justifyContent: "space-between" }]}>
-          <Text style={s.muted}>
-            {learned} / {total}장 학습
-          </Text>
-          <Text style={[s.label, { color: colors.success }]}>{percent}%</Text>
+          <Text style={s.muted}>친숙도</Text>
+          <Text style={[s.label, { color: tone.color }]}>{percent}점</Text>
         </View>
       )}
       <View
         accessibilityRole="progressbar"
+        accessibilityLabel="친숙도"
         accessibilityValue={{
           min: 0,
-          max: total || 1,
-          now: learned,
-          text: `${percent}%`,
+          max: 100,
+          now: percent,
+          text: `${percent}점`,
         }}
         style={{
           height: 6,
@@ -334,10 +343,34 @@ export function Progress({
             height: 6,
             borderRadius: radius.pill,
             width: `${percent}%`,
-            backgroundColor: colors.success,
+            backgroundColor: tone.color,
           }}
         />
       </View>
+    </View>
+  );
+}
+const BADGE_LABELS = {
+  unrated: "새 카드",
+  unfamiliar: "낯섦",
+  learning: "익숙해지는 중",
+  familiar: "익숙함",
+} as const;
+/** A card's familiarity as a pill: the level name and, once rated, the score. */
+export function FamiliarityBadge({ score }: { score: number | undefined }) {
+  const { colors, s } = useUI();
+  const level = familiarityLevel(score);
+  const label = BADGE_LABELS[level];
+  const { color, background } = familiarityColors(colors, score);
+  return (
+    <View
+      accessible
+      accessibilityLabel={level === "unrated" ? label : `${label} ${score}점`}
+      style={{ alignSelf: "flex-start", paddingHorizontal: space.sm, paddingVertical: space.xxs, borderRadius: radius.pill, backgroundColor: background }}
+    >
+      <Text style={[s.caption, { color, fontWeight: "600" }]}>
+        {level === "unrated" ? label : `${label} ${score}점`}
+      </Text>
     </View>
   );
 }

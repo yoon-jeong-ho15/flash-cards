@@ -2,6 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { createHarness, seed, deferred, tick } = require('./support.cjs');
+const { DELETE_FIELD } = require('../../../tests/learned-sync-fixture.cjs');
 const image = 'data:image/webp;base64,YWJj';
 const other = 'data:image/png;base64,ZGVm';
 const url = 'https://storage.example/image?alt=media&token=abc';
@@ -38,7 +39,7 @@ test('offline large legacy images migrate once across fields/cards/HTML, preserv
   assert.equal(durable(h).cards[0].imageUrl, url);
   assert.equal(durable(h).cards[0].backImageUrl, url);
   assert.equal(durable(h).cards[0].termRichText, `<p style="color:red"><strong>hello</strong><img alt='a' src = '${htmlUrl}' width="10"></p>`);
-  await h.store.getState().updateCard('c1', { learned: false });
+  await h.store.getState().updateCard('c1', { familiarity: 30, familiarityAt: 1 });
   await h.store.getState().flushPendingSync();
   assert.equal(uploads.length, 1);
 });
@@ -108,7 +109,7 @@ function cloudHarness() {
   const commits = []; let batch;
   const h = createHarness({}, new Map(), {
     [serviceModule]: null, [firebaseModule]: { db: {}, auth: { currentUser: { uid: 'a' } }, isFirebaseConfigured: true },
-    'firebase/firestore': { doc: (_db, _name, id) => id, writeBatch: () => {
+    'firebase/firestore': { doc: (_db, _name, id) => id, deleteField: () => DELETE_FIELD, writeBatch: () => {
       const ops = []; batch = { set: (id, data) => ops.push({ id, data }), delete: id => ops.push({ id }), commit: async () => commits.push(ops) }; return batch;
     } },
   });

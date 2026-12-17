@@ -1,6 +1,7 @@
 import React, { useDeferredValue, useMemo, useState } from 'react';
 import { FlatList, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { setMatches, sortSets } from '../core/content';
+import { matchesSetLevel, type SetLevelFilter } from '@flashcards/types';
 import { store, useStore } from '../platform/runtime';
 import { SetTile } from './SetTile';
 import { FolderForm } from './FolderForm';
@@ -12,7 +13,7 @@ import { radius, useThemedStyles, useUI, type Palette } from './theme';
 import { Text } from './Typography';
 import { useCollectionGrid } from './useCollectionGrid';
 
-type SetStatusFilter = 'all' | 'root' | 'unlearned' | 'completed';
+type SetStatusFilter = 'all' | 'root' | SetLevelFilter;
 
 /** Displays all sets or the sets inside a specific folder with search, status filters, and sort options. */
 export function SetLibrary({
@@ -36,14 +37,16 @@ export function SetLibrary({
   const statusFilterOptions: Array<[SetStatusFilter, string]> = folderId
     ? [
         ['all', '전체'],
-        ['unlearned', '학습 중'],
-        ['completed', '완료'],
+        ['unfamiliar', '낯섦'],
+        ['learning', '익숙해지는 중'],
+        ['familiar', '익숙함'],
       ]
     : [
         ['all', '전체'],
         ['root', '미분류'],
-        ['unlearned', '학습 중'],
-        ['completed', '완료'],
+        ['unfamiliar', '낯섦'],
+        ['learning', '익숙해지는 중'],
+        ['familiar', '익숙함'],
       ];
   const sortOption =
     (folderId ? preferences.folderSetSort : preferences.setSort) || 'date-desc';
@@ -55,12 +58,9 @@ export function SetLibrary({
           if (folderId && cardSet.folderId !== folderId) return false;
           if (!folderId && statusFilter === 'root' && cardSet.folderId) return false;
           const setCards = cards.filter((card) => card.setId === cardSet.id);
-          if (statusFilter === 'unlearned' && !setCards.some((card) => !card.learned)) {
-            return false;
-          }
           if (
-            statusFilter === 'completed' &&
-            !(setCards.length && setCards.every((card) => card.learned))
+            (statusFilter === 'unfamiliar' || statusFilter === 'learning' || statusFilter === 'familiar') &&
+            !matchesSetLevel(setCards, statusFilter)
           ) {
             return false;
           }

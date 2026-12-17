@@ -1,4 +1,7 @@
-import { decideMissingCardSync, shouldPromoteCardToLearnedOnly, type RecordSyncWrites } from '@flashcards/types';
+import {
+  applyFamiliarity, decideMissingCardSync, familiarityFromLegacy, PROGRESS_FIELDS, sameProgress,
+  shouldPromoteCardToLearnedOnly, type FamiliarityEvent, type RecordSyncWrites,
+} from '@flashcards/types';
 import { accountKey, emptySnapshot, type Card, type CardInput, type Data, type SetInput, type Draft, type Kind,
   type Operation, type Preferences, type Snapshot, type State, type Storage, type Transport, type UserProfile } from './types';
 import { mergeCardImage, mapSources } from './imageSync';
@@ -20,6 +23,14 @@ const withSetId = (card: Card & { deckId?: string }): Card => {
   const { deckId, ...rest } = card;
   return { ...rest, setId: rest.setId ?? deckId ?? '' };
 };
+const isProgressField = (key: string) => (PROGRESS_FIELDS as readonly string[]).includes(key);
+const hasScore = (card: Card) => card.familiarity !== undefined || card.familiarityAt !== undefined;
+// Stored cards may predate familiarity: a legacy learned flag without a score reads as 75.
+// The legacy flag is dropped from the in-memory card.
+const readStoredCard = (stored: Card & { deckId?: string }): Card => {
+  const { familiarity, familiarityAt, learned, ...card } = withSetId(stored) as Card & { learned?: boolean };
+  return { ...card, ...familiarityFromLegacy({ familiarity, familiarityAt, learned }) };
+};
 /** Reads a stored snapshot, upgrading data saved before decks were renamed to sets. */
 export function parseSnapshot(raw: string): Snapshot {
   const { decks, preferences: legacyPreferences = {}, ...rest } = JSON.parse(raw) as LegacySnapshot;
@@ -31,8 +42,8 @@ export function parseSnapshot(raw: string): Snapshot {
   const snapshot = {
     ...rest,
     sets: rest.sets ?? decks,
-    cards: Array.isArray(rest.cards) ? rest.cards.map(withSetId) : rest.cards,
-    cardConflicts: rest.cardConflicts && Object.fromEntries(Object.entries(rest.cardConflicts).map(([id, card]) => [id, withSetId(card)])),
+    cards: Array.isArray(rest.cards) ? rest.cards.map(readStoredCard) : rest.cards,
+    cardConflicts: rest.cardConflicts && Object.fromEntries(Object.entries(rest.cardConflicts).map(([id, card]) => [id, readStoredCard(card)])),
     outbox,
     preferences: {
       ...preferences,
@@ -90,7 +101,7 @@ export class FlashcardStore {
     else clearTimeout(this.deleteRetry);
   };
   private canSync() { return this.state.ready && this.state.online && this.transport.available && Boolean(this.state.user); }
-  private mutate<T>(change: (s: State) => { data: Data; result: T }, cardChange?: 'learned'): Promise<T> {
+  private mutate<T>(change: (s: State) => { data: Data; result: T }, cardChange?: 'progress'): Promise<T> {
     const session = this.state.session;
     return this.serial(async () => {
       const before = this.state;
@@ -114,13 +125,17 @@ export class FlashcardStore {
               const oldCard = previous as Card;
               const card = item as Card;
               const sameContent = (Object.keys({ ...oldCard, ...card }) as (keyof Card)[])
-                .every(key => key === 'learned' || Object.is(oldCard[key], card[key]));
-              if (sameContent && oldCard.learned === card.learned && cardChange !== 'learned') continue;
+                .every(key => isProgressField(key) || Object.is(oldCard[key], card[key]));
+              if (sameContent && sameProgress(oldCard, card) && cardChange !== 'progress') continue;
               if (sameContent && (!queued || queued.learnedOnly)) operation.learnedOnly = true;
               else if (sameContent && queued) operation.contentRevision = queued.contentRevision ?? queued.revision;
               else operation.contentRevision = revision;
+              if (queued?.progressChanged || cardChange === 'progress' || !sameProgress(oldCard, card)) {
+                operation.progressChanged = true;
+              }
             } else {
               operation.contentRevision = revision;
+              if (queued?.progressChanged || hasScore(item as Card)) operation.progressChanged = true;
             }
           }
           outbox[key] = operation;
@@ -179,13 +194,17 @@ export class FlashcardStore {
       userId: s.user?.uid, folderId: input.folderId || null, createdAt: previous?.createdAt ?? now, updatedAt: now };
     const existing = new Map(s.cards.filter(c => c.setId === setId).map(c => [c.id, c]));
     const used = new Set<string>();
-    const cards = valid.map((c, order) => {
+    const cards = valid.map((c, order): Card => {
       const cardId = c.id && !c.id.startsWith('temp-') && existing.has(c.id) ? c.id : `card-${this.uuid()}`;
       if (used.has(cardId)) throw new Error('중복된 카드가 있습니다. 편집기를 다시 열어 주세요.');
       used.add(cardId);
-      return { ...c, id: cardId, setId, userId: s.user?.uid, order,
-        contentVersion: existing.get(cardId)?.contentVersion,
-        learned: existing.get(cardId)?.learned ?? c.learned ?? false,
+      // Scores are not edited here: an existing card keeps its latest stored progress, a new card starts unrated.
+      const { familiarity: _f, familiarityAt: _at, ...content } = c;
+      const stored = existing.get(cardId);
+      return { ...content, id: cardId, setId, userId: s.user?.uid, order,
+        contentVersion: stored?.contentVersion,
+        ...(stored?.familiarity !== undefined && { familiarity: stored.familiarity }),
+        ...(stored?.familiarityAt !== undefined && { familiarityAt: stored.familiarityAt }),
         backImageUrl: c.backImageUrl || c.imageUrl, imageUrl: c.backImageUrl || c.imageUrl };
     });
     return { data: { ...s, sets: previous ? s.sets.map(item => item.id === setId ? cardSet : item) : [cardSet, ...s.sets],
@@ -214,14 +233,25 @@ export class FlashcardStore {
     if (!hasContent(next)) throw new Error('앞면 또는 뒷면에 내용을 입력해 주세요.');
     return { data: { ...s, cards: s.cards.map(c => c.id === id ? next : c),
       sets: s.sets.map(item => item.id === card.setId ? { ...item, updatedAt: Date.now() } : item) }, result: undefined };
-  }, Object.keys(input).length === 1 && typeof input.learned === 'boolean' ? 'learned' : undefined);
+  }, Object.keys(input).length > 0 && Object.keys(input).every(isProgressField) ? 'progress' : undefined);
   deleteCard = (id: string) => this.mutate(s => {
     const card = s.cards.find(c => c.id === id);
     return { data: { ...s, cards: s.cards.filter(c => c.id !== id),
       sets: s.sets.map(item => item.id === card?.setId ? { ...item, updatedAt: Date.now() } : item) }, result: undefined };
   });
-  setLearned = (id: string, learned: boolean) => this.mutate(s => ({ data: { ...s, cards: s.cards.map(c => c.id === id ? { ...c, learned } : c) }, result: undefined }), 'learned');
-  resetProgress = (id: string) => this.mutate(s => ({ data: { ...s, cards: s.cards.map(c => c.setId === id ? { ...c, learned: false } : c) }, result: undefined }), 'learned');
+  /** Applies one quiz answer to the card's score. A card deleted elsewhere (for example during a quiz) is skipped without a write. */
+  recordFamiliarity = (id: string, event: FamiliarityEvent, hasListItems: boolean): Promise<void> => {
+    if (!this.state.cards.some(c => c.id === id)) return Promise.resolve();
+    return this.mutate(s => s.cards.some(c => c.id === id) ? { data: { ...s, cards: s.cards.map(c => c.id === id ? { ...c,
+      familiarity: applyFamiliarity(c.familiarity, event, hasListItems), familiarityAt: Date.now() } : c) }, result: undefined }
+      : { data: s, result: undefined }, 'progress');
+  };
+  /** Clears every score in the set, so a reset card cannot reload as 75. */
+  resetProgress = (id: string) => this.mutate(s => ({ data: { ...s, cards: s.cards.map(c => {
+    if (c.setId !== id) return c;
+    const { familiarity: _f, familiarityAt: _at, ...rest } = c;
+    return rest;
+  }) }, result: undefined }), 'progress');
   setPreferences = (update: Partial<Preferences>) => {
     const session = this.state.session;
     return this.serial(async () => {
@@ -334,8 +364,11 @@ export class FlashcardStore {
                     cards = cards.filter(card => card.id !== operation.id);
                   } else {
                     const id = `card-${this.uuid()}`;
+                    const original = cards.find(card => card.id === operation.id);
                     cards = cards.map(card => card.id === operation.id ? { ...card, id, contentVersion: undefined } : card);
-                    outbox[`cards:${id}`] = { ...current, id, contentRevision: current.revision, writeState: 'unsent' };
+                    // The copy is a new document: it carries the local score.
+                    outbox[`cards:${id}`] = { ...current, id, contentRevision: current.revision, writeState: 'unsent',
+                      ...(original && hasScore(original) ? { progressChanged: true as const } : {}) };
                   }
                   delete outbox[key];
                 } else if (current.revision === operation.revision) delete outbox[key];
@@ -359,6 +392,16 @@ export class FlashcardStore {
                     ...(current.writeState === 'attempted' ? { writeState: 'existing' as const } : {}) };
                 } else if (current.writeState === 'attempted' && !operation.deleted) {
                   outbox[key] = { ...current, writeState: 'existing' };
+                }
+                const queued = outbox[key];
+                if (outcome === 'written' && queued?.progressChanged && (operation.progressChanged || operation.learnedOnly)) {
+                  // The confirmed write carried the score. Unless it changed since, the server has it.
+                  const card = cards.find(item => item.id === operation.id);
+                  const sentCard = sent.cards.find(item => item.id === operation.id);
+                  if (card && sentCard && sameProgress(card, sentCard)) {
+                    const { progressChanged: _sent, ...rest } = queued;
+                    outbox[key] = rest;
+                  }
                 }
               }
               await this.persist({ ...next, cards, outbox, cardConflicts }, uid);

@@ -202,7 +202,7 @@ export function StudyCard({
           study.card,
           study.faceLayer,
           {
-            borderColor: card.learned ? colors.successBorder : surfaceBorder(colors),
+            borderColor: surfaceBorder(colors),
             transform: [
               { perspective: 1200 },
               {
@@ -239,12 +239,6 @@ export function StudyCard({
             >
               {back ? "답변" : "질문"}
             </Text>
-            {card.learned && (
-              <View style={study.knownBadge}>
-                <Icon name="check" size={12} color={colors.success} />
-                <Text style={study.knownBadgeText}>알아요</Text>
-              </View>
-            )}
           </View>
           <Pressable
             accessibilityRole="button"
@@ -373,22 +367,6 @@ const createStyles = (colors: Palette) => StyleSheet.create({
     paddingVertical: 6,
     borderRadius: 9,
     overflow: "hidden",
-  },
-  knownBadge: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    backgroundColor: colors.successBg,
-    borderWidth: 1,
-    borderColor: colors.successBorder,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 8,
-  },
-  knownBadgeText: {
-    fontSize: 11,
-    fontWeight: "700",
-    color: colors.success,
   },
   smallButton: {
     minWidth: 44,

@@ -4,10 +4,11 @@ import { type Palette, useUI } from './theme';
 import { Text } from './Typography';
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, Image, Platform, Pressable, StyleSheet, View } from 'react-native';
-import { cardMatches, orderedCards, plainText } from "../core/content";
+import { cardListItems, cardMatches, orderedCards, plainText, quizFrontKey } from "../core/content";
+import { averageFamiliarity, canBuildListQuiz, canBuildQuiz, canStudyUnfamiliarOnly, cardMatchesLevel, type QuizMode, type SetLevelFilter } from "@flashcards/types";
 import { parseDocument } from 'htmlparser2';
 import { store, useStore } from "../platform/runtime";
-import { Attachment, Button, Chips, Empty, Dialog, Field, NoticeDialog, attempt, confirm, useImage } from "./kit";
+import { Attachment, Button, Chips, Empty, Dialog, FamiliarityBadge, Field, NoticeDialog, attempt, confirm, useImage } from "./kit";
 import { Icon } from "./Icon";
 import { SetInfoForm } from "./SetInfoForm";
 import { CardOrderSheet } from "./CardOrderSheet";
@@ -135,23 +136,33 @@ export function SetDetail({
   const grid = useCollectionGrid();
   const cardSet = sets.find((d) => d.id === setId);
   const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState<"all" | "learned" | "unlearned">("all");
+  const [filter, setFilter] = useState<"all" | SetLevelFilter>("all");
   const [editingInfo, setEditingInfo] = useState(false);
   const [actions, setActions] = useState(false);
   const [ordering, setOrdering] = useState(false);
   const [choosing, setChoosing] = useState(false);
+  const [choosingQuiz, setChoosingQuiz] = useState(false);
   const cover = useCover(setId);
   const openImage = useImage();
   const own = orderedCards(cards, setId);
-  const learnedCount = own.filter((c) => c.learned).length;
-  const hasUnlearned = learnedCount < own.length;
+  const averageScore = averageFamiliarity(own);
+  const canUnfamiliarOnly = canStudyUnfamiliarOnly(own);
+  const quizModes = useMemo<Record<QuizMode, boolean>>(
+    () => ({ choice: canBuildQuiz(own, quizFrontKey), list: canBuildListQuiz(own, cardListItems) }),
+    [cards, setId],
+  );
+  const canQuiz = quizModes.choice || quizModes.list;
+  const startQuiz = (mode: QuizMode) => {
+    setChoosingQuiz(false);
+    nav.go({ type: "quiz", setId, mode });
+  };
   const startStudy = (shuffle: boolean, onlyDifficult: boolean) => {
     setChoosing(false);
     nav.go({ type: "study", setId, shuffle, onlyDifficult });
   };
   const visible = own.filter(
     (c) =>
-      (filter === "all" || c.learned === (filter === "learned")) &&
+      (filter === "all" || cardMatchesLevel(c.familiarity, filter)) &&
       cardMatches(c, query),
   );
   const listRef = useRef<FlatList<Card>>(null);
@@ -238,13 +249,13 @@ export function SetDetail({
               <View style={[s.row, { flexWrap: "nowrap", gap: 12 }]}>
                 <View
                   accessibilityRole="progressbar"
-                  accessibilityLabel="세트 진도"
-                  accessibilityValue={{ min: 0, max: own.length, now: learnedCount }}
+                  accessibilityLabel="세트 친숙도"
+                  accessibilityValue={{ min: 0, max: 100, now: averageScore }}
                   style={[styles.heroTrack, { backgroundColor: `${colors.ink}1F` }]}
                 >
                   <View
                     style={{
-                      width: own.length ? `${(learnedCount / own.length) * 100}%` : 0,
+                      width: `${averageScore}%`,
                       height: "100%",
                       borderRadius: 99,
                       backgroundColor: colors.ink,
@@ -252,7 +263,7 @@ export function SetDetail({
                   />
                 </View>
                 <Text numberOfLines={1} style={[s.label, { color: colors.ink, flexShrink: 0 }]}>
-                  {learnedCount} / {own.length} 기억
+                  친숙도 {averageScore}점
                 </Text>
               </View>
             </View>
@@ -300,8 +311,9 @@ export function SetDetail({
               value={filter}
               options={[
                 ["all", `전체 ${own.length}`],
-                ["unlearned", "학습 중"],
-                ["learned", "기억했어요"],
+                ["unfamiliar", "낯섦"],
+                ["learning", "익숙해지는 중"],
+                ["familiar", "익숙함"],
               ]}
               onChange={setFilter}
             />
@@ -379,52 +391,26 @@ export function SetDetail({
                 <CardPreview html={item.definitionRichText} onImage={openImage} />
                 <Attachment url={item.backImageUrl || item.imageUrl} />
               </View>
-              <Pressable
-                accessibilityRole="checkbox"
-                accessibilityState={{ checked: item.learned }}
-                onPress={() => {
-                  void attempt(() => store.setLearned(item.id, !item.learned));
-                }}
-                style={[
-                  s.row,
-                  { minHeight: 44, alignSelf: "flex-start", gap: 8 },
-                ]}
-              >
-                <View
-                  style={{
-                    width: 22,
-                    height: 22,
-                    borderRadius: 7,
-                    borderWidth: 1.5,
-                    borderColor: item.learned ? colors.success : colors.border,
-                    backgroundColor: item.learned ? colors.successBg : colors.card,
-                    justifyContent: "center",
-                    alignItems: "center",
-                  }}
-                >
-                  {item.learned && (
-                    <Icon name="check" size={13} color={colors.success} />
-                  )}
-                </View>
-                <Text
-                  style={[
-                    s.label,
-                    { color: item.learned ? colors.success : colors.muted, flexShrink: 1 },
-                  ]}
-                >
-                  {item.learned ? "기억했어요" : "기억한 카드로 표시"}
-                </Text>
-              </Pressable>
+              <FamiliarityBadge score={item.familiarity} />
             </View>
           </View>
         )}
       />
-      <View style={s.dock}>
+      <View style={[s.dock, { flexDirection: "row" }]}>
+        <View style={{ flex: 1 }}>
+          <Button
+            title="학습하기"
+            icon="play"
+            disabled={!own.length}
+            onPress={() => setChoosing(true)}
+          />
+        </View>
         <Button
-          title="학습하기"
-          icon="play"
-          disabled={!own.length}
-          onPress={() => setChoosing(true)}
+          title="테스트"
+          icon="target"
+          tone="secondary"
+          disabled={!canQuiz}
+          onPress={() => setChoosingQuiz(true)}
         />
       </View>
       {choosing && (
@@ -432,12 +418,33 @@ export function SetDetail({
           <Button title="순서대로" icon="layers" tone="secondary" onPress={() => startStudy(false, false)} />
           <Button title="섞기" icon="shuffle" tone="secondary" onPress={() => startStudy(true, false)} />
           <Button
-            title="못 외운 카드만"
+            title="익숙하지 않은 카드만 학습"
             icon="rotate"
             tone="secondary"
-            disabled={!hasUnlearned}
+            disabled={!canUnfamiliarOnly}
             onPress={() => startStudy(false, true)}
           />
+        </Dialog>
+      )}
+      {choosingQuiz && (
+        <Dialog title="테스트 방식 선택" onClose={() => setChoosingQuiz(false)}>
+          <Button
+            title="4지선다 · 뜻 보고 앞면 고르기"
+            icon="listChecks"
+            tone="secondary"
+            disabled={!quizModes.choice}
+            onPress={() => startQuiz("choice")}
+          />
+          <Button
+            title="항목 모두 고르기 · 앞면 보고 항목 고르기"
+            icon="listTodo"
+            tone="secondary"
+            disabled={!quizModes.list}
+            onPress={() => startQuiz("list")}
+          />
+          {!quizModes.list && (
+            <Text style={s.muted}>항목 고르기는 뒷면에 항목을 한 줄씩 적은 카드가 여러 장 필요해요.</Text>
+          )}
         </Dialog>
       )}
       {ordering && (

@@ -24,14 +24,24 @@ service cloud.firestore {
           next.get('baseContentVersion', false) == expected;
       }
 
+      // Progress-only writes never advance the content version. Old clients send
+      // learned, new clients send familiarity/familiarityAt (a deleted field is absent).
+      function isProgressUpdate() {
+        let next = request.resource.data;
+        return next.diff(resource.data).affectedKeys().hasOnly(['learned', 'familiarity', 'familiarityAt']) &&
+          (!('familiarity' in next) ||
+            (next.familiarity is int && next.familiarity >= 0 && next.familiarity <= 100)) &&
+          (!('familiarityAt' in next) || next.familiarityAt is int) &&
+          (!('learned' in next) || next.learned is bool);
+      }
+
       allow read, delete: if request.auth != null && resource.data.userId == request.auth.uid;
       allow create: if request.auth != null && request.resource.data.userId == request.auth.uid &&
         advancesContentVersion(null);
       allow update: if request.auth != null && resource.data.userId == request.auth.uid &&
         request.resource.data.userId == request.auth.uid &&
         (
-          (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['learned']) &&
-            request.resource.data.learned is bool) ||
+          isProgressUpdate() ||
           advancesContentVersion(resource.data.get('contentVersion', null))
         );
     }

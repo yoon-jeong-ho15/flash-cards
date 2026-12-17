@@ -1,16 +1,16 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { load } = require('./helpers.cjs');
-const { startSession, stepSession, reconcileSession } = load('core/study.ts');
+const { startSession, stepSession, reconcileSession, markAgain } = load('core/study.ts');
 const { plainText, hasContent, shuffled, sortSets } = load('core/content.ts');
-const cards = [{ id: 'a', learned: true }, { id: 'b', learned: false }, { id: 'c', learned: false }];
-test('study starts with unlearned cards, supports all-card review and round restart, and marks finish at the boundary', () => {
-  let session = startSession(cards);
+const cards = [{ id: 'a', familiarity: 90 }, { id: 'b', familiarity: 10 }, { id: 'c' }];
+test('study starts with every card by default, can limit to unfamiliar cards, and marks finish at the boundary', () => {
+  let session = startSession(cards, false, true);
   assert.deepEqual(session.ids, ['b','c']); session = stepSession(session, -1); assert.equal(session.index, 0);
   session = stepSession(session, 1); assert.equal(session.index, 1); session = stepSession(session, 1); assert.equal(session.finished, true);
-  assert.deepEqual(startSession(cards, false, false).ids, ['a','b','c']);
-  assert.equal(startSession(cards.map(c => ({ ...c, learned: true }))).finished, true);
+  assert.deepEqual(startSession(cards).ids, ['a','b','c']);
   assert.equal(startSession(cards, false, true, 2).round, 2);
+  assert.deepEqual(startSession([], false, true).ids, []); assert.equal(startSession([]).finished, true);
 });
 test('deleting earlier cards preserves the currently displayed card; deleting the current last card clamps the index', () => {
   const initial = { ...startSession(cards, false, false), index: 2, flipped: true };
@@ -18,9 +18,9 @@ test('deleting earlier cards preserves the currently displayed card; deleting th
   const current = reconcileSession(initial, cards.slice(0, 2)); assert.equal(current.index, 1); assert.equal(current.flipped, false);
   assert.equal(reconcileSession(initial, []).finished, true);
 });
-test('progress changes do not remove mastered cards mid-session or reset position', () => {
-  const initial = { ...startSession(cards), index: 1 };
-  const updated = reconcileSession(initial, cards.map(c => ({ ...c, learned: true })));
+test('progress changes do not remove cards mid-session or reset position', () => {
+  const initial = { ...startSession(cards, false, true), index: 1 };
+  const updated = reconcileSession(initial, cards.map(c => ({ ...c, familiarity: 100 })));
   assert.deepEqual(updated.ids, ['b','c']); assert.equal(updated.index, 1); assert.equal(updated.finished, false);
 });
 test('visible-text search decodes numeric/entities, excludes scripts, attributes and HTML tags, and handles Korean', () => {
@@ -32,4 +32,38 @@ test('shuffle is non-mutating and complete; numeric Korean name sorting and date
   const input = ['a','b','c']; const copy = shuffled(input, () => 0); assert.deepEqual(input, ['a','b','c']); assert.deepEqual([...copy].sort(), input);
   const sets = [{ title: '세트 10', createdAt: 1 }, { title: '세트 2', createdAt: 1 }];
   assert.deepEqual(sortSets(sets, 'name-asc').map(d => d.title), ['세트 2','세트 10']);
+});
+test('quiz choices compare visible fronts: markup and spacing differences read the same, images tell fronts apart', () => {
+  const { quizFrontKey } = load('core/content.ts');
+  assert.equal(quizFrontKey({ termRichText: '<p>Apple</p>' }), quizFrontKey({ termRichText: '<p><strong>apple </strong></p>' }));
+  assert.notEqual(quizFrontKey({ termRichText: '', frontImageUrl: 'a' }), quizFrontKey({ termRichText: '', frontImageUrl: 'b' }));
+  assert.notEqual(quizFrontKey({ termRichText: '<img src="a">' }), quizFrontKey({ termRichText: '<img src="b">' }));
+});
+test('list quiz items come from dash lines of the back, whether paragraphs, line breaks or bullet lists', () => {
+  const { cardListItems } = load('core/content.ts');
+  const back = (definitionRichText) => cardListItems({ definitionRichText });
+  assert.deepEqual(back('<p>특징</p><p>- 경합성 &amp; 배제성</p><p><strong>- 가격</strong> 기구<br>-시장 거래</p>'), ['경합성 & 배제성', '가격 기구', '시장 거래']);
+  assert.deepEqual(back('<ul><li><p>하나</p></li><li><p>둘</p></li></ul>'), ['하나', '둘']);
+  assert.deepEqual(back('<p>설명만 있는 카드</p>'), ['설명만 있는 카드']);
+  assert.deepEqual(back('<p></p>'), []);
+});
+test('unfamiliarOnly keeps cards below 75 and unrated ones', () => {
+  const mixed = [{ id: 'u' }, { id: 'l', familiarity: 74 }, { id: 'f', familiarity: 75 }, { id: 'z', familiarity: 0 }, { id: 'h', familiarity: 100 }];
+  assert.deepEqual(startSession(mixed, false, true).ids, ['u', 'l', 'z']);
+  assert.deepEqual(startSession(mixed.filter(c => c.familiarity >= 75), false, true).ids, ['f', 'h'], 'falls back to all cards when none qualify');
+});
+test('markAgain records the card once and advances', () => {
+  let session = startSession(cards);
+  assert.deepEqual(session.again, []);
+  session = markAgain(session, 'a');
+  assert.deepEqual(session.again, ['a']); assert.equal(session.index, 1);
+  session = markAgain({ ...session, index: 0 }, 'a');
+  assert.deepEqual(session.again, ['a']);
+  session = markAgain({ ...session, index: 2 }, 'c');
+  assert.deepEqual(session.again, ['a', 'c']); assert.equal(session.finished, true);
+});
+test('startSession with onlyIds restarts just the again cards', () => {
+  const session = startSession(cards, false, false, 2, ['c', 'a']);
+  assert.deepEqual(session.ids, ['a', 'c']); assert.equal(session.round, 2); assert.deepEqual(session.again, []);
+  assert.equal(startSession(cards, false, false, 2, []).finished, true);
 });

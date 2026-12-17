@@ -1,5 +1,5 @@
 import React, { useDeferredValue, useEffect, useId, useMemo, useState } from 'react';
-import { Search, ArrowUpRight, X } from 'lucide-react';
+import { Search, ArrowUpRight, X, FileText } from 'lucide-react';
 import { useFlashcardStore } from '../../store/useFlashcardStore';
 import { Modal } from './Modal';
 import { Input } from '@/components/ui/input';
@@ -8,15 +8,20 @@ import { CollectionIcon, SetCover } from './Cover';
 import { cn } from '@/lib/utils';
 import { CollectionLayoutToggle } from './CollectionLayoutToggle';
 import { useCollectionLayout } from '../../hooks/useCollectionLayout';
+import { indexCards } from '../../store/cardSelectors';
+
+const MAX_CARDS = 30;
 
 interface GlobalSearchProps {
   onClose: () => void;
   onNavigateSet: (id: string) => void;
+  onNavigateCard: (setId: string, cardId: string) => void;
   onNavigateFolder: (id: string) => void;
 }
 export const GlobalSearch: React.FC<GlobalSearchProps> = ({
   onClose,
   onNavigateSet,
+  onNavigateCard,
   onNavigateFolder,
 }) => {
   const { layout } = useCollectionLayout();
@@ -30,12 +35,19 @@ export const GlobalSearch: React.FC<GlobalSearchProps> = ({
   const results = useMemo(() => {
     const q = deferred.trim().toLocaleLowerCase('ko-KR');
     const snippets = new Map<string, string>();
+    const matchingCards: { card: (typeof cards)[number]; index: number; term: string; definition: string }[] = [];
     if (q)
-      cards.forEach((card) => {
-        const text = plainText(`${card.termRichText} ${card.definitionRichText}`);
-        if (!snippets.has(card.setId) && text.toLocaleLowerCase('ko-KR').includes(q))
-          snippets.set(card.setId, text);
-      });
+      for (const [, setCards] of indexCards(cards).bySet)
+        setCards.forEach((card, index) => {
+          const term = plainText(card.termRichText).trim();
+          const definition = plainText(card.definitionRichText).trim();
+          const text = `${term} ${definition}`;
+          if (!text.toLocaleLowerCase('ko-KR').includes(q)) return;
+          if (!snippets.has(card.setId)) snippets.set(card.setId, text);
+          matchingCards.push({ card, index, term, definition });
+        });
+    const setTitles = new Map(sets.map((cardSet) => [cardSet.id, cardSet.title]));
+    const setRecency = new Map(sets.map((cardSet) => [cardSet.id, cardSet.updatedAt]));
     const matchingSets = sets
       .filter(
         (cardSet) =>
@@ -49,8 +61,13 @@ export const GlobalSearch: React.FC<GlobalSearchProps> = ({
           `${folder.title} ${folder.description || ''}`.toLocaleLowerCase('ko-KR').includes(q)
         )
       : [];
+    const cardItems = matchingCards
+      .filter(({ card }) => setTitles.has(card.setId))
+      // Most recently edited sets first; within a set, keep the set's own card order.
+      .sort((a, b) => setRecency.get(b.card.setId)! - setRecency.get(a.card.setId)! || a.card.setId.localeCompare(b.card.setId) || a.index - b.index);
     return {
-      total: matchingSets.length + matchingFolders.length,
+      total: matchingSets.length + matchingFolders.length + cardItems.length,
+      cardTotal: cardItems.length,
       items: [
         ...matchingSets.slice(0, 10).map((cardSet) => ({
           id: cardSet.id,
@@ -66,6 +83,13 @@ export const GlobalSearch: React.FC<GlobalSearchProps> = ({
           title: folder.title,
           description: folder.description || '내 폴더',
         })),
+        ...cardItems.slice(0, MAX_CARDS).map(({ card, index, term, definition }) => ({
+          id: card.id,
+          setId: card.setId,
+          type: 'card' as const,
+          title: term || '내용 없음',
+          description: `${setTitles.get(card.setId)} · ${String(index + 1).padStart(2, '0')}${definition ? ` · ${definition.slice(0, 120)}` : ''}`,
+        })),
       ],
     };
   }, [deferred, sets, folders, cards]);
@@ -79,6 +103,7 @@ export const GlobalSearch: React.FC<GlobalSearchProps> = ({
     if (!item) return;
     onClose();
     if (item.type === 'set') onNavigateSet(item.id);
+    else if (item.type === 'card') onNavigateCard(item.setId, item.id);
     else onNavigateFolder(item.id);
   };
   return (
@@ -157,9 +182,15 @@ export const GlobalSearch: React.FC<GlobalSearchProps> = ({
         className={cn('max-h-[min(52dvh,440px)] overflow-y-auto', layout === 'grid' ? 'grid gap-2 sm:grid-cols-2' : 'flex flex-col gap-1')}
       >
         {results.items.map((item, index) => {
+          const firstCard = item.type === 'card' && results.items[index - 1]?.type !== 'card';
           return (
+            <React.Fragment key={`${item.type}:${item.id}`}>
+            {firstCard && (
+              <p role="presentation" className="col-span-full mt-3 px-2.5 text-xs font-semibold text-muted-foreground first:mt-0">
+                카드 {results.cardTotal}장
+              </p>
+            )}
             <button
-              key={`${item.type}:${item.id}`}
               id={`${id}-${index}`}
               type="button"
               role="option"
@@ -174,6 +205,10 @@ export const GlobalSearch: React.FC<GlobalSearchProps> = ({
             >
               {item.type === 'folder' ? (
                 <CollectionIcon kind="folder" size={44} />
+              ) : item.type === 'card' ? (
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-muted text-muted-foreground">
+                  <FileText className="h-5 w-5" />
+                </span>
               ) : (
                 <SetCover id={item.id} title={item.title} className="h-11 w-11 rounded-xl text-base" />
               )}
@@ -185,6 +220,7 @@ export const GlobalSearch: React.FC<GlobalSearchProps> = ({
               </span>
               <ArrowUpRight className="h-4 w-4 text-muted-foreground" />
             </button>
+            </React.Fragment>
           );
         })}
       </div>

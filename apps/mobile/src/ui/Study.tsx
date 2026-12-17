@@ -11,10 +11,11 @@ import React, {
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import type { Card, CardInput } from "../core/types";
 import { folderCards, orderedCards, orderedFolderCards, plainText } from "../core/content";
-import { reconcileSession, startSession, stepSession } from "../core/study";
+import { averageFamiliarity } from "@flashcards/types";
+import { markAgain, reconcileSession, startSession, stepSession } from "../core/study";
 import { offsetAfterTouch, type ScrollMetrics } from "../core/studyScroll";
 import { store, useStore } from "../platform/runtime";
-import { Button, NoticeDialog, Sheet, confirm, showError, useBusyAction } from "./kit";
+import { Button, NoticeDialog, Sheet, confirm, familiarityColors, showError, useBusyAction } from "./kit";
 import Svg, { Circle } from "react-native-svg";
 import { CardComposer, type ComposerHandle } from "./CardComposer";
 import { StudyFontSettingsModal } from "./DisplaySettings";
@@ -65,13 +66,13 @@ export function Study({
   setId,
   folderId,
   shuffle = folderId !== undefined,
-  unlearnedOnly,
+  unfamiliarOnly,
   onExit,
 }: {
   setId?: string;
   folderId?: string;
   shuffle?: boolean;
-  unlearnedOnly?: boolean;
+  unfamiliarOnly?: boolean;
   onExit: () => void;
 }) {
   const { colors, s } = useUI();
@@ -98,16 +99,13 @@ export function Study({
     startSession(
       own,
       shuffle,
-      unlearnedOnly ??
-        (folderId === undefined && own.some((card) => !card.learned)),
+      folderId === undefined && Boolean(unfamiliarOnly),
     ),
   );
   const [editing, setEditing] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
   const [controlsLocked, setControlsLocked] = useState(false);
   const [cardTouchActive, setCardTouchActive] = useState(false);
-  const ratingInFlight = useRef(false);
   const cardView = useRef<StudyCardHandle>(null);
   const pageScroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const pagePosition = useRef<ScrollMetrics>({ y: 0, height: 0, content: 0 });
@@ -131,7 +129,9 @@ export function Study({
   }, [own]);
   const current = own.find((c) => c.id === session.ids[session.index]);
   const currentSet = sets.find((d) => d.id === current?.setId);
-  const learned = own.filter((c) => c.learned).length;
+  const againCards = own.filter((c) => session.again.includes(c.id));
+  const againCount = againCards.length;
+  const averageScore = averageFamiliarity(own);
   if (!source)
     return (
       <NoticeDialog
@@ -151,7 +151,7 @@ export function Study({
         buttons={[{ text: folderId !== undefined ? "폴더로 돌아가기" : "세트로 돌아가기", onPress: onExit }]}
       />
     );
-  const restart = (unlearned: boolean) => {
+  const restart = (againOnly: boolean) => {
     const latest = store.getState();
     const target =
       folderId !== undefined
@@ -168,48 +168,47 @@ export function Study({
       startSession(
         target,
         shuffle,
-        unlearned,
-        unlearned ? session.round + 1 : 1,
+        false,
+        againOnly ? session.round + 1 : 1,
+        againOnly ? session.again : undefined,
       ),
     );
   };
   if (session.finished || !current) {
-    const percent = own.length ? Math.round((learned / own.length) * 100) : 0;
-    const remaining = own.filter((card) => !card.learned);
-    const complete = learned === own.length && own.length > 0;
+    const complete = againCount === 0;
     return (
       <ScrollView contentContainerStyle={[s.page, { paddingTop: 40, gap: 24 }]}>
         <View style={{ alignItems: "center", gap: 18 }}>
-          <ResultRing percent={percent} label={`${learned}/${own.length}`} />
+          <ResultRing percent={Math.min(100, Math.max(0, averageScore))} label={`${averageScore}점`} caption="친숙도" stroke={familiarityColors(colors, averageScore).color} />
           <View style={{ alignItems: "center", gap: 6 }}>
             <Text style={s.label}>
               {source.title} · {session.round}회차
             </Text>
             <Text style={[s.title, { textAlign: "center" }]}>
-              {complete ? "모두 기억했어요!" : "학습을 마쳤어요"}
+              {complete ? "끝까지 살펴봤어요!" : "학습을 마쳤어요"}
             </Text>
             <Text style={[s.muted, { textAlign: "center" }]}>
               {complete
-                ? "모든 카드를 기억했어요. 가끔 다시 복습해 주세요."
-                : `전체 ${own.length}장 중 ${learned}장을 기억했어요.`}
+                ? `전체 ${session.ids.length}장을 살펴봤어요.`
+                : `전체 ${session.ids.length}장 중 ${againCount}장을 다시 보기로 표시했어요.`}
             </Text>
           </View>
         </View>
         <View style={[s.row, { flexWrap: "nowrap", gap: 10 }]}>
           <View style={study.stat}>
-            <Text style={s.muted}>기억했어요</Text>
-            <Text style={[s.h2, { fontSize: 20, color: colors.success }]}>{learned}장</Text>
+            <Text style={s.muted}>친숙도</Text>
+            <Text style={[s.h2, { fontSize: 20, color: familiarityColors(colors, averageScore).color }]}>{averageScore}점</Text>
           </View>
           <View style={study.stat}>
             <Text style={s.muted}>다시 볼 카드</Text>
-            <Text style={[s.h2, { fontSize: 20, color: colors.warm }]}>{remaining.length}장</Text>
+            <Text style={[s.h2, { fontSize: 20, color: colors.warm }]}>{againCount}장</Text>
           </View>
         </View>
-        {remaining.length > 0 && (
+        {againCount > 0 && (
           <View style={{ gap: 10 }}>
             <Text accessibilityRole="header" style={s.h2}>다시 볼 카드</Text>
             <View style={study.reviewList}>
-              {remaining.slice(0, 5).map((card, index) => (
+              {againCards.slice(0, 5).map((card, index) => (
                 <View key={card.id} style={[study.reviewRow, index > 0 && study.reviewDivider]}>
                   <View style={study.reviewDot} />
                   <View style={{ flex: 1, gap: 2 }}>
@@ -222,9 +221,9 @@ export function Study({
                   </View>
                 </View>
               ))}
-              {remaining.length > 5 && (
+              {againCount > 5 && (
                 <Text style={[s.caption, { padding: 12, textAlign: "center" }]}>
-                  외 {remaining.length - 5}장
+                  외 {againCount - 5}장
                 </Text>
               )}
             </View>
@@ -232,9 +231,9 @@ export function Study({
         )}
         <View style={{ gap: 10 }}>
           <Button
-            title="미학습 카드 다시 학습"
+            title="다시 볼 카드만 다시 학습"
             icon="rotate"
-            disabled={learned === own.length}
+            disabled={againCount === 0}
             onPress={() => restart(true)}
           />
           <Button
@@ -273,39 +272,15 @@ export function Study({
         : previous,
     );
   };
-  const rate = (known: boolean) => {
-    if (
-      ratingInFlight.current ||
-      busy ||
-      editing ||
-      settingsOpen ||
-      controlsLocked
-    )
-      return;
+  const again = () => {
+    if (editing || settingsOpen || controlsLocked) return;
     const id = current.id;
-    ratingInFlight.current = true;
-    setBusy(true);
-
-    if (known) {
-      const nextLearned = !current.learned;
-      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-      void store
-        .setLearned(id, nextLearned)
-        .catch(showError)
-        .finally(() => {
-          ratingInFlight.current = false;
-          setBusy(false);
-        });
-    } else {
-      void store
-        .setLearned(id, false)
-        .then(() => navigate(1, id))
-        .catch(showError)
-        .finally(() => {
-          ratingInFlight.current = false;
-          setBusy(false);
-        });
-    }
+    void Haptics.selectionAsync().catch(() => {});
+    setSession((previous) =>
+      !previous.finished && previous.ids[previous.index] === id
+        ? markAgain(previous, id)
+        : previous,
+    );
   };
   return (
     <>
@@ -348,7 +323,7 @@ export function Study({
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="학습 설정"
-            disabled={busy || editing}
+            disabled={editing}
             onPress={() => setSettingsOpen(true)}
             style={study.smallButton}
           >
@@ -359,7 +334,7 @@ export function Study({
           <Text numberOfLines={1} style={[s.label, { flex: 1 }]}>
             {source.title} · {shuffle ? "랜덤" : "순서대로"} · {session.round}회차
           </Text>
-          <Text numberOfLines={1} style={[s.label, { color: colors.success, flexShrink: 0 }]}>기억 {learned}장</Text>
+          <Text numberOfLines={1} style={[s.label, { color: colors.warm, flexShrink: 0 }]}>다시 볼 카드 {againCount}장</Text>
         </View>
         <View style={study.page}>
           {folderId !== undefined && currentSet && (
@@ -377,7 +352,7 @@ export function Study({
             round={session.round}
             isFirst={session.index === 0}
             isLast={last}
-            disabled={busy || editing || settingsOpen}
+            disabled={editing || settingsOpen}
             onEdit={() => setEditing(true)}
             onFlip={() => setSession((previous) =>
               !previous.finished && previous.ids[previous.index] === current.id
@@ -401,7 +376,7 @@ export function Study({
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="이전 카드"
-              disabled={session.index === 0 || busy || controlsLocked}
+              disabled={session.index === 0 || controlsLocked}
               onPress={() => cardView.current?.navigate(-1)}
               style={[
                 study.navButton,
@@ -417,35 +392,20 @@ export function Study({
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={last ? "학습 결과 보기" : "다음 카드"}
-              disabled={busy || controlsLocked}
+              disabled={controlsLocked}
               onPress={() => cardView.current?.navigate(1)}
               style={study.navButton}
             >
               <Icon name="arrow" size={20} color={colors.icon} />
             </Pressable>
           </View>
-          <View style={[s.row, { flexWrap: "nowrap", gap: 12 }]}>
-            <View style={{ flex: 1 }}>
-              <Button
-                title="다시 볼게요"
-                icon="rotate"
-                tone="secondary"
-                disabled={busy || controlsLocked}
-                onPress={() => rate(false)}
-              />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Button
-                title={current.learned ? "몰라요" : "알아요"}
-                icon={current.learned ? "close" : "check"}
-                iconPosition="end"
-                tone={current.learned ? "secondary" : "success"}
-                disabled={busy || controlsLocked}
-                busy={busy}
-                onPress={() => rate(true)}
-              />
-            </View>
-          </View>
+          <Button
+            title="다시 볼게요"
+            icon="rotate"
+            tone="secondary"
+            disabled={controlsLocked}
+            onPress={again}
+          />
         </View>
       </ScrollView>
       {editing && <EditCard card={current} onClose={() => setEditing(false)} />}
@@ -455,14 +415,14 @@ export function Study({
     </>
   );
 }
-function ResultRing({ percent, label }: { percent: number; label: string }) {
+export function ResultRing({ percent, label, caption = "기억", stroke }: { percent: number; label: string; caption?: string; stroke?: string }) {
   const { colors, s } = useUI();
   const r = 54;
   const circumference = 2 * Math.PI * r;
   return (
     <View
       accessible
-      accessibilityLabel={`기억한 카드 ${label}, ${percent}%`}
+      accessibilityLabel={`${caption === "기억" ? "기억한 카드" : caption} ${label}, ${percent}%`}
       style={{ width: 132, height: 132, alignItems: "center", justifyContent: "center" }}
     >
       <Svg width={132} height={132} viewBox="0 0 132 132" style={{ position: "absolute" }}>
@@ -473,7 +433,7 @@ function ResultRing({ percent, label }: { percent: number; label: string }) {
             cy={66}
             r={r}
             fill="none"
-            stroke={colors.success}
+            stroke={stroke ?? colors.success}
             strokeWidth={12}
             strokeLinecap="round"
             strokeDasharray={`${(circumference * percent) / 100} ${circumference}`}
@@ -482,7 +442,7 @@ function ResultRing({ percent, label }: { percent: number; label: string }) {
         )}
       </Svg>
       <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5} style={[s.title, { fontSize: 28, maxWidth: 88, textAlign: "center" }]}>{label}</Text>
-      <Text style={s.caption}>기억</Text>
+      <Text style={s.caption}>{caption}</Text>
     </View>
   );
 }
