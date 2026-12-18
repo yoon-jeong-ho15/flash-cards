@@ -44,7 +44,7 @@ interface SetDetailViewProps {
   setId: string;
   /** Opened from a search result: scroll to this card and briefly highlight it. */
   focusCardId?: string;
-  onStartStudy: (id: string, shuffle: boolean, onlyDifficult: boolean) => void;
+  onStartStudy: (id: string, shuffle: boolean, notRememberedOnly: boolean) => void;
   /** A test: 'choice' shows the back and picks the front among four; 'list' shows the front and picks its back's items. */
   onStartQuiz: (id: string, mode: QuizMode) => void;
   onEditSet: (id: string, focusCardId?: string) => void;

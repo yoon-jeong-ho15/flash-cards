@@ -149,7 +149,7 @@ export function SetDetail({
   const now = useScreenNow();
   const recall = recallTally(own, now);
   const averagePercent = recall.average === undefined ? 0 : Math.round(recall.average);
-  const canUnfamiliarOnly = canStudyNotRememberedOnly(own, now);
+  const canFilter = canStudyNotRememberedOnly(own, now);
   const quizModes = useMemo<Record<QuizMode, boolean>>(
     () => ({ choice: canBuildQuiz(own, quizFrontKey), list: canBuildListQuiz(own, cardListItems) }),
     [cards, setId],
@@ -159,9 +159,9 @@ export function SetDetail({
     setChoosingQuiz(false);
     nav.go({ type: "quiz", setId, mode });
   };
-  const startStudy = (shuffle: boolean, onlyDifficult: boolean) => {
+  const startStudy = (shuffle: boolean, notRememberedOnly: boolean) => {
     setChoosing(false);
-    nav.go({ type: "study", setId, shuffle, onlyDifficult });
+    nav.go({ type: "study", setId, shuffle, notRememberedOnly });
   };
   const visible = own.filter(
     (c) =>
@@ -424,7 +424,7 @@ export function SetDetail({
             title="익숙하지 않은 카드만 학습"
             icon="rotate"
             tone="secondary"
-            disabled={!canUnfamiliarOnly}
+            disabled={!canFilter}
             onPress={() => startStudy(false, true)}
           />
         </Dialog>

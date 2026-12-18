@@ -6,7 +6,7 @@ import {
   claimFirstAnswer,
   isListAnswerCorrect,
   listAnswerCount,
-  listQuizEvent,
+  listQuizAnswer,
   reconcileListQuiz,
   type ListQuizQuestion,
 } from '../../types';
@@ -76,7 +76,7 @@ export const ListQuizView: React.FC<ListQuizViewProps> = ({ setId, folderId, tod
     setAnswers((previous) => ({ ...previous, [question.cardId]: picked }));
     // Only a card's first answer on this screen counts toward the card's memory.
     if (claimFirstAnswer(scored.current, question.cardId)) {
-      void recordReview(question.cardId, listQuizEvent(question, picked)).catch((error) =>
+      void recordReview(question.cardId, listQuizAnswer(question, picked)).catch((error) =>
         console.error('Failed to record card review', error)
       );
     }

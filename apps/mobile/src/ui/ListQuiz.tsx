@@ -9,7 +9,7 @@ import {
   claimFirstAnswer,
   isListAnswerCorrect,
   listAnswerCount,
-  listQuizEvent,
+  listQuizAnswer,
   reconcileListQuiz,
   type ListQuizQuestion,
 } from "@flashcards/types";
@@ -86,7 +86,7 @@ export function ListQuiz({
     ).catch(() => {});
     setAnswers((previous) => ({ ...previous, [question.cardId]: picked }));
     // Only a card's first answer on this screen counts toward the card's memory.
-    if (claimFirstAnswer(scored.current, question.cardId)) void store.recordReview(question.cardId, listQuizEvent(question, picked)).catch(showError);
+    if (claimFirstAnswer(scored.current, question.cardId)) void store.recordReview(question.cardId, listQuizAnswer(question, picked)).catch(showError);
   };
   const next = () => {
     setPicked([]);

@@ -21,7 +21,7 @@ const {
   recallSummary,
   claimFirstAnswer,
   familiarityFromLegacy,
-  listQuizEvent,
+  listQuizAnswer,
   progressWriteFields,
 } = require(path.resolve(__dirname, '../../../packages/types/src/index.ts'));
 
@@ -138,9 +138,9 @@ test('familiarityFromLegacy reads stored progress and maps the old learned flag'
   assert.deepEqual(familiarityFromLegacy({ familiarity: 130 }), {});
 });
 
-test('listQuizEvent counts correct picks against the answer count', () => {
+test('listQuizAnswer counts correct picks against the answer count', () => {
   const q = { cardId: 'c', choices: [{ text: 'a', correct: true }, { text: 'b', correct: true }, { text: 'x', correct: false }] };
-  assert.deepEqual(listQuizEvent(q, [0, 2]), { kind: 'list', hits: 1, total: 2 });
+  assert.deepEqual(listQuizAnswer(q, [0, 2]), { kind: 'list', hits: 1, total: 2 });
 });
 
 test('claimFirstAnswer scores a card only on its first answer while the quiz screen is open', () => {

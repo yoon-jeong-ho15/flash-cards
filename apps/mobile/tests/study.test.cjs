@@ -53,7 +53,7 @@ test('list quiz items come from dash lines of the back, whether paragraphs, line
   assert.deepEqual(back('<p>설명만 있는 카드</p>'), ['설명만 있는 카드']);
   assert.deepEqual(back('<p></p>'), []);
 });
-test('unfamiliarOnly keeps every card not at the remembered level, new cards included', () => {
+test('notRememberedOnly keeps every card not at the remembered level, new cards included', () => {
   const mixed = [{ id: 'u' }, { id: 'fa', memory: aged(10, 20) }, { id: 'r', memory: aged(30, 0) }, { id: 'fo', memory: aged(2, 60) }, { id: 'r2', memory: aged(30, 3) }];
   assert.deepEqual(startSession(mixed, false, true).ids, ['u', 'fa', 'fo']);
   assert.deepEqual(startSession(mixed.filter(c => c.id.startsWith('r')), false, true).ids, ['r', 'r2'], 'falls back to all cards when none qualify');

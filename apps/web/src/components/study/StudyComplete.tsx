@@ -3,7 +3,7 @@ import { RotateCcw } from 'lucide-react';
 import { CardSet } from '../../types';
 import { Button } from '@/components/ui/button';
 import { RECALL_LEVEL_LABEL, type RecallTally } from '@flashcards/types';
-import { tallyClasses } from '../common/FamiliarityBadge';
+import { tallyClasses } from '../common/RecallBadge';
 
 interface StudyCompleteProps {
   set: Pick<CardSet, 'title'>;

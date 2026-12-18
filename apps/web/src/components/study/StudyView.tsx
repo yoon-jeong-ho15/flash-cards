@@ -15,7 +15,7 @@ import { recallTally } from '@flashcards/types';
 interface StudyViewProps {
   setId?: string;
   folderId?: string;
-  onlyDifficult?: boolean;
+  notRememberedOnly?: boolean;
   shuffle?: boolean;
   onExit: () => void;
   onEditSet: (id: string) => void;
@@ -23,7 +23,7 @@ interface StudyViewProps {
 export const StudyView: React.FC<StudyViewProps> = ({
   setId,
   folderId,
-  onlyDifficult = false,
+  notRememberedOnly = false,
   shuffle = folderId !== undefined,
   onExit,
   onEditSet,
@@ -31,7 +31,7 @@ export const StudyView: React.FC<StudyViewProps> = ({
   const session = useStudySession({
     setId,
     folderId,
-    onlyDifficult,
+    notRememberedOnly,
     shuffle,
     onExit,
   });

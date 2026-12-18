@@ -89,7 +89,7 @@ export const createCardSlice: StateCreator<FlashcardStoreState, [], [], CardSlic
     });
     return id;
   },
-  recordReview: async (id, event) => {
+  recordReview: async (id, answer) => {
     // A card deleted elsewhere (for example during a quiz) is skipped without a write.
     if (!get().cards.some(card => card.id === id)) return;
     const now = Date.now();
@@ -97,7 +97,7 @@ export const createCardSlice: StateCreator<FlashcardStoreState, [], [], CardSlic
     // that has no memory yet.
     await get().applyChanges(state => ({
       cards: state.cards.map(card => card.id === id ? { ...card,
-        memory: reviewMemory(effectiveMemory(card), gradeOf(event), now) } : card),
+        memory: reviewMemory(effectiveMemory(card), gradeOf(answer), now) } : card),
     }), 'progress');
   },
   resetSetProgress: setId => get().applyChanges(state => ({

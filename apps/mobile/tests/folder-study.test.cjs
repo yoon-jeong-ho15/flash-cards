@@ -256,7 +256,7 @@ test('folder study preserves position on edits/progress and reconciles deletion 
   } finally { screen.cleanup(); }
 });
 
-test('set study starts with every card in order and unfamiliarOnly limits it to cards not at the remembered level', async () => {
+test('set study starts with every card in order and notRememberedOnly limits it to cards not at the remembered level', async () => {
   const f = await fixture();
   const screen = screenHarness(f.store, 'Study');
   try {
@@ -264,7 +264,7 @@ test('set study starts with every card in order and unfamiliarOnly limits it to 
     assert.equal(screen.currentId(), f.ids[0], 'the remembered card is still studied by default');
     const limited = screenHarness(f.store, 'Study');
     try {
-      limited.render({ setId: f.first, unfamiliarOnly: true, onExit() {} });
+      limited.render({ setId: f.first, notRememberedOnly: true, onExit() {} });
       assert.equal(limited.currentId(), f.ids[1]);
     } finally { limited.cleanup(); }
   } finally { screen.cleanup(); }
@@ -408,7 +408,7 @@ test('the card scrolls its visible face first and hands only the residual moveme
 test('reduced motion flips to the answer immediately and keeps dock navigation working', async () => {
   const f = await fixture();
   const screen = screenHarness(f.store, 'Study');
-  const props = { setId: f.first, unfamiliarOnly: false, onExit() {} };
+  const props = { setId: f.first, notRememberedOnly: false, onExit() {} };
   try {
     screen.render(props);
     await tick();
@@ -463,26 +463,26 @@ test('set detail leads with a cover hero and a study button that opens a mode di
       ['섞기', true, false],
       ['익숙하지 않은 카드만 학습', false, true],
     ];
-    for (const [title, shuffle, onlyDifficult] of modes) {
+    for (const [title, shuffle, notRememberedOnly] of modes) {
       destination = undefined;
       button(tree, '학습하기').onPress();
       tree = screen.render(props);
       dialogButton(tree, title).onPress();
-      assert.deepEqual(destination, { type: 'study', setId: f.first, shuffle, onlyDifficult });
+      assert.deepEqual(destination, { type: 'study', setId: f.first, shuffle, notRememberedOnly });
       tree = screen.render(props);
       assert.equal(nodes(tree).some(node => node.type === 'Dialog' && node.props.title === '학습 방식 선택'), false);
 
       const studyScreen = screenHarness(f.store, 'Study');
-      const studyProps = { setId: destination.setId, shuffle: destination.shuffle, unfamiliarOnly: destination.onlyDifficult, onExit() {} };
+      const studyProps = { setId: destination.setId, shuffle: destination.shuffle, notRememberedOnly: destination.notRememberedOnly, onExit() {} };
       try {
         studyScreen.render(studyProps);
         const seen = [studyScreen.currentId()];
-        if (!onlyDifficult) {
+        if (!notRememberedOnly) {
           studyScreen.next();
           studyScreen.render(studyProps);
           seen.push(studyScreen.currentId());
         }
-        const expected = onlyDifficult ? [f.ids[1]] : shuffle ? [f.ids[1], f.ids[0]] : [f.ids[0], f.ids[1]];
+        const expected = notRememberedOnly ? [f.ids[1]] : shuffle ? [f.ids[1], f.ids[0]] : [f.ids[0], f.ids[1]];
         assert.deepEqual(seen, expected);
       } finally { studyScreen.cleanup(); }
     }
@@ -528,7 +528,7 @@ test('study folder offers ordered and random study plus compact per-set setup ac
     const modal = nodes(screen.render(props)).find(node => node.props?.onChoose);
     assert.ok(modal, 'the folder set opens its study order chooser');
     modal.props.onChoose(false);
-    assert.deepEqual(destination, { type: 'study', setId: list.props.data[0].id, shuffle: false, onlyDifficult: false });
+    assert.deepEqual(destination, { type: 'study', setId: list.props.data[0].id, shuffle: false, notRememberedOnly: false });
     const empty = screen.render({ ...props, folderId: f.empty });
     assert.equal(nodes(empty).find(node => node.type === 'FlatList').props.data.length, 0);
     assert.equal(button(empty, '폴더 전체 정방향 학습').disabled, true);
@@ -546,13 +546,13 @@ test('set setup starts all cards in the chosen order and prevents starting an em
   try {
     let tree = screen.render(props);
     button(tree, '학습 시작하기').onPress();
-    assert.deepEqual(destination, { type: 'study', setId: f.first, shuffle: false, onlyDifficult: false });
+    assert.deepEqual(destination, { type: 'study', setId: f.first, shuffle: false, notRememberedOnly: false });
     const radio = nodes(tree).find(node => node.props?.accessibilityRole === 'radio' && node.props.accessibilityLabel === '순서 섞어 학습');
     radio.props.onPress();
     tree = screen.render(props);
     assert.equal(nodes(tree).find(node => node.props?.accessibilityLabel === '순서 섞어 학습').props.accessibilityState.checked, true);
     button(tree, '학습 시작하기').onPress();
-    assert.deepEqual(destination, { type: 'study', setId: f.first, shuffle: true, onlyDifficult: false });
+    assert.deepEqual(destination, { type: 'study', setId: f.first, shuffle: true, notRememberedOnly: false });
     for (const card of f.store.getState().cards.filter(card => card.setId === f.first)) await f.store.deleteCard(card.id);
     assert.equal(button(screen.render(props), '학습 시작하기').disabled, true);
     await f.store.deleteSet(f.first);
@@ -564,7 +564,7 @@ test('explicit ordered set study starts at card one including learned cards, whi
   const f = await fixture();
   for (const shuffle of [false, true]) {
     const screen = screenHarness(f.store, 'Study');
-    const props = { setId: f.first, shuffle, unfamiliarOnly: false, onExit() {} };
+    const props = { setId: f.first, shuffle, notRememberedOnly: false, onExit() {} };
     try {
       screen.render(props);
       const seen = [screen.currentId()];

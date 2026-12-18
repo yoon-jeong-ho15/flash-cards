@@ -140,7 +140,7 @@ export function StudyFolder({
           onClose={() => setSelectedSetId(null)}
           onChoose={(shuffle) => {
             setSelectedSetId(null);
-            nav.go({ type: "study", setId: selectedSet.id, shuffle, onlyDifficult: false });
+            nav.go({ type: "study", setId: selectedSet.id, shuffle, notRememberedOnly: false });
           }}
         />
       )}
@@ -225,7 +225,7 @@ export function SetStudyOptions({
           icon="play"
           disabled={!count}
           onPress={() =>
-            nav.go({ type: "study", setId, shuffle, onlyDifficult: false })
+            nav.go({ type: "study", setId, shuffle, notRememberedOnly: false })
           }
         />
       </View>

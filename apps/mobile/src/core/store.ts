@@ -1,6 +1,6 @@
 import {
   decideMissingCardSync, effectiveMemory, familiarityFromLegacy, gradeOf, hasProgress, memoryFromStored, PROGRESS_FIELDS, reviewMemory, sameProgress,
-  shouldPromoteCardToLearnedOnly, type FamiliarityEvent, type RecordSyncWrites,
+  shouldPromoteCardToLearnedOnly, type QuizAnswer, type RecordSyncWrites,
 } from '@flashcards/types';
 import { accountKey, emptySnapshot, type Card, type CardInput, type Data, type SetInput, type Draft, type Kind,
   type Operation, type Preferences, type Snapshot, type State, type Storage, type Transport, type UserProfile } from './types';
@@ -255,11 +255,11 @@ export class FlashcardStore {
    * they only give a card with no memory its starting point. A card deleted elsewhere (for example
    * during a quiz) is skipped without a write.
    */
-  recordReview = (id: string, event: FamiliarityEvent): Promise<void> => {
+  recordReview = (id: string, answer: QuizAnswer): Promise<void> => {
     if (!this.state.cards.some(c => c.id === id)) return Promise.resolve();
     const now = Date.now();
     return this.mutate(s => s.cards.some(c => c.id === id) ? { data: { ...s, cards: s.cards.map(c => c.id === id ? { ...c,
-      memory: reviewMemory(effectiveMemory(c), gradeOf(event), now) } : c) }, result: undefined }
+      memory: reviewMemory(effectiveMemory(c), gradeOf(answer), now) } : c) }, result: undefined }
       : { data: s, result: undefined }, 'progress');
   };
   /** Clears every score and memory in the set, so a reset card cannot reload as 75. */

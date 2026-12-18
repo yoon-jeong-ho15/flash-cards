@@ -128,8 +128,8 @@ export const App: React.FC = () => {
     navigate(viewUrl({ type: 'set', setId, focusCardId }));
   const navigateEditSet = (setId?: string, folderId?: string, focusCardId?: string) =>
     navigate(viewUrl({ type: 'edit-set', setId, folderId, focusCardId }));
-  const navigateStudy = (setId: string, onlyDifficult = false, shuffle = false) => {
-    navigate(viewUrl({ type: 'study', setId, onlyDifficult, shuffle }));
+  const navigateStudy = (setId: string, notRememberedOnly = false, shuffle = false) => {
+    navigate(viewUrl({ type: 'study', setId, notRememberedOnly, shuffle }));
   };
   /** Like the mobile stack: go back where you came from, or up to the parent when opened directly. */
   const goBack = () => {
@@ -295,7 +295,7 @@ export const App: React.FC = () => {
                   key={`${location.pathname}:${location.search}`}
                   setId={readyView.setId}
                   focusCardId={readyView.focusCardId}
-                  onStartStudy={(setId, shuffle, onlyDifficult) => navigateStudy(setId, onlyDifficult, shuffle)}
+                  onStartStudy={(setId, shuffle, notRememberedOnly) => navigateStudy(setId, notRememberedOnly, shuffle)}
                   onStartQuiz={(setId, mode) => navigate(viewUrl({ type: 'quiz', setId, mode }))}
                   onEditSet={(setId, focusCardId) =>
                     navigateEditSet(setId, undefined, focusCardId)
@@ -328,7 +328,7 @@ export const App: React.FC = () => {
                 <StudyView
                   key={`${location.pathname}:${location.search}`}
                   setId={readyView.setId}
-                  onlyDifficult={readyView.onlyDifficult}
+                  notRememberedOnly={readyView.notRememberedOnly}
                   shuffle={readyView.shuffle}
                   onExit={() => navigateSet(readyView.setId)}
                   onEditSet={(setId) => navigateEditSet(setId)}

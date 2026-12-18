@@ -66,13 +66,13 @@ export function Study({
   setId,
   folderId,
   shuffle = folderId !== undefined,
-  unfamiliarOnly,
+  notRememberedOnly,
   onExit,
 }: {
   setId?: string;
   folderId?: string;
   shuffle?: boolean;
-  unfamiliarOnly?: boolean;
+  notRememberedOnly?: boolean;
   onExit: () => void;
 }) {
   const { colors, s } = useUI();
@@ -100,7 +100,7 @@ export function Study({
     startSession(
       own,
       shuffle,
-      folderId === undefined && Boolean(unfamiliarOnly),
+      folderId === undefined && Boolean(notRememberedOnly),
     ),
   );
   const [editing, setEditing] = useState(false);
