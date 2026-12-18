@@ -178,7 +178,11 @@ export const flashcardService = {
               data.familiarity = (item as Card).familiarity ?? deleteField();
               data.familiarityAt = (item as Card).familiarityAt ?? deleteField();
               data.learned = deleteField();
-              delete data.memory;
+              // Reset (no progress at all) also clears the server's memory; a legacy-only card
+              // never touches it.
+              if ((item as Card).familiarity === undefined && (item as Card).familiarityAt === undefined) {
+                data.memory = deleteField();
+              } else delete data.memory;
             }
           } else if (kind === 'cards') {
             // This device did not change the progress: leave the server's memory, score (and a

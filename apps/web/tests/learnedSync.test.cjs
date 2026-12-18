@@ -128,6 +128,22 @@ test('reset progress deletes server memory', async () => {
   assert.equal('memory' in h.server.cards.get('c1'), false);
 });
 
+test('reset with a content edit deletes server memory', async () => {
+  const h = fixture();
+  await h.rate('c1', true);
+  await h.connect();
+  assert.equal(h.server.cards.get('c1').memory.reps, 1);
+  await h.resetProgress('s1');
+  await h.edit('c1', '<p>edited after reset</p>');
+  await h.flush();
+  const last = h.server.writes.filter(write => write.id === 'c1').at(-1);
+  assert.equal(last.kind, 'set');
+  assert.equal(last.data.memory, DELETE_FIELD);
+  assert.equal(last.data.familiarity, DELETE_FIELD);
+  assert.equal('memory' in h.server.cards.get('c1'), false);
+  assert.equal(h.server.cards.get('c1').termRichText, '<p>edited after reset</p>');
+});
+
 test('progress write sends memory only', async () => {
   const h = fixture();
   await h.rate('c1', true);
