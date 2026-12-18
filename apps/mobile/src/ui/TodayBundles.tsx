@@ -7,7 +7,7 @@ import {
   liveBundleIds,
   type TodayBundleKind,
 } from '@flashcards/types';
-import { useStore } from '../platform/runtime';
+import { useActiveLibrary } from './useActiveLibrary';
 import { Icon } from './Icon';
 import type { Navigation, Route } from './navigation';
 import { radius, useThemedStyles, useUI, type Palette } from './theme';
@@ -24,7 +24,7 @@ export const todayStart = (bundle: TodayBundleKind): Route =>
 export function TodayBundles({ nav }: { nav: Navigation }) {
   const { colors, s } = useUI();
   const styles = useThemedStyles(createStyles);
-  const { cards } = useStore();
+  const { cards } = useActiveLibrary();
   const { picks } = useTodayPicks();
   const look: Record<TodayBundleKind, { icon: 'target' | 'restore' | 'sparkles' | 'star'; color: string; background: string }> = {
     weak: { icon: 'target', color: colors.red, background: colors.dangerBg },

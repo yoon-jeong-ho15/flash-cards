@@ -164,6 +164,15 @@ export class FlashcardStore {
     return { data: { ...s, folders: id ? s.folders.map(f => f.id === id ? { ...f, title: title.trim(), description: description.trim(), color: style.color || undefined, icon: style.icon || undefined } : f) :
       [...s.folders, { id: folderId, title: title.trim(), description: description.trim(), color: style.color || undefined, icon: style.icon || undefined, createdAt: Date.now(), userId: s.user?.uid }] }, result: folderId };
   });
+  /** Archiving hides the folder and its sets from the library and today's study; nothing is deleted. */
+  setFolderArchived = (id: string, archived: boolean) => this.mutate(s => {
+    if (!s.folders.some(f => f.id === id)) throw new Error('폴더를 찾을 수 없습니다.');
+    return { data: { ...s, folders: s.folders.map(f => {
+      if (f.id !== id) return f;
+      const { archivedAt: _previous, ...rest } = f;
+      return archived ? { ...rest, archivedAt: Date.now() } : rest;
+    }) }, result: undefined };
+  });
   deleteFolder = (id: string, deleteContents = false) => this.mutate(s => {
     const ids = new Set(s.sets.filter(item => item.folderId === id).map(item => item.id));
     return { data: { ...s, folders: s.folders.filter(f => f.id !== id),

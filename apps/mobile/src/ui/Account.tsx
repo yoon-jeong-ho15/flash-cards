@@ -10,6 +10,7 @@ import { store, useStore } from "../platform/runtime";
 import { Icon } from "./Icon";
 import { Button, Progress, confirm, useBusyAction } from "./kit";
 import { DisplaySettings } from "./DisplaySettings";
+import { ArchivedFolders } from "./ArchivedFolders";
 
 export function Account() {
   const { colors, s } = useUI();
@@ -98,6 +99,7 @@ export function Account() {
           <Progress averageScore={averageScore} />
         </View>
       </View>
+      <ArchivedFolders />
       <View style={{ gap: 10 }}>
         <Text style={s.h2}>저장 및 동기화</Text>
         <View style={[s.box, { gap: 12 }]}>

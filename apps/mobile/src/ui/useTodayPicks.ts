@@ -5,6 +5,7 @@ import { cardListItems } from '../core/content';
 import type { Card } from '../core/types';
 import { store, useStore } from '../platform/runtime';
 import { showError } from './kit';
+import { useActiveLibrary } from './useActiveLibrary';
 
 const hasListItems = (card: Card) => cardListItems(card).length > 0;
 
@@ -13,7 +14,8 @@ const hasListItems = (card: Card) => cardListItems(card).length > 0;
  * empty pick is never saved. Checks the date again whenever the app comes back to the foreground.
  */
 export function useTodayPicks(): { picks: TodayPicks | null; markDone: (kind: TodayBundleKind, day: string) => void } {
-  const { ready, cards, sets, preferences } = useStore();
+  const { ready, preferences } = useStore();
+  const { cards, sets } = useActiveLibrary();
   const saved = preferences.today;
   const [activeAt, setActiveAt] = useState(() => Date.now());
   useEffect(() => {

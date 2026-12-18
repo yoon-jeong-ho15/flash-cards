@@ -1,11 +1,17 @@
 import React, { useCallback, useState } from 'react';
-import { startTodaySession, type QuizMode, type TodayBundleKind, type TodaySessionIds } from '@flashcards/types';
+import { activeLibrary, startTodaySession, type QuizMode, type TodayBundleKind, type TodaySessionIds } from '@flashcards/types';
 import { store } from '../platform/runtime';
 import { NoticeDialog } from './kit';
 import { ListQuiz } from './ListQuiz';
 import { Quiz } from './Quiz';
 import { Study } from './Study';
 import { useTodayPicks } from './useTodayPicks';
+
+/** Archived folders' cards leave a session that has not started yet. */
+const activeCards = () => {
+  const { folders, sets, cards } = store.getState();
+  return activeLibrary(folders, sets, cards).cards;
+};
 
 /**
  * Runs one of today's bundles on the existing study and quiz screens. The day and card ids are fixed
@@ -22,7 +28,7 @@ export function TodaySession({ bundle, step, mode, carried, onExit, onQuiz }: {
 }) {
   const { picks, markDone } = useTodayPicks();
   const [session, setSession] = useState<TodaySessionIds | null>(null);
-  if (picks && !session) setSession(startTodaySession(picks, bundle, store.getState().cards, carried));
+  if (picks && !session) setSession(startTodaySession(picks, bundle, activeCards(), carried));
   const finish = useCallback(() => {
     if (session) markDone(bundle, session.day);
   }, [bundle, markDone, session]);

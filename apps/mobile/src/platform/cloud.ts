@@ -132,7 +132,7 @@ export const cloud: Transport = {
           if (!item) throw new Error('동기화할 자료를 찾을 수 없습니다.');
           const normalized = operation.kind === 'cards' ? await uploadEmbeddedImages(item as Card, uid, active, cache, onImage) : item;
           const data: Record<string, unknown> = { ...normalized, userId: uid };
-          for (const key of operation.kind === 'cards' ? ['frontImageUrl', 'backImageUrl', 'imageUrl'] : ['description']) data[key] ??= null;
+          for (const key of operation.kind === 'cards' ? ['frontImageUrl', 'backImageUrl', 'imageUrl'] : operation.kind === 'folders' ? ['description', 'archivedAt'] : ['description']) data[key] ??= null;
           for (const key of Object.keys(data)) if (data[key] === undefined) data[key] = null;
           if (operation.kind === 'cards') {
             if (operation.progressChanged) {
@@ -216,7 +216,7 @@ export const cloud: Transport = {
     const snapshots = await bounded(Promise.all(kinds.map(kind =>
       getDocsFromServer(query(collection(db!, names[kind]), where('userId', '==', uid))),
     )));
-    const folders = snapshots[0].docs.map(d => { const v = d.data(); return { id: d.id, userId: uid, title: v.title || '', description: v.description || '', color: v.color || undefined, icon: v.icon || undefined, createdAt: Number(v.createdAt || 0) }; });
+    const folders = snapshots[0].docs.map(d => { const v = d.data(); return { id: d.id, userId: uid, title: v.title || '', description: v.description || '', color: v.color || undefined, icon: v.icon || undefined, createdAt: Number(v.createdAt || 0), archivedAt: typeof v.archivedAt === 'number' ? v.archivedAt : undefined }; });
     const sets = snapshots[1].docs.map(d => { const v = d.data(); return { id: d.id, userId: uid, title: v.title || '', description: v.description || '', folderId: v.folderId || null, createdAt: Number(v.createdAt || 0), updatedAt: Number(v.updatedAt || 0) }; });
     const ids = new Set(sets.map(item => item.id));
     const cards = snapshots[2].docs.map(d => readCard(d.id, d.data(), uid)).filter(c => ids.has(c.setId));

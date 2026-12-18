@@ -28,6 +28,18 @@ test('guest and each signed-in account retain independent durable data, preferen
   assert.equal(restarted.getState().sets[0].title, 'A');
   assert.equal(restarted.getState().preferences.setSort, 'name-asc'); assert.equal(Object.keys(restarted.getState().outbox).length, 2);
 });
+test('archiving a folder keeps its sets and cards and queues the folder; restoring clears the mark', async () => {
+  const { store } = harness(); await store.switchUser(user('a'));
+  const folderId = await store.saveFolder(undefined, '폴더', '');
+  await store.saveSet(undefined, { title: '세트', folderId }, [item()]);
+  store.setOnline(false);
+  await store.setFolderArchived(folderId, true);
+  assert.equal(typeof store.getState().folders[0].archivedAt, 'number');
+  assert.equal(store.getState().sets[0].folderId, folderId); assert.equal(store.getState().cards.length, 1);
+  assert.ok(store.getState().outbox[`folders:${folderId}`]);
+  await store.setFolderArchived(folderId, false);
+  assert.equal('archivedAt' in store.getState().folders[0], false);
+});
 test('folder deletion retains set/card IDs and familiarity, then set deletion enqueues tombstones', async () => {
   const { store, cloud } = harness(); await store.switchUser(user('a'));
   const folderId = await store.saveFolder(undefined, '폴더', '');

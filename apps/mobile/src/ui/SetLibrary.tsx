@@ -7,11 +7,12 @@ import { SetTile } from './SetTile';
 import { FolderForm } from './FolderForm';
 import { Icon } from './Icon';
 import { Button, Empty, Dialog, Field, NoticeDialog, Select, attempt, confirm } from './kit';
-import { setSortOptions, libraryStyles } from './libraryShared';
+import { confirmArchive, setSortOptions, libraryStyles } from './libraryShared';
 import type { Navigation } from './navigation';
 import { radius, useThemedStyles, useUI, type Palette } from './theme';
 import { Text } from './Typography';
 import { useCollectionGrid } from './useCollectionGrid';
+import { useActiveLibrary } from './useActiveLibrary';
 
 type SetStatusFilter = 'all' | 'root' | SetLevelFilter;
 
@@ -27,6 +28,9 @@ export function SetLibrary({
   const { colors, s } = useUI();
   const styles = useThemedStyles(createStyles);
   const { cards, sets, folders, preferences, status } = useStore();
+  // A folder's own page lists its sets; everywhere else archived folders' sets stay hidden.
+  const active = useActiveLibrary();
+  const listedSets = folderId ? sets : active.sets;
   const collectionGrid = useCollectionGrid('list');
   const [query, setQuery] = useState('');
   const deferredQuery = useDeferredValue(query);
@@ -54,7 +58,7 @@ export function SetLibrary({
   const filteredSets = useMemo(
     () =>
       sortSets(
-        sets.filter((cardSet) => {
+        listedSets.filter((cardSet) => {
           if (folderId && cardSet.folderId !== folderId) return false;
           if (!folderId && statusFilter === 'root' && cardSet.folderId) return false;
           const setCards = cards.filter((card) => card.setId === cardSet.id);
@@ -68,7 +72,7 @@ export function SetLibrary({
         }),
         sortOption
       ),
-    [sets, cards, folderId, statusFilter, deferredQuery, sortOption]
+    [listedSets, cards, folderId, statusFilter, deferredQuery, sortOption]
   );
 
   if (folderId && !currentFolder) {
@@ -263,6 +267,15 @@ export function SetLibrary({
               setIsFolderActionsOpen(false);
               setIsEditFolderOpen(true);
             }}
+          />
+          <Button
+            title="폴더 아카이브"
+            icon="archive"
+            tone="secondary"
+            onPress={() => confirmArchive(currentFolder, () => {
+              setIsFolderActionsOpen(false);
+              nav.back();
+            })}
           />
           <Button
             title="폴더 삭제"

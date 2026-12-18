@@ -18,7 +18,7 @@ export function FolderOptions({
 }) {
   const { colors, s } = useUI();
   const { folders } = useStore();
-  const options: Array<{ id: string | null; title: string }> = [{ id: null, title: "미분류" }, ...folders];
+  const options: Array<{ id: string | null; title: string }> = [{ id: null, title: "미분류" }, ...folders.filter((folder) => !folder.archivedAt || folder.id === value)];
   return (
     <ScrollView
       nestedScrollEnabled

@@ -9,6 +9,7 @@ import { store, useStore } from '../platform/runtime';
 import { coverColor, coverGlyph } from './cover';
 import { Icon } from './Icon';
 import { Button, familiarityColors, useBusyAction } from './kit';
+import { useActiveLibrary } from './useActiveLibrary';
 import type { Navigation } from './navigation';
 import { radius, useThemedStyles, useUI, type Palette } from './theme';
 import { Text } from './Typography';
@@ -29,7 +30,8 @@ export function continueSet(sets: CardSet[], tallies: Map<string, SetTally>, las
 export function Dashboard({ nav }: { nav: Navigation }) {
   const { colors, s, dark } = useUI();
   const styles = useThemedStyles(createStyles);
-  const { cards, sets, user, preferences } = useStore();
+  const { user, preferences } = useStore();
+  const { cards, sets } = useActiveLibrary();
   const [creatingSample, runSample] = useBusyAction();
   const tallies = useSetTallies();
   const recentSets = useMemo(() => sortSets(sets, 'date-desc'), [sets]);

@@ -7,11 +7,12 @@ import { SetTile } from './SetTile';
 import { Icon } from './Icon';
 import { Button, Dialog, Empty, Select, attempt } from './kit';
 import { FolderForm } from './FolderForm';
-import { setSortOptions } from './libraryShared';
+import { confirmArchive, setSortOptions } from './libraryShared';
 import type { Navigation } from './navigation';
 import { useUI } from './theme';
 import { Text } from './Typography';
 import { useCollectionGrid } from './useCollectionGrid';
+import { useActiveLibrary } from './useActiveLibrary';
 
 /** Displays folders and unfiled sets in the library tab. */
 export function FolderLibrary({
@@ -23,7 +24,8 @@ export function FolderLibrary({
   onSets?: () => void;
 }) {
   const { colors, s } = useUI();
-  const { folders, sets, preferences } = useStore();
+  const { preferences } = useStore();
+  const { folders, sets } = useActiveLibrary();
   const [menuFolderId, setMenuFolderId] = useState<string | null>(null);
   const [editFolderId, setEditFolderId] = useState<string | null>(null);
   const menuFolder = folders.find((folder) => folder.id === menuFolderId);
@@ -170,6 +172,12 @@ export function FolderLibrary({
             setEditFolderId(menuFolder.id);
             setMenuFolderId(null);
           }}
+        />
+        <Button
+          title="폴더 아카이브"
+          icon="archive"
+          tone="secondary"
+          onPress={() => confirmArchive(menuFolder, () => setMenuFolderId(null))}
         />
       </Dialog>
     )}
