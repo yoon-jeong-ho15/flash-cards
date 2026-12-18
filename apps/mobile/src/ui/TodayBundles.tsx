@@ -4,7 +4,7 @@ import {
   REVIEW_BUNDLES,
   TODAY_BUNDLE_LABEL,
   effectiveMemory,
-  liveBundleIds,
+  todayProgress,
   type TodayBundleKind,
 } from '@flashcards/types';
 import { useActiveLibrary } from './useActiveLibrary';
@@ -29,11 +29,12 @@ export function TodayBundles({ nav }: { nav: Navigation }) {
     new: { icon: 'sparkles', color: colors.primary, background: colors.pale },
   };
   if (!picks) return null;
-  const bundles = REVIEW_BUNDLES.map(kind => ({ kind, count: liveBundleIds(picks, kind, cards).length })).filter(b => b.count > 0);
-  const newCount = liveBundleIds(picks, 'new', cards).length;
+  const bundles = REVIEW_BUNDLES.map(kind => ({ kind, ...todayProgress(picks, kind, cards) })).filter(b => b.total > 0);
+  const fresh = todayProgress(picks, 'new', cards);
   const title = (text: string) => <Text accessibilityRole="header" style={[s.text, { fontSize: 17, fontWeight: '700' }]}>{text}</Text>;
-  const bundleCard = (kind: TodayBundleKind, count: number) => {
-    const done = picks.done.includes(kind);
+  const bundleCard = (kind: TodayBundleKind, { total, left, done }: ReturnType<typeof todayProgress>) => {
+    const started = !done && left < total;
+    const action = done ? '다시 하기' : started ? '이어서 하기' : '시작';
     const tone = look[kind];
     return (
       <View key={kind} style={[s.box, styles.card]}>
@@ -43,7 +44,7 @@ export function TodayBundles({ nav }: { nav: Navigation }) {
           </View>
           <View style={{ flex: 1, gap: 2 }}>
             <Text accessibilityRole="header" numberOfLines={1} style={[s.text, { fontSize: 15, fontWeight: '700' }]}>{TODAY_BUNDLE_LABEL[kind]}</Text>
-            <Text numberOfLines={1} style={s.muted}>{kind === 'new' ? `${count}장 · 4지선다` : `${count}장`}</Text>
+            <Text numberOfLines={1} style={s.muted}>{started ? `${total}장 중 ${left}장 남음` : `${total}장`}{kind === 'new' && ' · 4지선다'}</Text>
           </View>
           {done && (
             <View style={[styles.done, { backgroundColor: colors.successBg }]}>
@@ -54,12 +55,12 @@ export function TodayBundles({ nav }: { nav: Navigation }) {
         </View>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`${TODAY_BUNDLE_LABEL[kind]} ${done ? '다시 하기' : '시작'}`}
+          accessibilityLabel={`${TODAY_BUNDLE_LABEL[kind]} ${action}`}
           onPress={() => nav.go(todayStart(kind))}
           style={({ pressed }) => [styles.button, { backgroundColor: done ? colors.subtle : colors.primary, opacity: pressed ? 0.85 : 1 }]}
         >
           <Icon name={done ? 'rotate' : 'play'} size={16} color={done ? colors.ink : colors.onPrimary} />
-          <Text style={{ fontSize: 15, fontWeight: '700', color: done ? colors.ink : colors.onPrimary }}>{done ? '다시 하기' : '시작'}</Text>
+          <Text style={{ fontSize: 15, fontWeight: '700', color: done ? colors.ink : colors.onPrimary }}>{action}</Text>
         </Pressable>
       </View>
     );
@@ -68,7 +69,7 @@ export function TodayBundles({ nav }: { nav: Navigation }) {
     <>
       <View style={{ gap: 12 }}>
         {title('오늘 복습할 카드')}
-        {bundles.map(({ kind, count }) => bundleCard(kind, count))}
+        {bundles.map(bundle => bundleCard(bundle.kind, bundle))}
         {!bundles.length && (
           <View style={[s.box, { padding: 16 }]}>
             <Text style={s.muted}>
@@ -79,10 +80,10 @@ export function TodayBundles({ nav }: { nav: Navigation }) {
           </View>
         )}
       </View>
-      {newCount > 0 && (
+      {fresh.total > 0 && (
         <View style={{ gap: 12 }}>
           {title('새로 시작할 카드')}
-          {bundleCard('new', newCount)}
+          {bundleCard('new', fresh)}
         </View>
       )}
     </>

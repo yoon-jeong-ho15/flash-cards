@@ -11,6 +11,7 @@ const {
   pickReviewBundles,
   refreshReviewPicks,
   startTodaySession,
+  todayProgress,
 } = require(path.resolve(__dirname, '../../../packages/types/src/index.ts'));
 
 const HOUR = 3600000;
@@ -282,6 +283,47 @@ test('picking reviews again over the limit keeps the new cards and their finish'
   assert.equal(next.bundles.choice.length, 50);
   assert.deepEqual(next.bundles.new, ['n1']);
   assert.deepEqual(next.done, ['new']);
+});
+
+// ---- resuming a bundle ----
+const answeredAt = (id, lastReview) => rcard(id, { ...mem(lastReview + 3 * DAY), lastReview });
+
+test('a bundle left halfway resumes with the cards not answered today', () => {
+  const day = localDay(RNOW);
+  const picks = { day, bundles: { choice: ['a', 'b', 'c'], list: [], new: ['n', 'm'] }, done: [] };
+  const cards = [
+    answeredAt('a', RNOW - HOUR),
+    answeredAt('b', RNOW - 20 * HOUR),
+    rcard('c', mem(RNOW - DAY)),
+    answeredAt('n', RNOW),
+    rcard('m', undefined),
+  ];
+  assert.deepEqual(todayProgress(picks, 'choice', cards), { total: 3, left: 2, done: false });
+  assert.deepEqual(startTodaySession(picks, 'choice', cards).ids, ['b', 'c']);
+  assert.deepEqual(todayProgress(picks, 'new', cards), { total: 2, left: 1, done: false });
+  assert.deepEqual(startTodaySession(picks, 'new', cards).ids, ['m']);
+});
+
+test('a bundle with every card answered is done, and starting it again asks every card', () => {
+  const day = localDay(RNOW);
+  const cards = [answeredAt('a', RNOW - HOUR), answeredAt('b', RNOW)];
+  const picks = { day, bundles: { choice: ['a', 'b'], list: [], new: [] }, done: [] };
+  assert.deepEqual(todayProgress(picks, 'choice', cards), { total: 2, left: 0, done: true });
+  assert.deepEqual(startTodaySession(picks, 'choice', cards).ids, ['a', 'b']);
+});
+
+test('a finished bundle starts over with every card even if one was never asked', () => {
+  const day = localDay(RNOW);
+  const cards = [answeredAt('a', RNOW), rcard('b', mem(RNOW - DAY))];
+  const picks = { day, bundles: { choice: ['a', 'b'], list: [], new: [] }, done: ['choice'] };
+  assert.deepEqual(todayProgress(picks, 'choice', cards), { total: 2, left: 0, done: true });
+  assert.deepEqual(startTodaySession(picks, 'choice', cards).ids, ['a', 'b']);
+});
+
+test('an old score dated today does not count as answered', () => {
+  const picks = { day: localDay(RNOW), bundles: { choice: ['L'], list: [], new: [] }, done: [] };
+  const cards = [{ id: 'L', setId: 's1', familiarity: 16, familiarityAt: RNOW }];
+  assert.equal(todayProgress(picks, 'choice', cards).left, 1);
 });
 
 test('useScreenNow keeps one value across renders and moves on when the page is visible again', () => {

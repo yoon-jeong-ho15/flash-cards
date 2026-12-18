@@ -4,7 +4,7 @@ import {
   REVIEW_BUNDLES,
   TODAY_BUNDLE_LABEL,
   effectiveMemory,
-  liveBundleIds,
+  todayProgress,
   type TodayBundleKind,
   type ViewMode,
 } from '@flashcards/types';
@@ -24,15 +24,17 @@ export const todayStart = (bundle: TodayBundleKind): ViewMode => ({ type: 'today
 
 interface BundleCardProps {
   kind: TodayBundleKind;
-  count: number;
+  total: number;
+  /** Cards not answered yet today. */
+  left: number;
   done: boolean;
-  /** Replaces the plain card count. */
-  note?: string;
   onStart: (view: ViewMode) => void;
 }
 
-const BundleCard: React.FC<BundleCardProps> = ({ kind, count, done, note, onStart }) => {
+const BundleCard: React.FC<BundleCardProps> = ({ kind, total, left, done, onStart }) => {
   const { icon: Icon, tint } = LOOK[kind];
+  const started = !done && left < total;
+  const action = done ? '다시 하기' : started ? '이어서 하기' : '시작';
   return (
     <div className="surface flex flex-col gap-3.5 p-4">
       <div className="flex items-start gap-3">
@@ -42,7 +44,8 @@ const BundleCard: React.FC<BundleCardProps> = ({ kind, count, done, note, onStar
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <h3 className="text-[15px] font-bold leading-[22px]">{TODAY_BUNDLE_LABEL[kind]}</h3>
           <p className="text-[13px] leading-5 text-muted-foreground">
-            {note ?? `${count}장`}
+            {started ? `${total}장 중 ${left}장 남음` : `${total}장`}
+            {kind === 'new' && ' · 4지선다'}
           </p>
         </div>
         {done && (
@@ -55,14 +58,14 @@ const BundleCard: React.FC<BundleCardProps> = ({ kind, count, done, note, onStar
       <button
         type="button"
         onClick={() => onStart(todayStart(kind))}
-        aria-label={`${TODAY_BUNDLE_LABEL[kind]} ${done ? '다시 하기' : '시작'}`}
+        aria-label={`${TODAY_BUNDLE_LABEL[kind]} ${action}`}
         className={cn(
           'flex min-h-11 items-center justify-center gap-1.5 rounded-control text-[15px] font-bold transition-[opacity,transform] active:scale-[0.98]',
           done ? 'bg-muted text-foreground hover:opacity-80' : 'bg-primary text-primary-foreground hover:opacity-90'
         )}
       >
         {done ? <RotateCcw className="h-4 w-4" aria-hidden="true" /> : <Play className="h-4 w-4" aria-hidden="true" />}
-        {done ? '다시 하기' : '시작'}
+        {action}
       </button>
     </div>
   );
@@ -79,10 +82,10 @@ export const TodayBundles: React.FC<{ onStart: (view: ViewMode) => void }> = ({ 
         {[0, 1].map((i) => <Skeleton key={i} className="h-[132px] rounded-card" />)}
       </div>
     );
-  const reviews = REVIEW_BUNDLES.map((kind) => ({ kind, count: liveBundleIds(picks, kind, cards).length })).filter(
-    (bundle) => bundle.count > 0
+  const reviews = REVIEW_BUNDLES.map((kind) => ({ kind, ...todayProgress(picks, kind, cards) })).filter(
+    (bundle) => bundle.total > 0
   );
-  const newCount = liveBundleIds(picks, 'new', cards).length;
+  const fresh = todayProgress(picks, 'new', cards);
 
   return (
     <>
@@ -90,8 +93,8 @@ export const TodayBundles: React.FC<{ onStart: (view: ViewMode) => void }> = ({ 
         <h2 className="text-h2">오늘 복습할 카드</h2>
         {reviews.length ? (
           <div className="grid gap-3 sm:grid-cols-2">
-            {reviews.map(({ kind, count }) => (
-              <BundleCard key={kind} kind={kind} count={count} done={picks.done.includes(kind)} onStart={onStart} />
+            {reviews.map((bundle) => (
+              <BundleCard key={bundle.kind} {...bundle} onStart={onStart} />
             ))}
           </div>
         ) : (
@@ -102,17 +105,11 @@ export const TodayBundles: React.FC<{ onStart: (view: ViewMode) => void }> = ({ 
           </p>
         )}
       </section>
-      {newCount > 0 && (
+      {fresh.total > 0 && (
         <section aria-label="오늘의 새 카드" className="flex flex-col gap-3">
           <h2 className="text-h2">새로 시작할 카드</h2>
           <div className="grid gap-3 sm:grid-cols-2">
-            <BundleCard
-              kind="new"
-              count={newCount}
-              note={`${newCount}장 · 4지선다`}
-              done={picks.done.includes('new')}
-              onStart={onStart}
-            />
+            <BundleCard kind="new" {...fresh} onStart={onStart} />
           </div>
         </section>
       )}
