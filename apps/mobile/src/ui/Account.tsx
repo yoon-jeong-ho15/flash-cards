@@ -2,7 +2,7 @@ import { useUI } from './theme';
 import { Text } from './Typography';
 import React from "react";
 import { isRunningInExpoGo } from "expo";
-import { averageFamiliarity, familiarityLevel } from "@flashcards/types";
+import { RECALL_LEVEL_LABEL, recallTally } from "@flashcards/types";
 import { ScrollView, View } from 'react-native';
 import { login, logout } from "../platform/auth";
 import { mockAuthEnabled } from "../platform/testAuth";
@@ -17,8 +17,7 @@ export function Account() {
   const state = useStore();
   const expoGo = isRunningInExpoGo();
   const [busy, run] = useBusyAction();
-  const familiar = state.cards.filter((card) => familiarityLevel(card.familiarity) === "familiar").length;
-  const averageScore = averageFamiliarity(state.cards);
+  const recall = recallTally(state.cards, Date.now());
   const labels = {
     syncing: "자료를 동기화하고 있어요",
     pending: "삭제 확인 대기 중",
@@ -84,7 +83,7 @@ export function Account() {
             {([
               [state.sets.length, "학습 세트", colors.ink],
               [state.cards.length, "전체 카드", colors.ink],
-              [familiar, "익숙한 카드", colors.success],
+              [recall.remembered, `${RECALL_LEVEL_LABEL.remembered} 카드`, colors.success],
             ] as const).map(([value, label, color]) => (
               <View key={label} style={{ alignItems: "center", gap: 6 }}>
                 <Text
@@ -96,7 +95,7 @@ export function Account() {
               </View>
             ))}
           </View>
-          <Progress averageScore={averageScore} />
+          <Progress tally={recall} />
         </View>
       </View>
       <ArchivedFolders />

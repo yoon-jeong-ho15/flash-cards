@@ -4,19 +4,20 @@ import Svg, { Path } from 'react-native-svg';
 import { radius, space, useUI } from './theme';
 import { Icon } from './Icon';
 import { Text } from './Typography';
-import { Progress, familiarityColors } from './kit';
+import { recallSummary, type RecallTally } from '@flashcards/types';
+import { Progress, tallyColors } from './kit';
 import { folderAccent, folderIconName } from './folderStyle';
 
-export function SetSummary({ title, count, averageScore, detail, description, pressed = false, hideDetails = false }: {
+export function SetSummary({ title, tally, detail, description, pressed = false, hideDetails = false }: {
   title: string;
-  count: number;
-  averageScore: number;
+  tally: RecallTally;
   detail?: string;
   description?: string;
   pressed?: boolean;
   hideDetails?: boolean;
 }) {
   const { colors, s } = useUI();
+  const count = tally.total;
   return (
     <CollectionSurface kind="set" pressed={pressed} style={{ minHeight: 152, gap: space.sm }}>
       <View style={[s.row, { flexWrap: 'nowrap', alignItems: 'flex-start', gap: space.sm }]}>
@@ -33,9 +34,9 @@ export function SetSummary({ title, count, averageScore, detail, description, pr
         <View style={{ flexShrink: 1, paddingHorizontal: space.sm, paddingVertical: space.xxs, borderRadius: radius.pill, backgroundColor: colors.subtle }}>
           <Text numberOfLines={1} style={[s.caption, { color: colors.ink }]}>{`카드 ${count}장`}</Text>
         </View>
-        <Text numberOfLines={1} style={[s.caption, { color: familiarityColors(colors, count ? averageScore : undefined).color, flexShrink: 0 }]}>친숙도 {averageScore}점</Text>
+        <Text numberOfLines={1} style={[s.caption, { color: tallyColors(colors, tally).color, flexShrink: 1 }]}>{recallSummary(tally)}</Text>
       </View>
-      <Progress averageScore={averageScore} compact empty={!count} />
+      <Progress tally={tally} compact />
     </CollectionSurface>
   );
 }

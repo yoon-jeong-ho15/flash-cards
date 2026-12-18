@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { FlatList, Pressable, View } from 'react-native';
-import { sortSets } from '../core/content';
+import { sortSets, tallyOf } from '../core/content';
 import { store, useStore } from '../platform/runtime';
 import { CollectionIcon, CollectionSurface } from './CollectionSurface';
 import { SetTile } from './SetTile';
@@ -13,6 +13,7 @@ import { useUI } from './theme';
 import { Text } from './Typography';
 import { useCollectionGrid } from './useCollectionGrid';
 import { useActiveLibrary } from './useActiveLibrary';
+import { useSetTallies } from './useSetTallies';
 
 /** Displays folders and unfiled sets in the library tab. */
 export function FolderLibrary({
@@ -26,6 +27,7 @@ export function FolderLibrary({
   const { colors, s } = useUI();
   const { preferences } = useStore();
   const { folders, sets } = useActiveLibrary();
+  const tallies = useSetTallies(Date.now());
   const [menuFolderId, setMenuFolderId] = useState<string | null>(null);
   const [editFolderId, setEditFolderId] = useState<string | null>(null);
   const menuFolder = folders.find((folder) => folder.id === menuFolderId);
@@ -112,7 +114,7 @@ export function FolderLibrary({
           <View style={collectionGrid.wrapStyle}>
             {unfiledSets.map((cardSet) => (
               <View key={cardSet.id} style={collectionGrid.itemStyle}>
-                <SetTile set={cardSet} nav={nav} />
+                <SetTile set={cardSet} tally={tallyOf(tallies, cardSet.id)} nav={nav} />
               </View>
             ))}
           </View>

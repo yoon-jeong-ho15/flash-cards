@@ -11,11 +11,11 @@ import React, {
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import type { Card, CardInput } from "../core/types";
 import { folderCards, orderedCards, orderedFolderCards, plainText } from "../core/content";
-import { averageFamiliarity } from "@flashcards/types";
+import { RECALL_LEVEL_LABEL, recallTally } from "@flashcards/types";
 import { markAgain, reconcileSession, startSession, stepSession } from "../core/study";
 import { offsetAfterTouch, type ScrollMetrics } from "../core/studyScroll";
 import { store, useStore } from "../platform/runtime";
-import { Button, NoticeDialog, Sheet, confirm, familiarityColors, showError, useBusyAction } from "./kit";
+import { Button, NoticeDialog, Sheet, confirm, showError, tallyColors, useBusyAction } from "./kit";
 import Svg, { Circle } from "react-native-svg";
 import { CardComposer, type ComposerHandle } from "./CardComposer";
 import { StudyFontSettingsModal } from "./DisplaySettings";
@@ -132,7 +132,10 @@ export function Study({
   const currentSet = sets.find((d) => d.id === current?.setId);
   const againCards = own.filter((c) => session.again.includes(c.id));
   const againCount = againCards.length;
-  const averageScore = averageFamiliarity(own);
+  const recall = recallTally(own, Date.now());
+  const rated = recall.average !== undefined;
+  const averagePercent = rated ? Math.min(100, Math.max(0, Math.round(recall.average!))) : 0;
+  const recallColor = tallyColors(colors, recall).color;
   if (!source)
     return (
       <NoticeDialog
@@ -180,7 +183,7 @@ export function Study({
     return (
       <ScrollView contentContainerStyle={[s.page, { paddingTop: 40, gap: 24 }]}>
         <View style={{ alignItems: "center", gap: 18 }}>
-          <ResultRing percent={Math.min(100, Math.max(0, averageScore))} label={`${averageScore}점`} caption="친숙도" stroke={familiarityColors(colors, averageScore).color} />
+          <ResultRing percent={averagePercent} label={rated ? `${averagePercent}%` : RECALL_LEVEL_LABEL.new} caption="기억 확률" stroke={recallColor} />
           <View style={{ alignItems: "center", gap: 6 }}>
             <Text style={s.label}>
               {source.title} · {session.round}회차
@@ -197,8 +200,8 @@ export function Study({
         </View>
         <View style={[s.row, { flexWrap: "nowrap", gap: 10 }]}>
           <View style={study.stat}>
-            <Text style={s.muted}>친숙도</Text>
-            <Text style={[s.h2, { fontSize: 20, color: familiarityColors(colors, averageScore).color }]}>{averageScore}점</Text>
+            <Text style={s.muted}>기억 확률</Text>
+            <Text style={[s.h2, { fontSize: 20, color: recallColor }]}>{rated ? `${averagePercent}%` : `${RECALL_LEVEL_LABEL.new} ${recall.newCount}장`}</Text>
           </View>
           <View style={study.stat}>
             <Text style={s.muted}>다시 볼 카드</Text>

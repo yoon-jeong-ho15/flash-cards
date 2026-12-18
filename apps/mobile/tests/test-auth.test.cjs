@@ -4,7 +4,7 @@ const path = require('node:path');
 const esbuild = require('esbuild');
 const { harness, item, tick, load } = require('./helpers.cjs');
 const { seedMockData, mockRootSet } = load('platform/mockData.ts');
-const { averageFamiliarity, familiarityLevel } = load('../../../packages/types/src/index.ts');
+const { recallLevelOfAverage, recallTally } = load('../../../packages/types/src/index.ts');
 
 const externals = ['expo', 'firebase/*', '@react-native-async-storage/async-storage', './runtime', '@react-native-google-signin/google-signin'];
 const sources = Object.fromEntries(['testAuth', 'firebase', 'auth'].map(name => [name, esbuild.buildSync({
@@ -80,7 +80,7 @@ test('mock login/logout preserve separate guest and test data without native log
 });
 
 
-test('mock dataset has six folders, two or three sets per folder, ten cards per set and varied familiarity scores', async () => {
+test('mock dataset has six folders, two or three sets per folder, ten cards per set and varied recall levels', async () => {
   const f = harness();
   const { mockUser } = evaluate('testAuth');
   await f.store.switchUser(mockUser);
@@ -102,10 +102,11 @@ test('mock dataset has six folders, two or three sets per folder, ten cards per 
     assert.equal(cards.length, 10);
     assert.equal(new Set(cards.map(card => card.termRichText)).size, 10);
     assert.ok(cards.every(card => card.termRichText && card.definitionRichText && card.userId === mockUser.uid));
-    assert.ok(cards.every(card => card.familiarity === undefined || (Number.isInteger(card.familiarity) && card.familiarity >= 0 && card.familiarity <= 100)));
-    progress.add(familiarityLevel(averageFamiliarity(cards)));
+    assert.ok(cards.every(card => card.familiarity === undefined && card.familiarityAt === undefined));
+    assert.ok(cards.every(card => card.memory === undefined || (card.memory.stability > 0 && card.memory.reps >= 1)));
+    progress.add(recallLevelOfAverage(recallTally(cards, Date.now()).average));
   }
-  assert.deepEqual([...progress].sort(), ['familiar', 'learning', 'unfamiliar']);
+  assert.deepEqual([...progress].sort(), ['forgetting', 'new', 'remembered'].concat('fading').sort());
   const edited = state.cards[0];
   await f.store.updateCard(edited.id, { termRichText: '<p>직접 수정한 카드</p>' });
   await f.store.deleteSet(state.sets[0].id);

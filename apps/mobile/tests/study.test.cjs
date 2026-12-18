@@ -3,7 +3,13 @@ const assert = require('node:assert/strict');
 const { load } = require('./helpers.cjs');
 const { startSession, stepSession, reconcileSession, markAgain } = load('core/study.ts');
 const { plainText, hasContent, shuffled, sortSets } = load('core/content.ts');
-const cards = [{ id: 'a', familiarity: 90 }, { id: 'b', familiarity: 10 }, { id: 'c' }];
+const DAY = 86400000;
+/** A memory last reviewed `ageDays` ago: remembered (30, 0), fading (10, 20), forgetting (2, 60). */
+const aged = (stability, ageDays) => {
+  const lastReview = Date.now() - ageDays * DAY;
+  return { stability, difficulty: 5, due: lastReview + stability * DAY, lastReview, reps: 2, lapses: 0 };
+};
+const cards = [{ id: 'a', memory: aged(30, 0) }, { id: 'b', memory: aged(2, 60) }, { id: 'c' }];
 test('study starts with every card by default, can limit to unfamiliar cards, and marks finish at the boundary', () => {
   let session = startSession(cards, false, true);
   assert.deepEqual(session.ids, ['b','c']); session = stepSession(session, -1); assert.equal(session.index, 0);
@@ -20,7 +26,7 @@ test('deleting earlier cards preserves the currently displayed card; deleting th
 });
 test('progress changes do not remove cards mid-session or reset position', () => {
   const initial = { ...startSession(cards, false, true), index: 1 };
-  const updated = reconcileSession(initial, cards.map(c => ({ ...c, familiarity: 100 })));
+  const updated = reconcileSession(initial, cards.map(c => ({ ...c, memory: aged(30, 0) })));
   assert.deepEqual(updated.ids, ['b','c']); assert.equal(updated.index, 1); assert.equal(updated.finished, false);
 });
 test('visible-text search decodes numeric/entities, excludes scripts, attributes and HTML tags, and handles Korean', () => {
@@ -47,10 +53,10 @@ test('list quiz items come from dash lines of the back, whether paragraphs, line
   assert.deepEqual(back('<p>설명만 있는 카드</p>'), ['설명만 있는 카드']);
   assert.deepEqual(back('<p></p>'), []);
 });
-test('unfamiliarOnly keeps cards below 75 and unrated ones', () => {
-  const mixed = [{ id: 'u' }, { id: 'l', familiarity: 74 }, { id: 'f', familiarity: 75 }, { id: 'z', familiarity: 0 }, { id: 'h', familiarity: 100 }];
-  assert.deepEqual(startSession(mixed, false, true).ids, ['u', 'l', 'z']);
-  assert.deepEqual(startSession(mixed.filter(c => c.familiarity >= 75), false, true).ids, ['f', 'h'], 'falls back to all cards when none qualify');
+test('unfamiliarOnly keeps every card not at the remembered level, new cards included', () => {
+  const mixed = [{ id: 'u' }, { id: 'fa', memory: aged(10, 20) }, { id: 'r', memory: aged(30, 0) }, { id: 'fo', memory: aged(2, 60) }, { id: 'r2', memory: aged(30, 3) }];
+  assert.deepEqual(startSession(mixed, false, true).ids, ['u', 'fa', 'fo']);
+  assert.deepEqual(startSession(mixed.filter(c => c.id.startsWith('r')), false, true).ids, ['r', 'r2'], 'falls back to all cards when none qualify');
 });
 test('markAgain records the card once and advances', () => {
   let session = startSession(cards);

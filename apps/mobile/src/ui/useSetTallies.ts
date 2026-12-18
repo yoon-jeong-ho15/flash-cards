@@ -2,8 +2,8 @@ import { useMemo } from 'react';
 import { setTallies } from '../core/content';
 import { useStore } from '../platform/runtime';
 
-/** Per-set card count, familiar count and average score, recomputed only when the cards change. */
-export function useSetTallies() {
+/** Per-set tallies (cards, new cards, remembered cards, average recall) at the screen's `now`. */
+export function useSetTallies(now: number) {
   const { cards } = useStore();
-  return useMemo(() => setTallies(cards), [cards]);
+  return useMemo(() => setTallies(cards, now), [cards, now]);
 }
