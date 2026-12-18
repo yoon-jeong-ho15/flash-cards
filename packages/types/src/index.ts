@@ -779,13 +779,39 @@ export interface TodaySessionIds {
   ids: string[];
 }
 
-/** The cards and day a bundle screen runs on: today's pick, fixed when the screen opens. Deleted cards drop out. */
+/**
+ * How far a bundle is today. A card counts as answered once any quiz recorded an answer for it on the pick's day,
+ * so leaving a quiz halfway, or going on on another device, keeps the progress.
+ */
+export function todayProgress<K extends string>(
+  picks: BundlePicks<K>,
+  kind: K,
+  cards: Pick<Card, 'id' | 'memory'>[]
+): { total: number; left: number; done: boolean } {
+  const total = liveBundleIds(picks, kind, cards).length;
+  const left = picks.done.includes(kind) ? 0 : unansweredIds(picks, kind, cards).length;
+  return { total, left, done: picks.done.includes(kind) || (total > 0 && left === 0) };
+}
+
+/** Old scores (no `memory`) never count: their date may be a stand-in, not a real answer. */
+function unansweredIds<K extends string>(picks: BundlePicks<K>, kind: K, cards: Pick<Card, 'id' | 'memory'>[]): string[] {
+  const answered = new Set(
+    cards.filter((card) => card.memory && localDay(card.memory.lastReview) === picks.day).map((card) => card.id)
+  );
+  return liveBundleIds(picks, kind, cards).filter((id) => !answered.has(id));
+}
+
+/**
+ * The cards and day a bundle screen runs on, fixed when the screen opens: the cards not answered yet today, or
+ * every card again once the bundle is done. Deleted cards drop out.
+ */
 export function startTodaySession<K extends string>(
   picks: BundlePicks<K>,
   kind: K,
-  cards: Pick<Card, 'id'>[]
+  cards: Pick<Card, 'id' | 'memory'>[]
 ): TodaySessionIds {
-  return { day: picks.day, ids: liveBundleIds(picks, kind, cards) };
+  const { done } = todayProgress(picks, kind, cards);
+  return { day: picks.day, ids: done ? liveBundleIds(picks, kind, cards) : unansweredIds(picks, kind, cards) };
 }
 
 // ---- 오늘 복습할 카드 (FSRS due) ----

@@ -43,7 +43,7 @@ export function BottomNavigation({
       {creating && (
         <div aria-hidden="true" onClick={() => setCreating(false)} className="fixed inset-0 z-40 bg-overlay/45" />
       )}
-      {active !== 'account' && (
+      {active === 'library' && (
         <div className="mobile-fab fixed bottom-[calc(72px+env(safe-area-inset-bottom))] right-5 z-50 flex flex-col items-end gap-3">
           {creating && (
             <>

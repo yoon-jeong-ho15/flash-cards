@@ -61,13 +61,6 @@ export const App: React.FC = () => {
   const currentView = routeView ?? { type: 'dashboard' as const };
   const status = useFlashcardStore(state => routeStatus(routeView, state));
   const loginWithGoogle = useFlashcardStore(state => state.loginWithGoogle);
-  const [lastStudiedSetId, setLastStudiedSetId] = useState<string | null>(() => {
-    try {
-      return localStorage.getItem('flashcard_last_studied_set_id') ?? localStorage.getItem('flashcard_last_studied_deck_id');
-    } catch {
-      return null;
-    }
-  });
   const [folderModalState, setFolderModalState] = useState<{
     isOpen: boolean;
     folderId?: string;
@@ -155,17 +148,6 @@ export const App: React.FC = () => {
     else if (view.type === 'all-sets' || view.type === 'folder' || view.type === 'set') navigateAllFolders();
     else navigateHome();
   };
-
-  const studiedSetId = status === 'ready' && currentView.type === 'study' ? currentView.setId : null;
-  useEffect(() => {
-    if (!studiedSetId) return;
-    setLastStudiedSetId(studiedSetId);
-    try {
-      localStorage.setItem('flashcard_last_studied_set_id', studiedSetId);
-    } catch {
-      // Study remains available when storage is full or disabled.
-    }
-  }, [studiedSetId]);
 
   const openNewFolderModal = () => setFolderModalState({ isOpen: true });
   const closeFolderModal = () => setFolderModalState({ isOpen: false });
@@ -272,15 +254,9 @@ export const App: React.FC = () => {
 
               {readyView?.type === 'dashboard' && (
                 <DashboardView
-                  lastStudiedSetId={lastStudiedSetId}
                   onNavigateSet={navigateSet}
-                  onNavigateAllSets={navigateAllSets}
-                  onNavigateFolder={navigateFolder}
-                  onNavigateAllFolders={navigateAllFolders}
-                  onStartStudy={(setId) => navigateStudy(setId)}
                   onStartToday={(view) => navigate(viewUrl(view))}
                   onCreateSet={() => navigateEditSet()}
-                  onCreateFolder={openNewFolderModal}
                 />
               )}
 

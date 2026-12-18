@@ -1,10 +1,10 @@
 import React from 'react';
-import { Check, ListChecks, ListTodo, Play, RotateCcw, Sparkles, type LucideIcon } from 'lucide-react';
+import { Check, Play, RotateCcw } from 'lucide-react';
 import {
   REVIEW_BUNDLES,
   TODAY_BUNDLE_LABEL,
   effectiveMemory,
-  liveBundleIds,
+  todayProgress,
   type TodayBundleKind,
   type ViewMode,
 } from '@flashcards/types';
@@ -13,109 +13,150 @@ import { useActiveLibrary } from '../../hooks/useActiveLibrary';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 
-const LOOK: Record<TodayBundleKind, { icon: LucideIcon; tint: string }> = {
-  choice: { icon: ListTodo, tint: 'bg-accent text-primary' },
-  list: { icon: ListChecks, tint: 'bg-success-soft text-success' },
-  new: { icon: Sparkles, tint: 'bg-accent text-primary' },
-};
-
 /** Every bundle starts straight in a quiz: 리스트 고르기 for `list`, 4지선다 for the others. */
 export const todayStart = (bundle: TodayBundleKind): ViewMode => ({ type: 'today-quiz', bundle });
 
-interface BundleCardProps {
+interface Bundle {
   kind: TodayBundleKind;
-  count: number;
+  total: number;
+  /** Cards not answered yet today. */
+  left: number;
   done: boolean;
-  /** Replaces the plain card count. */
-  note?: string;
+}
+
+const QUIZ_NAME: Record<TodayBundleKind, string> = { choice: '4지선다', list: '리스트 고르기', new: '4지선다' };
+
+interface TodayPanelProps {
+  title: string;
+  /** The dark panel is the day's main task. */
+  dark?: boolean;
+  bundles: Bundle[];
+  /** Shown instead of the count when there is nothing to do. */
+  empty: string;
   onStart: (view: ViewMode) => void;
 }
 
-const BundleCard: React.FC<BundleCardProps> = ({ kind, count, done, note, onStart }) => {
-  const { icon: Icon, tint } = LOOK[kind];
+/** One of the two halves of the today tab: how many cards are left, and a button per quiz. */
+const TodayPanel: React.FC<TodayPanelProps> = ({ title, dark = false, bundles, empty, onStart }) => {
+  const total = bundles.reduce((sum, bundle) => sum + bundle.total, 0);
+  const left = bundles.reduce((sum, bundle) => sum + bundle.left, 0);
+  const done = total > 0 && bundles.every((bundle) => bundle.done);
+  const muted = dark ? 'text-hero-muted' : 'text-muted-foreground';
   return (
-    <div className="surface flex flex-col gap-3.5 p-4">
-      <div className="flex items-start gap-3">
-        <span className={cn('flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl', tint)}>
-          <Icon className="h-5 w-5" aria-hidden="true" />
-        </span>
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <h3 className="text-[15px] font-bold leading-[22px]">{TODAY_BUNDLE_LABEL[kind]}</h3>
-          <p className="text-[13px] leading-5 text-muted-foreground">
-            {note ?? `${count}장`}
-          </p>
-        </div>
-        {done && (
-          <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-success-soft px-2.5 py-1 text-xs font-semibold text-success">
-            <Check className="h-3.5 w-3.5" strokeWidth={3} aria-hidden="true" />
-            완료
-          </span>
+    <section
+      aria-label={title}
+      className={cn(
+        'flex flex-col gap-4 rounded-sheet p-5 sm:gap-6 sm:p-8',
+        dark ? 'bg-hero text-hero-foreground' : 'surface'
+      )}
+    >
+      <h2 className="text-xl font-bold tracking-[-0.4px] sm:text-2xl">{title}</h2>
+      <div className="flex flex-1 flex-col gap-2 lg:pt-4">
+        {total === 0 ? (
+          <p className={cn('text-lg leading-7', muted)}>{empty}</p>
+        ) : done ? (
+          <>
+            <p className="flex items-center gap-3 text-4xl font-bold tracking-[-1px] sm:text-5xl">
+              <Check className="h-10 w-10 sm:h-12 sm:w-12" strokeWidth={3} aria-hidden="true" />
+              완료
+            </p>
+            <p className={cn('text-[15px]', muted)}>{total}장을 모두 풀었어요</p>
+          </>
+        ) : (
+          <>
+            <p className="flex items-baseline gap-1.5 font-bold">
+              <span className="text-[72px] leading-none tracking-[-3px] sm:text-[112px] sm:tracking-[-5px] xl:text-[152px] xl:tracking-[-8px]">{left}</span>
+              <span className="text-2xl xl:text-4xl">장</span>
+            </p>
+            <p className={cn('text-[15px]', muted)}>
+              {left < total ? `${total}장 중 ${total - left}장을 풀었어요` : '아직 시작하지 않았어요'}
+            </p>
+          </>
         )}
       </div>
-      <button
-        type="button"
-        onClick={() => onStart(todayStart(kind))}
-        aria-label={`${TODAY_BUNDLE_LABEL[kind]} ${done ? '다시 하기' : '시작'}`}
-        className={cn(
-          'flex min-h-11 items-center justify-center gap-1.5 rounded-control text-[15px] font-bold transition-[opacity,transform] active:scale-[0.98]',
-          done ? 'bg-muted text-foreground hover:opacity-80' : 'bg-primary text-primary-foreground hover:opacity-90'
-        )}
-      >
-        {done ? <RotateCcw className="h-4 w-4" aria-hidden="true" /> : <Play className="h-4 w-4" aria-hidden="true" />}
-        {done ? '다시 하기' : '시작'}
-      </button>
-    </div>
+      {total > 0 && (
+        <div
+          role="progressbar"
+          aria-label={`${title} 진행`}
+          aria-valuemin={0}
+          aria-valuemax={total}
+          aria-valuenow={total - left}
+          className={cn('h-2 shrink-0 overflow-hidden rounded-full', dark ? 'bg-hero-track' : 'bg-muted')}
+        >
+          <div
+            className={cn('h-full rounded-full', dark ? 'bg-hero-bar' : 'bg-primary')}
+            style={{ width: `${((total - left) / total) * 100}%` }}
+          />
+        </div>
+      )}
+      {bundles.length > 0 && (
+        <div className="flex flex-col gap-2.5">
+          {bundles.map(({ kind, ...bundle }) => {
+            const action = bundle.done ? '다시 하기' : bundle.left < bundle.total ? '이어서 하기' : '시작';
+            const Icon = bundle.done ? RotateCcw : Play;
+            return (
+              <button
+                key={kind}
+                type="button"
+                onClick={() => onStart(todayStart(kind))}
+                aria-label={`${TODAY_BUNDLE_LABEL[kind]} ${action}`}
+                className={cn(
+                  'flex min-h-14 items-center sm:min-h-[60px] gap-3 rounded-2xl px-5 text-left text-[17px] font-bold transition-[opacity,transform] hover:opacity-90 active:scale-[0.98]',
+                  dark
+                    ? bundle.done ? 'bg-hero-track text-hero-foreground' : 'bg-hero-foreground text-hero'
+                    : bundle.done ? 'bg-muted text-foreground' : 'bg-primary text-primary-foreground'
+                )}
+              >
+                <span className="min-w-0 flex-1 truncate">
+                  {QUIZ_NAME[kind]} {bundle.done ? bundle.total : bundle.left}장
+                </span>
+                <span className="flex shrink-0 items-center gap-2">
+                  {action}
+                  <Icon className="h-5 w-5" aria-hidden="true" />
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </section>
   );
 };
 
-/** Today's review bundles and suggested new cards on the today tab. */
+/** The whole today tab: today's reviews and today's new cards, filling the screen. */
 export const TodayBundles: React.FC<{ onStart: (view: ViewMode) => void }> = ({ onStart }) => {
   const { picks } = useTodayPicks();
   const { cards } = useActiveLibrary();
+  const grid = 'grid flex-1 gap-4 lg:grid-cols-2 lg:gap-5';
 
   if (!picks)
     return (
-      <div aria-hidden="true" className="grid gap-3 sm:grid-cols-2">
-        {[0, 1].map((i) => <Skeleton key={i} className="h-[132px] rounded-card" />)}
+      <div aria-hidden="true" className={grid}>
+        {[0, 1].map((i) => <Skeleton key={i} className="min-h-[300px] rounded-sheet" />)}
       </div>
     );
-  const reviews = REVIEW_BUNDLES.map((kind) => ({ kind, count: liveBundleIds(picks, kind, cards).length })).filter(
-    (bundle) => bundle.count > 0
-  );
-  const newCount = liveBundleIds(picks, 'new', cards).length;
+  const bundle = (kind: TodayBundleKind): Bundle => ({ kind, ...todayProgress(picks, kind, cards) });
+  const hasCards = ({ total }: Bundle) => total > 0;
 
   return (
-    <>
-      <section aria-label="오늘 복습할 카드" className="flex flex-col gap-3">
-        <h2 className="text-h2">오늘 복습할 카드</h2>
-        {reviews.length ? (
-          <div className="grid gap-3 sm:grid-cols-2">
-            {reviews.map(({ kind, count }) => (
-              <BundleCard key={kind} kind={kind} count={count} done={picks.done.includes(kind)} onStart={onStart} />
-            ))}
-          </div>
-        ) : (
-          <p className="surface p-4 text-[14px] leading-6 text-muted-foreground">
-            {cards.some((card) => effectiveMemory(card) !== undefined)
-              ? '오늘 복습을 모두 마쳤어요'
-              : '퀴즈를 풀면 복습 일정이 생겨요'}
-          </p>
-        )}
-      </section>
-      {newCount > 0 && (
-        <section aria-label="오늘의 새 카드" className="flex flex-col gap-3">
-          <h2 className="text-h2">새로 시작할 카드</h2>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <BundleCard
-              kind="new"
-              count={newCount}
-              note={`${newCount}장 · 4지선다`}
-              done={picks.done.includes('new')}
-              onStart={onStart}
-            />
-          </div>
-        </section>
-      )}
-    </>
+    <div className={grid}>
+      <TodayPanel
+        title="오늘의 복습"
+        dark
+        bundles={REVIEW_BUNDLES.map(bundle).filter(hasCards)}
+        empty={
+          cards.some((card) => effectiveMemory(card) !== undefined)
+            ? '오늘 복습할 카드가 없어요'
+            : '퀴즈를 풀면 복습 일정이 생겨요'
+        }
+        onStart={onStart}
+      />
+      <TodayPanel
+        title="오늘의 새 카드"
+        bundles={[bundle('new')].filter(hasCards)}
+        empty="모든 카드를 한 번씩 풀었어요"
+        onStart={onStart}
+      />
+    </div>
   );
 };
