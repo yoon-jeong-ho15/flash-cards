@@ -75,6 +75,31 @@ export default {
           muted: token("hero-muted"),
           track: token("hero-track"),
           bar: token("hero-bar"),
+          button: {
+            DEFAULT: token("hero-button"),
+            foreground: token("hero-button-foreground"),
+          },
+          shape: {
+            1: token("hero-shape-1"),
+            2: token("hero-shape-2"),
+            3: token("hero-shape-3"),
+          },
+        },
+        fresh: {
+          DEFAULT: token("fresh"),
+          foreground: token("fresh-foreground"),
+          muted: token("fresh-muted"),
+          track: token("fresh-track"),
+          bar: token("fresh-bar"),
+          button: {
+            DEFAULT: token("fresh-button"),
+            foreground: token("fresh-button-foreground"),
+          },
+          shape: {
+            1: token("fresh-shape-1"),
+            2: token("fresh-shape-2"),
+            3: token("fresh-shape-3"),
+          },
         },
       },
       borderColor: {
