@@ -516,6 +516,10 @@ test('study folder offers ordered and random study plus compact per-set setup ac
     assert.deepEqual(destination, { type: 'folder-study', folderId: f.folder, shuffle: false });
     button(tree, '폴더 전체 랜덤 학습').onPress();
     assert.deepEqual(destination, { type: 'folder-study', folderId: f.folder, shuffle: true });
+    button(tree, '폴더 전체 4지선다').onPress();
+    assert.deepEqual(destination, { type: 'folder-quiz', folderId: f.folder, mode: 'choice' });
+    button(tree, '폴더 전체 항목 모두 고르기').onPress();
+    assert.deepEqual(destination, { type: 'folder-quiz', folderId: f.folder, mode: 'list' });
     const list = nodes(tree).find(node => node.type === 'FlatList');
     assert.deepEqual(new Set(list.props.data.map(cardSet => cardSet.id)), new Set([f.first, f.second]));
     const play = nodes(list.props.renderItem({ item: list.props.data[0] })).find(node => node.props?.accessibilityLabel?.startsWith(`${list.props.data[0].title}, 카드`));
@@ -818,6 +822,27 @@ test('set detail shows a recall badge per card, filters by level and never write
       tree = screen.render(props);
       assert.deepEqual(nodes(tree).find(node => node.type === 'FlatList').props.data.map(card => card.id), ids, value);
     }
+  } finally { screen.cleanup(); }
+});
+
+test('a folder quiz asks every card of the folder and returns to it', async () => {
+  const f = await fixture();
+  const screen = screenHarness(f.store, 'Quiz');
+  let exits = 0;
+  const props = { folderId: f.folder, onExit: () => exits++ };
+  try {
+    for (let i = 0; i < 3; i++) {
+      const tree = screen.render(props);
+      assert.ok(text(tree).includes(`문제 ${i + 1}/3`));
+      assert.ok(text(tree).includes('전체 학습'), 'the folder title is shown');
+      nodes(tree).find(node => node.props?.accessibilityRole === 'radio').props.onPress();
+      await tick();
+      button(screen.render(props), i === 2 ? '결과 보기' : '다음 문제').onPress();
+    }
+    const answered = f.store.getState().cards.filter(card => card.memory).map(card => card.id);
+    assert.deepEqual(answered.sort(), [...f.ids].sort(), 'only the folder cards were scored');
+    button(screen.render(props), '폴더로 돌아가기').onPress();
+    assert.equal(exits, 1);
   } finally { screen.cleanup(); }
 });
 

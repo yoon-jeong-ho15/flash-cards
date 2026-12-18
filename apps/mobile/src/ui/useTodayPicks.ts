@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AppState } from 'react-native';
-import { isReviewPicks, markTodayDone, refreshReviewPicks, type ReviewBundleKind, type ReviewPicks } from '@flashcards/types';
+import { isReviewPicks, markTodayDone, refreshReviewPicks, type ReviewPicks, type TodayBundleKind } from '@flashcards/types';
 import { cardListItems } from '../core/content';
 import type { Card } from '../core/types';
 import { store, useStore } from '../platform/runtime';
@@ -10,10 +10,10 @@ import { useActiveLibrary } from './useActiveLibrary';
 const hasListItems = (card: Card) => cardListItems(card).length > 0;
 
 /**
- * Today's review bundles for this account on this device. Null until the store is loaded, so an early,
+ * Today's bundles for this account on this device. Null until the store is loaded, so an early,
  * empty pick is never saved. Checks the date again whenever the app comes back to the foreground.
  */
-export function useTodayPicks(): { picks: ReviewPicks | null; markDone: (kind: ReviewBundleKind, day: string) => void } {
+export function useTodayPicks(): { picks: ReviewPicks | null; markDone: (kind: TodayBundleKind, day: string) => void } {
   const { ready, preferences } = useStore();
   const { cards } = useActiveLibrary();
   // Picks saved by the old bundle kinds are dropped and picked again.
@@ -34,7 +34,7 @@ export function useTodayPicks(): { picks: ReviewPicks | null; markDone: (kind: R
   useEffect(() => {
     if (picks && picks !== saved) void store.setPreferences({ today: picks }).catch(showError);
   }, [picks, saved]);
-  const markDone = useCallback((kind: ReviewBundleKind, day: string) => {
+  const markDone = useCallback((kind: TodayBundleKind, day: string) => {
     const current = store.getState().preferences.today;
     if (!isReviewPicks(current)) return;
     const next = markTodayDone(current, kind, day);

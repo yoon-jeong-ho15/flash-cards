@@ -15,11 +15,14 @@ import { useFinishedOnce, useQuizSource, type TodaySource } from "./useQuizSourc
 /** Multiple-choice test: the card's back is the question, and its front is picked among four. */
 export function Quiz({
   setId,
+  folderId,
   today,
   onExit,
   onFinished,
 }: {
   setId?: string;
+  /** A whole folder; replaces setId. */
+  folderId?: string;
   /** Today's bundle; replaces setId. */
   today?: TodaySource;
   onExit: () => void;
@@ -28,7 +31,7 @@ export function Quiz({
 }) {
   const { colors, s } = useUI();
   const styles = useThemedStyles(createStyles);
-  const { title, own, onlyIds: askIds, backLabel } = useQuizSource(setId, today);
+  const { title, own, onlyIds: askIds, backLabel } = useQuizSource(setId, today, folderId);
   const [questions, setQuestions] = useState<QuizQuestion[]>(() => buildQuiz(own, quizFrontKey, { onlyIds: askIds }));
   const [index, setIndex] = useState(0);
   const [answers, setAnswers] = useState<Record<string, string>>({});
@@ -67,7 +70,7 @@ export function Quiz({
   useFinishedOnce(finished && live.length > 0, onFinished);
 
   if (title === undefined)
-    return <NoticeDialog title="세트를 찾을 수 없어요" buttons={[{ text: "테스트 나가기", onPress: onExit }]} />;
+    return <NoticeDialog title="테스트할 자료를 찾을 수 없어요" buttons={[{ text: "테스트 나가기", onPress: onExit }]} />;
   if (!canBuildQuiz(own, quizFrontKey) || !live.length)
     return (
       <NoticeDialog

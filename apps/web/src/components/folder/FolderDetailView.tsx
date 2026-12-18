@@ -13,15 +13,18 @@ import { ActionMenu } from '../common/ActionMenu';
 import { SortSelect } from '../common/SortSelect';
 import { Input } from '@/components/ui/input';
 import { plainText, sortSets } from '@flashcards/shared';
-import { Archive, ArchiveRestore, Edit3, Folder, Play, Plus, Search, Trash2 } from 'lucide-react';
+import { Archive, ArchiveRestore, Edit3, Folder, ListChecks, Play, Plus, Search, Trash2 } from 'lucide-react';
 import { showConfirm } from '../../lib/dialog';
-import { RECALL_LEVEL_LABEL, recallTally, setMatchesRecall, tallyRecallBySet, type RecallFilter } from '@flashcards/types';
+import { QuizModeModal } from '../study/QuizModeModal';
+import { cardListItems, quizFrontKey } from '../../utils/search';
+import { RECALL_LEVEL_LABEL, canBuildListQuiz, canBuildQuiz, recallTally, setMatchesRecall, tallyRecallBySet, type QuizMode, type RecallFilter } from '@flashcards/types';
 import { useScreenNow } from '../../hooks/useScreenNow';
 
 interface FolderDetailViewProps {
   folderId: string;
   onNavigateSet: (setId: string) => void;
   onStartFolderStudy: (folderId: string) => void;
+  onStartFolderQuiz: (folderId: string, mode: QuizMode) => void;
   onCreateSetInFolder: (folderId: string) => void;
   onBack: () => void;
 }
@@ -30,6 +33,7 @@ export const FolderDetailView: React.FC<FolderDetailViewProps> = ({
   folderId,
   onNavigateSet,
   onStartFolderStudy,
+  onStartFolderQuiz,
   onCreateSetInFolder,
   onBack,
 }) => {
@@ -53,10 +57,13 @@ export const FolderDetailView: React.FC<FolderDetailViewProps> = ({
     () => sets.filter((s) => s.folderId === folderId),
     [sets, folderId]
   );
-  const folderCardsCount = useMemo(
-    () => selectFolderCards({ sets, cards }, folderId).length,
-    [sets, cards, folderId]
+  const folderCards = useMemo(() => selectFolderCards({ sets, cards }, folderId), [sets, cards, folderId]);
+  const folderCardsCount = folderCards.length;
+  const quizModes = useMemo<Record<QuizMode, boolean>>(
+    () => ({ choice: canBuildQuiz(folderCards, quizFrontKey), list: canBuildListQuiz(folderCards, cardListItems) }),
+    [folderCards]
   );
+  const [choosingQuiz, setChoosingQuiz] = useState(false);
 
   const [sortBy, handleSortChange] = useSetSortPreference('flashcard_folder_set_sort');
 
@@ -125,7 +132,7 @@ export const FolderDetailView: React.FC<FolderDetailViewProps> = ({
           <p className="text-caption">
             학습 세트 {folderSets.length}개 · 전체 카드 {folderCardsCount}장
           </p>
-          <div className="mt-1.5">
+          <div className="mt-1.5 flex flex-wrap gap-2">
             <Button
               variant="secondary"
               onClick={() => onStartFolderStudy(folder.id)}
@@ -133,6 +140,14 @@ export const FolderDetailView: React.FC<FolderDetailViewProps> = ({
               leftIcon={<Play className="h-[18px] w-[18px]" />}
             >
               폴더 전체 학습
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={() => setChoosingQuiz(true)}
+              disabled={!quizModes.choice && !quizModes.list}
+              leftIcon={<ListChecks className="h-[18px] w-[18px]" />}
+            >
+              폴더 전체 테스트
             </Button>
           </div>
         </div>
@@ -235,6 +250,17 @@ export const FolderDetailView: React.FC<FolderDetailViewProps> = ({
             );
           })}
         </div>
+      )}
+      {choosingQuiz && (
+        <QuizModeModal
+          title={`${folder.title} · 카드 ${folderCardsCount}장`}
+          available={quizModes}
+          onClose={() => setChoosingQuiz(false)}
+          onChoose={(mode) => {
+            setChoosingQuiz(false);
+            onStartFolderQuiz(folder.id, mode);
+          }}
+        />
       )}
       {showEditModal && (
         <FolderModal folderId={folder.id} onClose={() => setShowEditModal(false)} />

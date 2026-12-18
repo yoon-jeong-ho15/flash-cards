@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from 'react';
-import { activeLibrary, startTodaySession, type ReviewBundleKind, type TodaySessionIds } from '@flashcards/types';
+import { activeLibrary, startTodaySession, type TodayBundleKind, type TodaySessionIds } from '@flashcards/types';
 import { store } from '../platform/runtime';
 import { NoticeDialog } from './kit';
 import { ListQuiz } from './ListQuiz';
@@ -13,11 +13,11 @@ const activeCards = () => {
 };
 
 /**
- * Runs one of today's review bundles on the existing quiz screens: 4지선다 for `choice`, 리스트 고르기 for `list`.
+ * Runs one of today's bundles on the existing quiz screens: 리스트 고르기 for `list`, 4지선다 for the others.
  * The day and card ids are fixed when the screen opens, so a session finished after midnight never marks
  * the new day's bundle done.
  */
-export function TodaySession({ bundle, onExit }: { bundle: ReviewBundleKind; onExit: () => void }) {
+export function TodaySession({ bundle, onExit }: { bundle: TodayBundleKind; onExit: () => void }) {
   const { picks, markDone } = useTodayPicks();
   const [session, setSession] = useState<TodaySessionIds | null>(null);
   if (picks && !session) setSession(startTodaySession(picks, bundle, activeCards()));

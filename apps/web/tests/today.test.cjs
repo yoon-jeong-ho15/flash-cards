@@ -7,6 +7,7 @@ const {
   localDay,
   isReviewPicks,
   markTodayDone,
+  pickNewCards,
   pickReviewBundles,
   refreshReviewPicks,
   startTodaySession,
@@ -66,7 +67,7 @@ test('cards in archived folders stay out of today picks', () => {
     cards: [overdue('a'), { ...overdue('b'), setId: 's2' }],
   }));
   const { picks } = h.render();
-  same(picks.bundles, { choice: ['a'], list: [] });
+  same(picks.bundles, { choice: ['a'], list: [], new: [] });
 });
 
 test('today picks are stored per account and ignore broken or old data', () => {
@@ -96,7 +97,7 @@ test('useTodayPicks waits for initial sync', () => {
   state.isInitialSyncComplete = true;
   const { picks } = h.render();
   assert.equal(picks.day, localDay(Date.now()));
-  same(picks.bundles, { choice: ['a'], list: [] });
+  same(picks.bundles, { choice: ['a'], list: [], new: ['n'] });
   same(h.loadTodayPicks('u1'), picks);
 });
 
@@ -185,18 +186,18 @@ test('legacy-only cards are due from their seeded date', () => {
 test('refreshReviewPicks keeps the day and fills only empty bundles', () => {
   const day = localDay(RNOW);
   const cards = [rcard('a', mem(RNOW - DAY)), rcard('b', mem(RNOW - DAY)), rcard('S', mem(RNOW - DAY, 30))];
-  const saved = { day, bundles: { choice: ['a'], list: [] }, done: [] };
+  const saved = { day, bundles: { choice: ['a'], list: [], new: [] }, done: [] };
   const next = refreshReviewPicks(saved, cards, has, RNOW);
   assert.deepEqual(next.bundles.choice, ['a']);
   assert.deepEqual(next.bundles.list, ['S']);
 
-  const doneSaved = { day, bundles: { choice: ['a'], list: [] }, done: ['list'] };
+  const doneSaved = { day, bundles: { choice: ['a'], list: [], new: [] }, done: ['list'] };
   assert.equal(refreshReviewPicks(doneSaved, cards, has, RNOW), doneSaved);
 
-  const stale = { day: '2027-01-09', bundles: { choice: ['zzz'], list: [] }, done: ['choice'] };
+  const stale = { day: '2027-01-09', bundles: { choice: ['zzz'], list: [], new: [] }, done: ['choice'] };
   const fresh = refreshReviewPicks(stale, cards, has, RNOW);
   assert.equal(fresh.day, day);
-  assert.deepEqual(fresh.bundles, { choice: ['a', 'b'], list: ['S'] });
+  assert.deepEqual(fresh.bundles, { choice: ['a', 'b'], list: ['S'], new: [] });
   assert.deepEqual(fresh.done, []);
 });
 
@@ -210,9 +211,77 @@ test('isReviewPicks accepts only the current bundle kinds', () => {
 
 test('refreshReviewPicks does not refill a bundle whose picked card was deleted', () => {
   const day = localDay(RNOW);
-  const saved = { day, bundles: { choice: ['gone'], list: [] }, done: [] };
+  const saved = { day, bundles: { choice: ['gone'], list: [], new: [] }, done: [] };
   const cards = [rcard('b', mem(RNOW - DAY))];
   assert.equal(refreshReviewPicks(saved, cards, has, RNOW), saved);
+});
+
+const dueCards = (n, prefix, stability) =>
+  Array.from({ length: n }, (_, i) => rcard(`${prefix}${i}`, mem(RNOW - (100 - i) * HOUR, stability)));
+
+test('today picks at most 50 cards across both bundles, earliest due first', () => {
+  const picks = pickReviewBundles([...dueCards(40, 'c'), ...dueCards(40, 'L', 30)], has, RNOW);
+  assert.deepEqual(picks.choice, Array.from({ length: 25 }, (_, i) => `c${i}`));
+  assert.deepEqual(picks.list, Array.from({ length: 25 }, (_, i) => `L${i}`));
+});
+
+test('filling an empty bundle later stays within 50 cards for the day', () => {
+  const day = localDay(RNOW);
+  const choice = dueCards(48, 'c');
+  const cards = [...choice, ...dueCards(5, 'L', 30)];
+  const saved = { day, bundles: { choice: ids(choice), list: [], new: [] }, done: ['choice'] };
+  assert.deepEqual(refreshReviewPicks(saved, cards, has, RNOW).bundles.list, ['L0', 'L1']);
+
+  const full = { day, bundles: { choice: ids(dueCards(50, 'c')), list: [], new: [] }, done: ['choice'] };
+  assert.equal(refreshReviewPicks(full, cards, has, RNOW), full);
+});
+
+test("a same-day pick saved before the daily limit is picked again unless a bundle is finished", () => {
+  const day = localDay(RNOW);
+  const cards = dueCards(80, 'c');
+  const saved = { day, bundles: { choice: ids(cards), list: [], new: [] }, done: [] };
+  assert.deepEqual(refreshReviewPicks(saved, cards, has, RNOW).bundles.choice, ids(cards.slice(0, 50)));
+  const finished = { ...saved, done: ['choice'] };
+  assert.equal(refreshReviewPicks(finished, cards, has, RNOW), finished);
+});
+
+// ---- today's new cards ----
+const freshCards = (n) => Array.from({ length: n }, (_, i) => rcard(`n${i}`, undefined));
+
+test("today's new cards are 10 random cards without memory, the same on every device that day", () => {
+  const cards = [...freshCards(200), ...dueCards(5, 'c'), { id: 'legacy', setId: 's1', familiarity: 16 }];
+  const picked = pickNewCards(cards, '2027-01-10');
+  assert.equal(picked.length, 10);
+  assert.ok(picked.every((id) => id.startsWith('n')));
+  assert.deepEqual(pickNewCards([...cards].reverse(), '2027-01-10'), picked);
+  assert.notDeepEqual(pickNewCards(cards, '2027-01-11'), picked);
+  assert.deepEqual(pickNewCards(freshCards(3), '2027-01-10').sort(), ['n0', 'n1', 'n2']);
+});
+
+test("today's new cards stay fixed for the day after they are answered", () => {
+  const cards = freshCards(30);
+  const picks = refreshReviewPicks(undefined, cards, has, RNOW);
+  assert.equal(picks.bundles.new.length, 10);
+  const answered = cards.map((card) => (picks.bundles.new.includes(card.id) ? { ...card, memory: mem(END + 3 * DAY) } : card));
+  assert.equal(refreshReviewPicks(picks, answered, has, RNOW), picks);
+});
+
+test('a same-day pick saved without new cards gets them and keeps its reviews', () => {
+  const saved = { day: localDay(RNOW), bundles: { choice: ['a'], list: ['S'] }, done: ['choice'] };
+  assert.equal(isReviewPicks(saved), true);
+  const next = refreshReviewPicks(saved, [rcard('a', mem(RNOW - DAY)), ...freshCards(12)], has, RNOW);
+  assert.deepEqual(next.bundles.choice, ['a']);
+  assert.deepEqual(next.done, ['choice']);
+  assert.equal(next.bundles.new.length, 10);
+});
+
+test('picking reviews again over the limit keeps the new cards and their finish', () => {
+  const cards = dueCards(80, 'c');
+  const saved = { day: localDay(RNOW), bundles: { choice: ids(cards), list: [], new: ['n1'] }, done: ['new'] };
+  const next = refreshReviewPicks(saved, cards, has, RNOW);
+  assert.equal(next.bundles.choice.length, 50);
+  assert.deepEqual(next.bundles.new, ['n1']);
+  assert.deepEqual(next.done, ['new']);
 });
 
 test('useScreenNow keeps one value across renders and moves on when the page is visible again', () => {

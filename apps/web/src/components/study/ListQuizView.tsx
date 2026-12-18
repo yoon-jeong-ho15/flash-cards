@@ -23,6 +23,8 @@ import { cn } from '@/lib/utils';
 
 interface ListQuizViewProps {
   setId?: string;
+  /** A whole folder; replaces setId. */
+  folderId?: string;
   /** Today's bundle; replaces setId. */
   today?: TodaySource;
   onExit: () => void;
@@ -33,8 +35,8 @@ interface ListQuizViewProps {
 const source = { items: cardListItems, frontKey: quizFrontKey };
 
 /** "Pick every item" test: the card's front and how many items its back lists; pick them all among about fifteen. */
-export const ListQuizView: React.FC<ListQuizViewProps> = ({ setId, today, onExit, onFinished }) => {
-  const { title, cards, onlyIds: askIds, backLabel } = useQuizSource(setId, today);
+export const ListQuizView: React.FC<ListQuizViewProps> = ({ setId, folderId, today, onExit, onFinished }) => {
+  const { title, cards, onlyIds: askIds, backLabel } = useQuizSource(setId, today, folderId);
   const [questions, setQuestions] = useState<ListQuizQuestion[]>(() => buildListQuiz(cards, source, { onlyIds: askIds }));
   const [index, setIndex] = useState(0);
   const [picked, setPicked] = useState<number[]>([]);
@@ -108,7 +110,7 @@ export const ListQuizView: React.FC<ListQuizViewProps> = ({ setId, today, onExit
   if (title === undefined)
     return (
       <div className="page-container">
-        <EmptyState title="학습 세트를 찾을 수 없어요" action={<Button onClick={onExit}>돌아가기</Button>} />
+        <EmptyState title="테스트할 자료를 찾을 수 없어요" action={<Button onClick={onExit}>돌아가기</Button>} />
       </div>
     );
   if (!canBuildListQuiz(cards, cardListItems) || !live.length)

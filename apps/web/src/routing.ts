@@ -1,5 +1,5 @@
 import { matchRoutes } from 'react-router';
-import { isReviewBundleKind } from '@flashcards/types';
+import { isTodayBundleKind } from '@flashcards/types';
 import type { ViewMode } from './types';
 import type { FlashcardStoreState } from './store/types';
 
@@ -9,6 +9,7 @@ const routes = [
   { path: '/folders', id: 'all-folders' },
   { path: '/folders/:folderId', id: 'folder' },
   { path: '/folders/:folderId/study', id: 'folder-study' },
+  { path: '/folders/:folderId/quiz', id: 'folder-quiz' },
   { path: '/sets', id: 'all-sets' },
   { path: '/sets/new', id: 'new-set' },
   { path: '/sets/:setId', id: 'set' },
@@ -32,13 +33,14 @@ export function resolveView(pathname: string, search = ''): ViewMode | null {
     case 'all-sets': return { type: 'all-sets' };
     case 'folder': return { type: 'folder', folderId: folderId! };
     case 'folder-study': return { type: 'folder-study', folderId: folderId! };
+    case 'folder-quiz': return { type: 'folder-quiz', folderId: folderId!, mode: query.get('mode') === 'list' ? 'list' : 'choice' };
     case 'set': return { type: 'set', setId: setId!, focusCardId: query.get('cardId') || undefined };
     case 'new-set': return { type: 'edit-set', folderId: query.get('folderId') || undefined };
     case 'edit-set': return { type: 'edit-set', setId: setId!, focusCardId: query.get('cardId') || undefined };
     case 'study': return { type: 'study', setId: setId!, onlyDifficult: query.get('onlyDifficult') === '1', shuffle: query.get('shuffle') === '1' };
     case 'quiz': return { type: 'quiz', setId: setId!, mode: query.get('mode') === 'list' ? 'list' : undefined };
     case 'today-quiz':
-      return isReviewBundleKind(bundle) ? { type: 'today-quiz', bundle } : null;
+      return isTodayBundleKind(bundle) ? { type: 'today-quiz', bundle } : null;
     default: return null;
   }
 }
@@ -53,6 +55,10 @@ export function viewUrl(view: ViewMode): string {
     case 'all-sets': return '/sets';
     case 'folder': return `/folders/${encodeURIComponent(view.folderId)}`;
     case 'folder-study': return `/folders/${encodeURIComponent(view.folderId)}/study`;
+    case 'folder-quiz':
+      path = `/folders/${encodeURIComponent(view.folderId)}/quiz`;
+      if (view.mode === 'list') query.set('mode', 'list');
+      break;
     case 'set':
       path = `/sets/${encodeURIComponent(view.setId)}`;
       if (view.focusCardId) query.set('cardId', view.focusCardId);

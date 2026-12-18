@@ -149,7 +149,7 @@ export const App: React.FC = () => {
       view.type === 'set' || view.type === 'edit-set'
         ? useFlashcardStore.getState().sets.find((item) => item.id === view.setId)?.folderId
         : undefined;
-    if (view.type === 'folder-study') navigateFolder(view.folderId);
+    if (view.type === 'folder-study' || view.type === 'folder-quiz') navigateFolder(view.folderId);
     else if ((view.type === 'study' || view.type === 'quiz' || view.type === 'edit-set') && view.setId) navigateSet(view.setId);
     else if (parentFolder) navigateFolder(parentFolder);
     else if (view.type === 'all-sets' || view.type === 'folder' || view.type === 'set') navigateAllFolders();
@@ -175,6 +175,7 @@ export const App: React.FC = () => {
   const immersive =
     readyView?.type === 'study' ||
     readyView?.type === 'folder-study' ||
+    readyView?.type === 'folder-quiz' ||
     readyView?.type === 'quiz' ||
     readyView?.type === 'today-quiz';
   const showNavbar = !immersive && readyView?.type !== 'edit-set';
@@ -308,6 +309,7 @@ export const App: React.FC = () => {
                   onStartFolderStudy={(folderId) =>
                     navigate(viewUrl({ type: 'folder-study', folderId }))
                   }
+                  onStartFolderQuiz={(folderId, mode) => navigate(viewUrl({ type: 'folder-quiz', folderId, mode }))}
                   onBack={navigateAllFolders}
                 />
               )}
@@ -370,6 +372,22 @@ export const App: React.FC = () => {
                   key={`${location.pathname}:${location.search}`}
                   setId={readyView.setId}
                   onExit={() => navigateSet(readyView.setId)}
+                />
+              )}
+
+              {readyView?.type === 'folder-quiz' && readyView.mode === 'list' && (
+                <ListQuizView
+                  key={`${location.pathname}:${location.search}`}
+                  folderId={readyView.folderId}
+                  onExit={() => navigateFolder(readyView.folderId)}
+                />
+              )}
+
+              {readyView?.type === 'folder-quiz' && readyView.mode === 'choice' && (
+                <QuizView
+                  key={`${location.pathname}:${location.search}`}
+                  folderId={readyView.folderId}
+                  onExit={() => navigateFolder(readyView.folderId)}
                 />
               )}
 
