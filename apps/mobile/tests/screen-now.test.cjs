@@ -81,8 +81,8 @@ test('useTodayPicks discards an old-shape preferences.today and picks again', as
   };
   const { useTodayPicks } = compile(await bundle('ui/useTodayPicks.ts'));
   const { picks } = render(() => useTodayPicks());
-  assert.deepEqual(JSON.parse(JSON.stringify(picks.bundles)), { choice: ['a'], list: [] });
+  assert.deepEqual(JSON.parse(JSON.stringify(picks.bundles)), { choice: ['a'], list: [], new: [] });
   assert.deepEqual(picks.done, []);
   assert.equal(saves.length, 1);
-  assert.deepEqual(JSON.parse(JSON.stringify(saves[0].today.bundles)), { choice: ['a'], list: [] });
+  assert.deepEqual(JSON.parse(JSON.stringify(saves[0].today.bundles)), { choice: ['a'], list: [], new: [] });
 });

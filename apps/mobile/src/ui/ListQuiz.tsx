@@ -26,11 +26,14 @@ const source = { items: cardListItems, frontKey: quizFrontKey };
 /** "Pick every item" test: the card's front and how many items its back lists; pick them all among about fifteen. */
 export function ListQuiz({
   setId,
+  folderId,
   today,
   onExit,
   onFinished,
 }: {
   setId?: string;
+  /** A whole folder; replaces setId. */
+  folderId?: string;
   /** Today's bundle; replaces setId. */
   today?: TodaySource;
   onExit: () => void;
@@ -39,7 +42,7 @@ export function ListQuiz({
 }) {
   const { colors, s } = useUI();
   const styles = useThemedStyles(createStyles);
-  const { title, own, onlyIds: askIds, backLabel } = useQuizSource(setId, today);
+  const { title, own, onlyIds: askIds, backLabel } = useQuizSource(setId, today, folderId);
   const [questions, setQuestions] = useState<ListQuizQuestion[]>(() => buildListQuiz(own, source, { onlyIds: askIds }));
   const [index, setIndex] = useState(0);
   const [picked, setPicked] = useState<number[]>([]);
@@ -93,7 +96,7 @@ export function ListQuiz({
   useFinishedOnce(finished && live.length > 0, onFinished);
 
   if (title === undefined)
-    return <NoticeDialog title="세트를 찾을 수 없어요" buttons={[{ text: "테스트 나가기", onPress: onExit }]} />;
+    return <NoticeDialog title="테스트할 자료를 찾을 수 없어요" buttons={[{ text: "테스트 나가기", onPress: onExit }]} />;
   if (!canBuildListQuiz(own, cardListItems) || !live.length)
     return (
       <NoticeDialog

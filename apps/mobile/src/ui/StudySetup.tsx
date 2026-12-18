@@ -4,9 +4,10 @@ import { StudyOrderModal } from './StudyOrderModal';
 import { useCollectionGrid } from './useCollectionGrid';
 import { useUI } from './theme';
 import { Text } from './Typography';
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { FlatList, Pressable, ScrollView, View } from 'react-native';
-import { folderCards, sortSets, tallyOf } from "../core/content";
+import { canBuildListQuiz, canBuildQuiz, type QuizMode } from "@flashcards/types";
+import { cardListItems, folderCards, quizFrontKey, sortSets, tallyOf } from "../core/content";
 import { useSetTallies } from "./useSetTallies";
 import { useStore } from "../platform/runtime";
 import { Button, Empty, NoticeDialog } from "./kit";
@@ -32,7 +33,12 @@ export function StudyFolder({
     state.sets.filter((cardSet) => cardSet.folderId === folderId),
     state.preferences.folderSetSort || "date-desc",
   );
-  const count = folderCards(state.cards, state.sets, folderId).length;
+  const cards = useMemo(() => folderCards(state.cards, state.sets, folderId), [state.cards, state.sets, folderId]);
+  const count = cards.length;
+  const quizModes = useMemo<Record<QuizMode, boolean>>(
+    () => ({ choice: canBuildQuiz(cards, quizFrontKey), list: canBuildListQuiz(cards, cardListItems) }),
+    [cards],
+  );
   const selectedSet = sets.find((cardSet) => cardSet.id === selectedSetId);
   if (!folder)
     return (
@@ -79,6 +85,20 @@ export function StudyFolder({
                 onPress={() =>
                   nav.go({ type: "folder-study", folderId, shuffle: true })
                 }
+              />
+              <Button
+                title="폴더 전체 4지선다"
+                icon="listChecks"
+                tone="secondary"
+                disabled={!quizModes.choice}
+                onPress={() => nav.go({ type: "folder-quiz", folderId, mode: "choice" })}
+              />
+              <Button
+                title="폴더 전체 항목 모두 고르기"
+                icon="listTodo"
+                tone="secondary"
+                disabled={!quizModes.list}
+                onPress={() => nav.go({ type: "folder-quiz", folderId, mode: "list" })}
               />
             </View>
             <View style={[s.row, { justifyContent: 'space-between', flexWrap: 'nowrap' }]}>

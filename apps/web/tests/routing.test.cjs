@@ -25,6 +25,9 @@ test('all screen URLs round-trip IDs, focused cards and study options', () => {
     { type: 'quiz', setId: 's1', mode: 'list' },
     { type: 'today-quiz', bundle: 'choice' },
     { type: 'today-quiz', bundle: 'list' },
+    { type: 'today-quiz', bundle: 'new' },
+    { type: 'folder-quiz', folderId: 'folder 한글', mode: 'choice' },
+    { type: 'folder-quiz', folderId: 'f1', mode: 'list' },
   ];
   for (const view of views) {
     const url = new URL(h.viewUrl(view), 'https://example.test');

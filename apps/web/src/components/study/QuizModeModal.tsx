@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils';
 
 interface QuizModeModalProps {
   title: string;
-  /** Which kinds of test this set can make; a kind it can't is shown with the reason. */
+  /** Which kinds of test these cards can make; a kind it can't is shown with the reason. */
   available: Record<QuizMode, boolean>;
   onClose: () => void;
   onChoose: (mode: QuizMode) => void;

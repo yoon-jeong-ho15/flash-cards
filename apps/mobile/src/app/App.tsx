@@ -208,6 +208,14 @@ function FolderStudyScreen({ route, navigation }: NativeStackScreenProps<StackPa
     <Study folderId={route.params.folderId} shuffle={route.params.shuffle ?? true} onExit={() => navigation.goBack()} />
   </Frame>;
 }
+function FolderQuizScreen({ route, navigation }: NativeStackScreenProps<StackParams, 'folder-quiz'>) {
+  const { colors } = useUI();
+  const { folderId, mode } = route.params;
+  const exit = () => navigation.goBack();
+  return <Frame edges={['top', 'bottom', 'left', 'right']} background={colors.studyBg} immersive>
+    {mode === 'list' ? <ListQuiz folderId={folderId} onExit={exit} /> : <Quiz folderId={folderId} onExit={exit} />}
+  </Frame>;
+}
 function TodayQuizScreen({ route, navigation }: NativeStackScreenProps<StackParams, 'today-quiz'>) {
   const { colors } = useUI();
   return <Frame edges={['top', 'bottom', 'left', 'right']} background={colors.studyBg} immersive>
@@ -274,6 +282,7 @@ function Workspace() {
       <Stack.Screen name="study" component={StudyScreen} options={{ headerShown: false, gestureEnabled: false, animation: 'fade_from_bottom' }} />
       <Stack.Screen name="quiz" component={QuizScreen} options={{ headerShown: false, gestureEnabled: false, animation: 'fade_from_bottom' }} />
       <Stack.Screen name="folder-study" component={FolderStudyScreen} options={{ headerShown: false, gestureEnabled: false, animation: 'fade_from_bottom' }} />
+      <Stack.Screen name="folder-quiz" component={FolderQuizScreen} options={{ headerShown: false, gestureEnabled: false, animation: 'fade_from_bottom' }} />
       <Stack.Screen name="today-quiz" component={TodayQuizScreen} options={{ headerShown: false, gestureEnabled: false, animation: 'fade_from_bottom' }} />
     </Stack.Navigator>
   </NavigationContainer>;
