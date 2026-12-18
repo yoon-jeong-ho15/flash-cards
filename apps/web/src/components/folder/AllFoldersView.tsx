@@ -5,6 +5,7 @@ import { indexCards } from '../../store/cardSelectors';
 import { averageFamiliarity } from '@flashcards/types';
 import React, { useMemo } from 'react';
 import { useFlashcardStore } from '../../store/useFlashcardStore';
+import { useActiveLibrary } from '../../hooks/useActiveLibrary';
 import { FolderCard } from './FolderCard';
 import { SetCard } from '../set/SetCard';
 import { EmptyState } from '../common/EmptyState';
@@ -29,9 +30,7 @@ export const AllFoldersView: React.FC<AllFoldersViewProps> = ({
   onCreateSet,
   onNavigateAllSets,
 }) => {
-  const folders = useFlashcardStore((state) => state.folders);
-  const sets = useFlashcardStore((state) => state.sets);
-  const cards = useFlashcardStore((state) => state.cards);
+  const { folders, sets, cards } = useActiveLibrary();
   const { collectionClassName } = useCollectionLayout();
   const [folderSort, setFolderSort] = useSetSortPreference('flashcard_folder_sort');
   const [setSort] = useSetSortPreference('flashcard_all_sets_sort');

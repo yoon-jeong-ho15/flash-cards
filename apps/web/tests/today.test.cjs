@@ -146,9 +146,19 @@ function todayHook(state) {
   return { ...h, ...storage, render: () => renderer.render(() => useTodayPicks()) };
 }
 const signedIn = (extra = {}) => ({
-  isAuthInitialized: true, isInitialSyncComplete: true, user: { uid: 'u1' },
+  isAuthInitialized: true, isInitialSyncComplete: true, user: { uid: 'u1' }, folders: [],
   sets: [{ id: 's1', title: 's', createdAt: 1, updatedAt: 1 }],
   cards: [card('a', 10), card('n', undefined)], ...extra,
+});
+
+test('cards in archived folders stay out of today picks', () => {
+  const h = todayHook(signedIn({
+    folders: [{ id: 'f1', title: 'f', createdAt: 1, archivedAt: 2 }],
+    sets: [{ id: 's1', title: 's', createdAt: 1, updatedAt: 1 }, { id: 's2', folderId: 'f1', title: 'hidden', createdAt: 1, updatedAt: 1 }],
+    cards: [card('a', 10), { ...card('b', 10), setId: 's2' }],
+  }));
+  const { picks } = h.render();
+  same(picks.bundles.weak, ['a']);
 });
 
 test('today picks are stored per account and ignore broken data', () => {

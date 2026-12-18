@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { markTodayDone, refreshTodayPicks, type Card, type TodayBundleKind, type TodayPicks } from '@flashcards/types';
 import { useFlashcardStore } from '../store/useFlashcardStore';
+import { useActiveLibrary } from './useActiveLibrary';
 import { loadTodayPicks, saveTodayPicks } from '../services/todayStorage';
 import { cardListItems } from '../utils/search';
 
@@ -13,8 +14,7 @@ const hasListItems = (card: Card) => cardListItems(card).length > 0;
 export function useTodayPicks(): { picks: TodayPicks | null; markDone: (kind: TodayBundleKind, day: string) => void } {
   const ready = useFlashcardStore((state) => state.isAuthInitialized && (!state.user || state.isInitialSyncComplete));
   const uid = useFlashcardStore((state) => state.user?.uid);
-  const cards = useFlashcardStore((state) => state.cards);
-  const sets = useFlashcardStore((state) => state.sets);
+  const { cards, sets } = useActiveLibrary();
   const [picks, setPicks] = useState<TodayPicks | null>(null);
   const [visibleAt, setVisibleAt] = useState(0);
 

@@ -143,6 +143,23 @@ test('folder deletion queues set detachment and cascading deletes', async () => 
   assert.equal(h.store.getState().pendingSync.cardIds.length, 0);
 });
 
+test('archiving a folder keeps its sets and cards and queues the folder; restoring clears the mark', async () => {
+  const h = createHarness();
+  h.store.getState().setUser({ uid: 'a' });
+  const folderId = await h.store.getState().addFolder('folder');
+  const setId = await h.store.getState().addSet({ title: 'set', folderId }, [seed.card]);
+  await h.store.getState().flushPendingSync();
+  h.navigator.onLine = false;
+  await h.store.getState().setFolderArchived(folderId, true);
+  assert.equal(typeof h.store.getState().folders[0].archivedAt, 'number');
+  assert.equal(h.store.getState().sets[0].id, setId);
+  assert.equal(h.store.getState().sets[0].folderId, folderId);
+  assert.equal(h.store.getState().cards.length, 1);
+  assert.ok(h.store.getState().pendingSync.folderIds.includes(folderId));
+  await h.store.getState().setFolderArchived(folderId, false);
+  assert.equal('archivedAt' in h.store.getState().folders[0], false);
+});
+
 test('an edit during a write is sent again, with one writer at a time', async () => {
   const gate = deferred(); const sent = []; let concurrent = 0; let maximum = 0;
   const h = createHarness({ commitChanges: async snapshot => {

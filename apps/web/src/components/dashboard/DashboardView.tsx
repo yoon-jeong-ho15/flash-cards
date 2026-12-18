@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { EMPTY_SET_TALLY, averageFamiliarity, familiarityLevel, tallyBySet, type SetTally } from '@flashcards/types';
 import { Play, Plus, RotateCcw } from 'lucide-react';
 import { useFlashcardStore } from '../../store/useFlashcardStore';
+import { useActiveLibrary } from '../../hooks/useActiveLibrary';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import { SetCover } from '../common/Cover';
@@ -46,8 +47,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onStartStudy,
   onStartToday,
 }) => {
-  const sets = useFlashcardStore((state) => state.sets);
-  const cards = useFlashcardStore((state) => state.cards);
+  const { sets, cards } = useActiveLibrary();
   const user = useFlashcardStore((state) => state.user);
   const addSet = useFlashcardStore((state) => state.addSet);
   const [creatingSample, setCreatingSample] = useState(false);

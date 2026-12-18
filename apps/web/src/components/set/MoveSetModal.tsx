@@ -16,7 +16,8 @@ export const MoveSetModal: React.FC<MoveSetModalProps> = ({
   currentFolderId,
   onClose,
 }) => {
-  const folders = useFlashcardStore(state => state.folders);
+  const allFolders = useFlashcardStore(state => state.folders);
+  const folders = allFolders.filter(f => !f.archivedAt || f.id === currentFolderId);
   const moveSet = useFlashcardStore(state => state.moveSet);
   const [selectedFolderId, setSelectedFolderId] = useState<string | null>(currentFolderId || null);
 

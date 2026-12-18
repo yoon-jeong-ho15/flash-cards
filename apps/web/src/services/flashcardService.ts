@@ -260,6 +260,7 @@ export const flashcardService = {
             title: data.title || '',
             description: data.description || undefined,
             createdAt: Number(data.createdAt || 0),
+            archivedAt: typeof data.archivedAt === 'number' ? data.archivedAt : undefined,
           };
         })
         .sort((a, b) => b.createdAt - a.createdAt);
@@ -339,6 +340,7 @@ export const flashcardService = {
         title: folder.title,
         description: folder.description || null,
         createdAt: folder.createdAt,
+        archivedAt: folder.archivedAt ?? null,
       },
       { merge: true }
     );
@@ -359,6 +361,7 @@ export const flashcardService = {
           title: f.title,
           description: f.description || null,
           createdAt: f.createdAt,
+          archivedAt: f.archivedAt ?? null,
         },
         { merge: true }
       );

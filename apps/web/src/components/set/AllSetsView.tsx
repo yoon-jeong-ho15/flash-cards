@@ -4,6 +4,7 @@ import { useSetSortPreference } from '../../hooks/useSetSortPreference';
 import { indexCards } from '../../store/cardSelectors';
 import React, { useState, useMemo, useDeferredValue } from 'react';
 import { useFlashcardStore } from '../../store/useFlashcardStore';
+import { useActiveLibrary } from '../../hooks/useActiveLibrary';
 import { SetCard } from './SetCard';
 import { EmptyState } from '../common/EmptyState';
 import { SortSelect } from '../common/SortSelect';
@@ -23,9 +24,7 @@ interface AllSetsViewProps {
 /** The mobile set library: search, status chips, sort, then the sets. */
 export const AllSetsView: React.FC<AllSetsViewProps> = ({ onNavigateSet, onCreateSet }) => {
   const { collectionClassName } = useCollectionLayout();
-  const sets = useFlashcardStore((state) => state.sets);
-  const folders = useFlashcardStore((state) => state.folders);
-  const cards = useFlashcardStore((state) => state.cards);
+  const { sets, folders, cards } = useActiveLibrary();
   const [searchQuery, setSearchQuery] = useState('');
   const deferredQuery = useDeferredValue(searchQuery);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');

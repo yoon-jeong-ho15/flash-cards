@@ -9,7 +9,7 @@ import {
   type ViewMode,
 } from '@flashcards/types';
 import { useTodayPicks } from '../../hooks/useTodayPicks';
-import { useFlashcardStore } from '../../store/useFlashcardStore';
+import { useActiveLibrary } from '../../hooks/useActiveLibrary';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 
@@ -29,7 +29,7 @@ export const todayStart = (bundle: TodayBundleKind): ViewMode =>
 /** Today's bundles on the today tab; nothing when every bundle is empty. */
 export const TodayBundles: React.FC<{ onStart: (view: ViewMode) => void }> = ({ onStart }) => {
   const { picks } = useTodayPicks();
-  const cards = useFlashcardStore((state) => state.cards);
+  const { cards } = useActiveLibrary();
 
   if (!picks)
     return (

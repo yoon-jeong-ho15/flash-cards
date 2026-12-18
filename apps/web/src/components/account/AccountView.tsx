@@ -10,6 +10,7 @@ import { Button } from '../ui/button';
 import { useTheme, type ThemePreference } from '@/lib/theme';
 import { cn } from '@/lib/utils';
 import { showConfirm } from '../../lib/dialog';
+import { ArchivedFolders } from './ArchivedFolders';
 
 const syncLabels = {
   pending: '삭제 확인 대기 중',
@@ -152,6 +153,8 @@ export function AccountView() {
             </div>
           </div>
         </section>
+
+        <ArchivedFolders />
 
         <section aria-labelledby="account-sync" className="mt-2 flex flex-col gap-2.5">
           <h2 id="account-sync" className="text-h2">저장 및 동기화</h2>

@@ -1,9 +1,15 @@
 import React, { lazy, useCallback, useState } from 'react';
-import { startTodaySession, type QuizMode, type TodayBundleKind, type TodaySessionIds } from '@flashcards/types';
+import { activeLibrary, startTodaySession, type QuizMode, type TodayBundleKind, type TodaySessionIds } from '@flashcards/types';
 import { useTodayPicks } from '../../hooks/useTodayPicks';
 import { useFlashcardStore } from '../../store/useFlashcardStore';
 import { EmptyState } from '../common/EmptyState';
 import { Button } from '@/components/ui/button';
+
+/** Archived folders' cards leave a session that has not started yet. */
+const activeCards = () => {
+  const { folders, sets, cards } = useFlashcardStore.getState();
+  return activeLibrary(folders, sets, cards).cards;
+};
 
 const StudyView = lazy(() => import('./StudyView').then((module) => ({ default: module.StudyView })));
 const QuizView = lazy(() => import('./QuizView').then((module) => ({ default: module.QuizView })));
@@ -27,7 +33,7 @@ interface TodaySessionProps {
 export const TodaySession: React.FC<TodaySessionProps> = ({ bundle, step, mode, carried, onExit, onQuiz, onEditSet }) => {
   const { picks, markDone } = useTodayPicks();
   const [session, setSession] = useState<TodaySessionIds | null>(null);
-  if (picks && !session) setSession(startTodaySession(picks, bundle, useFlashcardStore.getState().cards, carried));
+  if (picks && !session) setSession(startTodaySession(picks, bundle, activeCards(), carried));
   const finish = useCallback(() => {
     if (session) markDone(bundle, session.day);
   }, [bundle, markDone, session]);

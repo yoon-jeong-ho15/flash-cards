@@ -13,7 +13,8 @@ import { ActionMenu } from '../common/ActionMenu';
 import { SortSelect } from '../common/SortSelect';
 import { Input } from '@/components/ui/input';
 import { plainText, sortSets } from '@flashcards/shared';
-import { Edit3, Folder, Play, Plus, Search, Trash2 } from 'lucide-react';
+import { Archive, ArchiveRestore, Edit3, Folder, Play, Plus, Search, Trash2 } from 'lucide-react';
+import { showConfirm } from '../../lib/dialog';
 import { averageFamiliarity, matchesSetLevel, type SetLevelFilter } from '@flashcards/types';
 
 interface FolderDetailViewProps {
@@ -36,6 +37,7 @@ export const FolderDetailView: React.FC<FolderDetailViewProps> = ({
   const sets = useFlashcardStore((state) => state.sets);
   const cards = useFlashcardStore((state) => state.cards);
   const deleteFolder = useFlashcardStore((state) => state.deleteFolder);
+  const setFolderArchived = useFlashcardStore((state) => state.setFolderArchived);
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | SetLevelFilter>('all');
   const cardIndex = useMemo(() => indexCards(cards).bySet, [cards]);
@@ -84,6 +86,20 @@ export const FolderDetailView: React.FC<FolderDetailViewProps> = ({
     );
   }
 
+  const handleArchive = async () => {
+    if (folder.archivedAt) {
+      try { await setFolderArchived(folder.id, false); } catch { /* The global storage alert reports the failure. */ }
+      return;
+    }
+    const confirmed = await showConfirm(
+      '폴더와 안의 세트가 라이브러리와 오늘의 학습에서 사라져요. 자료는 그대로 남고, 마이페이지에서 언제든 되살릴 수 있어요.',
+      { title: `'${folder.title}' 폴더를 아카이브할까요?`, confirmText: '아카이브' }
+    );
+    if (!confirmed) return;
+    try { await setFolderArchived(folder.id, true); } catch { return; }
+    onBack();
+  };
+
   const handleDelete = async () => {
     try { await deleteFolder(folder.id, false); } catch { return; }
     setShowDeleteConfirm(false);
@@ -123,6 +139,11 @@ export const FolderDetailView: React.FC<FolderDetailViewProps> = ({
               label: '폴더 수정',
               icon: <Edit3 className="h-4 w-4" />,
               onSelect: () => setShowEditModal(true),
+            },
+            {
+              label: folder.archivedAt ? '아카이브 해제' : '폴더 아카이브',
+              icon: folder.archivedAt ? <ArchiveRestore className="h-4 w-4" /> : <Archive className="h-4 w-4" />,
+              onSelect: () => void handleArchive(),
             },
             {
               label: '폴더 삭제',
