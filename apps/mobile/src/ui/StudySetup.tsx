@@ -12,6 +12,7 @@ import { useStore } from "../platform/runtime";
 import { Button, Empty, NoticeDialog } from "./kit";
 import { Icon } from "./Icon";
 import type { Navigation } from "./navigation";
+import { useScreenNow } from "./useScreenNow";
 
 export function StudyFolder({
   folderId,
@@ -23,7 +24,7 @@ export function StudyFolder({
   const { s } = useUI();
   const state = useStore();
   const grid = useCollectionGrid();
-  const now = Date.now();
+  const now = useScreenNow();
   const tallies = useSetTallies(now);
   const [selectedSetId, setSelectedSetId] = useState<string | null>(null);
   const folder = state.folders.find((item) => item.id === folderId);

@@ -11,12 +11,13 @@ import { Text } from './Typography';
 import { useCollectionGrid } from './useCollectionGrid';
 import { useActiveLibrary } from './useActiveLibrary';
 import { useSetTallies } from './useSetTallies';
+import { useScreenNow } from './useScreenNow';
 
 /** Searches across folders, sets, and card content. */
 export function Search({ nav, initialQuery = '' }: { nav: Navigation; initialQuery?: string }) {
   const { s } = useUI();
   const { sets, folders, cards } = useActiveLibrary();
-  const tallies = useSetTallies(Date.now());
+  const tallies = useSetTallies(useScreenNow());
   const collectionGrid = useCollectionGrid();
   const [query, setQuery] = useState(initialQuery);
   const deferredQuery = useDeferredValue(query);

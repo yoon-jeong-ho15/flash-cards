@@ -14,6 +14,7 @@ import { Text } from './Typography';
 import { useCollectionGrid } from './useCollectionGrid';
 import { useActiveLibrary } from './useActiveLibrary';
 import { useSetTallies } from './useSetTallies';
+import { useScreenNow } from './useScreenNow';
 
 /** Displays folders and unfiled sets in the library tab. */
 export function FolderLibrary({
@@ -27,7 +28,7 @@ export function FolderLibrary({
   const { colors, s } = useUI();
   const { preferences } = useStore();
   const { folders, sets } = useActiveLibrary();
-  const tallies = useSetTallies(Date.now());
+  const tallies = useSetTallies(useScreenNow());
   const [menuFolderId, setMenuFolderId] = useState<string | null>(null);
   const [editFolderId, setEditFolderId] = useState<string | null>(null);
   const menuFolder = folders.find((folder) => folder.id === menuFolderId);

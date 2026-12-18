@@ -11,13 +11,15 @@ import { Icon } from "./Icon";
 import { Button, Progress, confirm, useBusyAction } from "./kit";
 import { DisplaySettings } from "./DisplaySettings";
 import { ArchivedFolders } from "./ArchivedFolders";
+import { useScreenNow } from "./useScreenNow";
 
 export function Account() {
   const { colors, s } = useUI();
   const state = useStore();
   const expoGo = isRunningInExpoGo();
   const [busy, run] = useBusyAction();
-  const recall = recallTally(state.cards, Date.now());
+  const now = useScreenNow();
+  const recall = recallTally(state.cards, now);
   const labels = {
     syncing: "자료를 동기화하고 있어요",
     pending: "삭제 확인 대기 중",

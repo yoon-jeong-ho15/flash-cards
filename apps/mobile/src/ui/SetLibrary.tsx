@@ -14,6 +14,7 @@ import { Text } from './Typography';
 import { useCollectionGrid } from './useCollectionGrid';
 import { useActiveLibrary } from './useActiveLibrary';
 import { useSetTallies } from './useSetTallies';
+import { useScreenNow } from './useScreenNow';
 
 type SetStatusFilter = 'all' | 'root' | RecallFilter;
 
@@ -33,7 +34,7 @@ export function SetLibrary({
   const active = useActiveLibrary();
   const listedSets = folderId ? sets : active.sets;
   const collectionGrid = useCollectionGrid('list');
-  const now = Date.now();
+  const now = useScreenNow();
   const tallies = useSetTallies(now);
   const [query, setQuery] = useState('');
   const deferredQuery = useDeferredValue(query);

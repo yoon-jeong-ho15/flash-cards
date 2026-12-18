@@ -14,6 +14,7 @@ import type { Navigation } from './navigation';
 import { radius, useThemedStyles, useUI, type Palette } from './theme';
 import { Text } from './Typography';
 import { TodayBundles } from './TodayBundles';
+import { useScreenNow } from './useScreenNow';
 
 
 
@@ -33,7 +34,7 @@ export function Dashboard({ nav }: { nav: Navigation }) {
   const { user, preferences } = useStore();
   const { cards, sets } = useActiveLibrary();
   const [creatingSample, runSample] = useBusyAction();
-  const now = Date.now();
+  const now = useScreenNow();
   const tallies = useSetTallies(now);
   const recentSets = useMemo(() => sortSets(sets, 'date-desc'), [sets]);
   const { set: current, resumed } = continueSet(sets, tallies, preferences.lastStudiedSetId);

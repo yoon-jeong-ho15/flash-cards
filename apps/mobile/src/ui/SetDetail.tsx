@@ -15,6 +15,7 @@ import { CardOrderSheet } from "./CardOrderSheet";
 import { useCover } from "./cover";
 import type { Navigation } from "./navigation";
 import type { Card } from "../core/types";
+import { useScreenNow } from './useScreenNow';
 
 type DomNode = {
   type: string;
@@ -145,7 +146,7 @@ export function SetDetail({
   const cover = useCover(setId);
   const openImage = useImage();
   const own = orderedCards(cards, setId);
-  const now = Date.now();
+  const now = useScreenNow();
   const recall = recallTally(own, now);
   const averagePercent = recall.average === undefined ? 0 : Math.round(recall.average);
   const canUnfamiliarOnly = canStudyNotRememberedOnly(own, now);
