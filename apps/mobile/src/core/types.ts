@@ -1,5 +1,5 @@
 import type { RecordSyncWrites } from '@flashcards/types';
-import type { Card, CardSet, Folder, UserProfile, SetSortOption, TodayPicks } from '@flashcards/types';
+import type { Card, CardMemory, CardSet, Folder, UserProfile, SetSortOption, TodayPicks } from '@flashcards/types';
 export type { Card, CardSet, Folder, UserProfile, SetSortOption };
 
 export interface Data { folders: Folder[]; sets: CardSet[]; cards: Card[] }
@@ -65,11 +65,12 @@ export interface Transport {
   push(uid: string, snapshot: Snapshot, active: () => boolean, onImage?: (image: ImageUpload) => Promise<void>, record?: RecordSyncWrites): Promise<void | string[]>;
   pull(uid: string): Promise<Data>;
 }
-/** Scores are read here only for progress updates; saveSet keeps each card's stored score. */
-export type CardInput = Omit<Card, 'id' | 'setId' | 'userId' | 'order' | 'contentVersion' | 'familiarity' | 'familiarityAt'> & {
+/** Progress is read here only for progress updates; saveSet keeps each card's stored progress. */
+export type CardInput = Omit<Card, 'id' | 'setId' | 'userId' | 'order' | 'contentVersion' | 'familiarity' | 'familiarityAt' | 'memory'> & {
   id?: string;
   familiarity?: number;
   familiarityAt?: number;
+  memory?: CardMemory;
 };
 export interface SetInput { title: string; description?: string; folderId?: string | null }
 export interface Draft { title: string; description: string; folderId: string | null; cards: CardInput[]; savedAt: number }

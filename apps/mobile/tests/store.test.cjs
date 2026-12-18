@@ -40,31 +40,31 @@ test('archiving a folder keeps its sets and cards and queues the folder; restori
   await store.setFolderArchived(folderId, false);
   assert.equal('archivedAt' in store.getState().folders[0], false);
 });
-test('folder deletion retains set/card IDs and familiarity, then set deletion enqueues tombstones', async () => {
+test('folder deletion retains set/card IDs and memory, then set deletion enqueues tombstones', async () => {
   const { store, cloud } = harness(); await store.switchUser(user('a'));
   const folderId = await store.saveFolder(undefined, '폴더', '');
   const setId = await store.saveSet(undefined, { title: '세트', folderId }, [item()]);
-  const cardId = store.getState().cards[0].id; await store.recordFamiliarity(cardId, correctChoice, true);
+  const cardId = store.getState().cards[0].id; await store.recordReview(cardId, correctChoice);
   cloud.pull = async () => ({ folders: store.getState().folders, sets: store.getState().sets, cards: store.getState().cards });
   cloud.available = true;
   await store.sync(false);
   store.setOnline(false);
   await store.deleteFolder(folderId);
-  assert.equal(store.getState().sets[0].folderId, null); assert.equal(store.getState().cards[0].familiarity, 16);
+  assert.equal(store.getState().sets[0].folderId, null); assert.equal(store.getState().cards[0].memory.reps, 1);
   assert.equal(store.getState().cards[0].id, cardId);
   await store.deleteSet(setId); assert.equal(store.getState().cards.length, 0);
   assert.equal(store.getState().outbox[`cards:${cardId}`].deleted, true);
   assert.equal(store.getState().outbox[`sets:${setId}`].deleted, true);
 });
-test('saving card order preserves current familiarity and legacy images, while removing empty cards', async () => {
+test('saving card order preserves current memory and legacy images, while removing empty cards', async () => {
   const { store } = harness(); await store.switchUser(null);
   const id = await store.saveSet(undefined, { title: '세트' }, [item('A'), item('B')]);
-  const [a,b] = store.getState().cards; await store.recordFamiliarity(a.id, correctChoice, true);
+  const [a,b] = store.getState().cards; await store.recordReview(a.id, correctChoice);
   const rated = store.getState().cards.find(card => card.id === a.id);
-  await store.saveSet(id, { title: '수정' }, [b, { ...a, familiarity: 0, familiarityAt: 1 }, { termRichText: '<p>&nbsp;\u200b</p>', definitionRichText: '' }, { termRichText: '', definitionRichText: '', imageUrl: 'https://example.com/photo.jpg' }]);
+  await store.saveSet(id, { title: '수정' }, [b, { ...a, memory: { stability: 1, difficulty: 5, due: 1, lastReview: 1, reps: 9, lapses: 0 } }, { termRichText: '<p>&nbsp;\u200b</p>', definitionRichText: '' }, { termRichText: '', definitionRichText: '', imageUrl: 'https://example.com/photo.jpg' }]);
   const cards = store.getState().cards;
   assert.deepEqual(cards.map(c => c.order), [0,1,2]); assert.equal(cards[0].id, b.id);
-  assert.equal(cards[1].familiarity, 16); assert.equal(cards[1].familiarityAt, rated.familiarityAt); assert.equal(cards[0].familiarity, undefined);
+  assert.deepEqual(cards[1].memory, rated.memory); assert.equal(cards[0].memory, undefined);
   assert.equal(cards[2].backImageUrl, 'https://example.com/photo.jpg');
   await assert.rejects(store.saveSet(id, { title: '세트', folderId: 'missing' }, [item()]), /폴더가 삭제/);
 });
@@ -79,9 +79,9 @@ test('an acknowledgement cannot clear a newer edit made while a push is in fligh
   await store.switchUser(user('a')); const id = await store.saveSet(undefined, { title: '세트' }, [item()]);
   cloud.pull = async () => ({ folders: store.getState().folders, sets: store.getState().sets, cards: store.getState().cards });
   cloud.available = true; const work = store.sync(false); await started.promise;
-  const card = store.getState().cards[0]; await store.recordFamiliarity(card.id, correctChoice, true);
+  const card = store.getState().cards[0]; await store.recordReview(card.id, correctChoice);
   release.resolve(); await work;
-  assert.equal(sent.length, 2); assert.equal(sent[0].cards[0].familiarity, undefined); assert.equal(sent[1].cards[0].familiarity, 16);
+  assert.equal(sent.length, 2); assert.equal(sent[0].cards[0].memory, undefined); assert.equal(sent[1].cards[0].memory.reps, 1);
   assert.equal(Object.keys(store.getState().outbox).length, 0); assert.equal(store.getState().sets[0].id, id);
 });
 test('a cloud read racing a local deletion is discarded and re-read after the delete is pushed', async () => {
@@ -156,11 +156,11 @@ test('image callbacks merge latest text/progress and retain newer pending revisi
   });
   h.cloud.available = true; const work = h.store.sync(false); await began.promise;
   const id = h.store.getState().cards[0].id;
-  await h.store.updateCard(id, { termRichText: `<p>edited<img src='${originalImage}'></p>` }); await h.store.recordFamiliarity(id, correctChoice, true);
+  await h.store.updateCard(id, { termRichText: `<p>edited<img src='${originalImage}'></p>` }); await h.store.recordReview(id, correctChoice);
   const revision = h.store.getState().outbox[`cards:${id}`].revision;
   release.resolve(); await second.promise;
   assert.equal(h.store.getState().outbox[`cards:${id}`].revision, revision);
-  assert.equal(sent[1].cards[0].familiarity, 16); assert.equal(sent[1].cards[0].termRichText, `<p>edited<img src='${remoteImage}'></p>`);
+  assert.equal(sent[1].cards[0].memory.reps, 1); assert.equal(sent[1].cards[0].termRichText, `<p>edited<img src='${remoteImage}'></p>`);
   finish.resolve(); await work; assert.equal(Object.keys(h.store.getState().outbox).length, 0);
 });
 
@@ -313,10 +313,11 @@ test('snapshots saved before the deck-to-set rename load as sets and persist in 
   // A legacy learned card without a score reads as 75; an unlearned one stays unrated.
   assert.equal(state.cards[0].familiarity, 75); assert.equal('familiarityAt' in state.cards[0], false); assert.equal('learned' in state.cards[0], false);
   assert.equal(state.cardConflicts['card-1'].familiarity, undefined);
-  await store.recordFamiliarity('card-1', { kind: 'choice', correct: false }, true);
+  await store.recordReview('card-1', { kind: 'choice', correct: false });
   const saved = JSON.parse(map.get(accountKey()));
   assert.equal('decks' in saved, false); assert.equal(saved.sets.length, 1); assert.equal(saved.cards[0].setId, 'deck-1');
-  assert.equal(saved.cards[0].familiarity, 45); assert.ok(Number.isInteger(saved.cards[0].familiarityAt));
+  // The legacy score stays as the start state; the answer lands in memory.
+  assert.equal(saved.cards[0].familiarity, 75); assert.equal(saved.cards[0].memory.reps, 2);
 });
 test('snapshots that are missing required collections still report unreadable storage', async () => {
   const map = new Map([[accountKey(), JSON.stringify({ folders: [], cards: [], revision: 0, outbox: {} })]]);
@@ -324,19 +325,20 @@ test('snapshots that are missing required collections still report unreadable st
   await assert.rejects(store.switchUser(null), /읽을 수 없습니다/);
 });
 
-test('recordFamiliarity scores the card, stamps the time, and queues a progress-only write', async () => {
+test('recordReview stores memory and queues a progress write', async () => {
   const { store } = harness(); await store.switchUser(user('a'));
   await store.saveSet(undefined, { title: '세트' }, [item('A'), item('B')]);
   const [a, b] = store.getState().cards;
   const before = Date.now();
-  await store.recordFamiliarity(a.id, correctChoice, false);
+  await store.recordReview(a.id, correctChoice);
   let card = store.getState().cards.find(c => c.id === a.id);
-  assert.equal(card.familiarity, 20);
-  assert.ok(card.familiarityAt >= before && card.familiarityAt <= Date.now());
-  await store.recordFamiliarity(a.id, { kind: 'choice', correct: false }, false);
+  assert.equal(card.memory.reps, 1);
+  assert.ok(card.memory.lastReview >= before && card.memory.lastReview <= Date.now());
+  assert.equal(card.familiarity, undefined); assert.equal(card.familiarityAt, undefined);
+  await store.recordReview(a.id, { kind: 'choice', correct: false });
   card = store.getState().cards.find(c => c.id === a.id);
-  assert.equal(card.familiarity, 12);
-  assert.equal(store.getState().cards.find(c => c.id === b.id).familiarity, undefined);
+  assert.equal(card.memory.reps, 2); assert.equal(card.memory.lapses, 1);
+  assert.equal(store.getState().cards.find(c => c.id === b.id).memory, undefined);
   // A card created offline keeps its full write; a synced card's rating is progress-only.
   assert.equal(store.getState().outbox[`cards:${a.id}`].learnedOnly, undefined);
 });
@@ -346,28 +348,28 @@ test('a rating on a synced card is queued as a progress-only operation', async (
   cloud.pull = async () => ({ folders: store.getState().folders, sets: store.getState().sets, cards: store.getState().cards });
   cloud.available = true; await store.sync(false); store.setOnline(false);
   const id = store.getState().cards[0].id;
-  await store.recordFamiliarity(id, correctChoice, true);
+  await store.recordReview(id, correctChoice);
   assert.equal(store.getState().outbox[`cards:${id}`].learnedOnly, true);
-  await store.updateCard(id, { familiarity: 40, familiarityAt: 5 });
+  await store.updateCard(id, { memory: { stability: 3, difficulty: 5, due: 9, lastReview: 5, reps: 3, lapses: 0 } });
   assert.equal(store.getState().outbox[`cards:${id}`].learnedOnly, true);
-  await store.updateCard(id, { familiarity: 50, termRichText: '<p>changed</p>' });
+  await store.updateCard(id, { memory: { stability: 4, difficulty: 5, due: 9, lastReview: 6, reps: 4, lapses: 0 }, termRichText: '<p>changed</p>' });
   assert.equal(store.getState().outbox[`cards:${id}`].learnedOnly, undefined);
 });
-test('recordFamiliarity on a missing card leaves storage and the queue untouched', async () => {
+test('recordReview on a missing card leaves storage and the queue untouched', async () => {
   const { store, map } = harness(); await store.switchUser(user('a'));
   await store.saveSet(undefined, { title: '세트' }, [item('A')]);
   const before = map.get(accountKey('a'));
-  await store.recordFamiliarity('card-deleted-elsewhere', correctChoice, true);
+  await store.recordReview('card-deleted-elsewhere', correctChoice);
   assert.equal(map.get(accountKey('a')), before);
   assert.equal(store.getState().outbox['cards:card-deleted-elsewhere'], undefined);
 });
-test("saveSet keeps a card's familiarity when its text changes", async () => {
+test("saveSet keeps a card's memory when its text changes", async () => {
   const { store, cloud } = harness(); await store.switchUser(user('a'));
   const id = await store.saveSet(undefined, { title: '세트' }, [item('A'), item('B')]);
   cloud.pull = async () => ({ folders: store.getState().folders, sets: store.getState().sets, cards: store.getState().cards });
   cloud.available = true; await store.sync(false); store.setOnline(false);
   const [a] = store.getState().cards;
-  await store.recordFamiliarity(a.id, correctChoice, true);
+  await store.recordReview(a.id, correctChoice);
   const rated = store.getState().cards.find(c => c.id === a.id);
   // The editor form holds card text only; scores are never part of an edit.
   const items = store.getState().cards.map(({ id, termRichText, definitionRichText }) =>
@@ -375,16 +377,15 @@ test("saveSet keeps a card's familiarity when its text changes", async () => {
   await store.saveSet(id, { title: '세트' }, items);
   const saved = store.getState().cards.find(c => c.id === a.id);
   assert.equal(saved.termRichText, '<p>edited</p>');
-  assert.equal(saved.familiarity, rated.familiarity);
-  assert.equal(saved.familiarityAt, rated.familiarityAt);
+  assert.deepEqual(saved.memory, rated.memory);
   assert.equal(store.getState().outbox[`cards:${a.id}`].learnedOnly, undefined);
 });
 test('a new card never inherits a score from the editor form', async () => {
   const { store } = harness(); await store.switchUser(null);
   // A duplicated card in the editor carries its source's fields under a temporary id.
-  await store.saveSet(undefined, { title: '세트' }, [{ ...item('A'), id: 'temp-1', familiarity: 60, familiarityAt: 3 }]);
+  await store.saveSet(undefined, { title: '세트' }, [{ ...item('A'), id: 'temp-1', familiarity: 60, familiarityAt: 3, memory: { stability: 3, difficulty: 5, due: 9, lastReview: 1, reps: 2, lapses: 0 } }]);
   const [card] = store.getState().cards;
-  for (const field of ['familiarity', 'familiarityAt']) assert.equal(field in card, false, field);
+  for (const field of ['memory', 'familiarity', 'familiarityAt']) assert.equal(field in card, false, field);
 });
 test('resetProgress removes the score fields and a reset card does not reload as 75', async () => {
   const { store, cloud, map } = harness(); await store.switchUser(user('a'));
@@ -392,10 +393,10 @@ test('resetProgress removes the score fields and a reset card does not reload as
   cloud.pull = async () => ({ folders: store.getState().folders, sets: store.getState().sets, cards: store.getState().cards });
   cloud.available = true; await store.sync(false); store.setOnline(false);
   const cardId = store.getState().cards[0].id;
-  await store.recordFamiliarity(cardId, correctChoice, true);
+  await store.recordReview(cardId, correctChoice);
   await store.resetProgress(id);
   const reset = store.getState().cards[0];
-  for (const field of ['familiarity', 'familiarityAt', 'learned']) assert.equal(field in reset, false, field);
+  for (const field of ['memory', 'familiarity', 'familiarityAt', 'learned']) assert.equal(field in reset, false, field);
   assert.equal(store.getState().outbox[`cards:${cardId}`].learnedOnly, true);
   const restarted = harness({}, map).store; await restarted.switchUser(user('a'));
   assert.equal(restarted.getState().cards[0].familiarity, undefined);
@@ -408,4 +409,31 @@ test("today's picks persist per account in preferences", async () => {
   assert.deepEqual(restarted.getState().preferences.today, today);
   await restarted.switchUser(user('b'));
   assert.equal(restarted.getState().preferences.today, undefined);
+});
+test('a legacy-only card is not queued after load', async () => {
+  const { store, map } = harness(); await store.switchUser(user('a'));
+  await store.saveSet(undefined, { title: '세트' }, [item('A')]);
+  const id = store.getState().cards[0].id;
+  const saved = JSON.parse(map.get(accountKey('a')));
+  saved.cards[0] = { ...saved.cards[0], familiarity: 80, familiarityAt: 1 };
+  saved.outbox = {};
+  const stored = new Map([[accountKey('a'), JSON.stringify(saved)]]);
+  const restarted = harness({}, stored).store; await restarted.switchUser(user('a'));
+  const card = restarted.getState().cards.find(c => c.id === id);
+  assert.equal(card.familiarity, 80); assert.equal('memory' in card, false);
+  assert.deepEqual(restarted.getState().outbox, {});
+});
+test('stored memory is validated on load: a broken memory is dropped', async () => {
+  const { store, map } = harness(); await store.switchUser(user('a'));
+  await store.saveSet(undefined, { title: '세트' }, [item('A'), item('B')]);
+  const good = { stability: 3, difficulty: 5, due: 9, lastReview: 1, reps: 2, lapses: 0 };
+  const saved = JSON.parse(map.get(accountKey('a')));
+  saved.outbox = {};
+  saved.cards[0] = { ...saved.cards[0], memory: good };
+  saved.cards[1] = { ...saved.cards[1], familiarity: 50, familiarityAt: 1, memory: { stability: -1, difficulty: 5 } };
+  const stored = new Map([[accountKey('a'), JSON.stringify(saved)]]);
+  const restarted = harness({}, stored).store; await restarted.switchUser(user('a'));
+  const [first, second] = restarted.getState().cards;
+  assert.deepEqual(first.memory, good);
+  assert.equal('memory' in second, false); assert.equal(second.familiarity, 50);
 });

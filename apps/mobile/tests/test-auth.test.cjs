@@ -61,9 +61,9 @@ test('mock login/logout preserve separate guest and test data without native log
   assert.equal(f.store.getState().sets.length, 16);
   assert.equal(f.store.getState().cards.length, 160);
   const testSet = await f.store.saveSet(undefined, { title: '테스트 계정 자료' }, [item()]);
-  await f.store.recordFamiliarity(f.store.getState().cards[0].id, { kind: 'list', hits: 1, total: 1 }, true);
-  const scored = f.store.getState().cards[0].familiarity;
-  assert.ok(scored > 0);
+  await f.store.recordReview(f.store.getState().cards[0].id, { kind: 'list', hits: 1, total: 1 });
+  const scored = f.store.getState().cards[0].memory;
+  assert.equal(scored.reps >= 1, true);
   await f.store.sync();
   f.store.setOnline(false); f.store.setOnline(true);
   await tick();
@@ -75,7 +75,7 @@ test('mock login/logout preserve separate guest and test data without native log
   await auth.login();
   assert.equal(f.store.getState().sets.length, 17);
   assert.ok(f.store.getState().sets.some(cardSet => cardSet.id === testSet));
-  assert.equal(f.store.getState().cards[0].familiarity, scored);
+  assert.deepEqual(f.store.getState().cards[0].memory, scored);
   assert.deepEqual(auth.calls, []);
 });
 

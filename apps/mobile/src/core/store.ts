@@ -1,5 +1,5 @@
 import {
-  applyFamiliarity, decideMissingCardSync, familiarityFromLegacy, PROGRESS_FIELDS, sameProgress,
+  decideMissingCardSync, effectiveMemory, familiarityFromLegacy, gradeOf, memoryFromStored, PROGRESS_FIELDS, reviewMemory, sameProgress,
   shouldPromoteCardToLearnedOnly, type FamiliarityEvent, type RecordSyncWrites,
 } from '@flashcards/types';
 import { accountKey, emptySnapshot, type Card, type CardInput, type Data, type SetInput, type Draft, type Kind,
@@ -24,12 +24,14 @@ const withSetId = (card: Card & { deckId?: string }): Card => {
   return { ...rest, setId: rest.setId ?? deckId ?? '' };
 };
 const isProgressField = (key: string) => (PROGRESS_FIELDS as readonly string[]).includes(key);
-const hasScore = (card: Card) => card.familiarity !== undefined || card.familiarityAt !== undefined;
+const hasScore = (card: Card) => card.familiarity !== undefined || card.familiarityAt !== undefined || card.memory !== undefined;
 // Stored cards may predate familiarity: a legacy learned flag without a score reads as 75.
-// The legacy flag is dropped from the in-memory card.
+// The legacy flag is dropped from the in-memory card, and a malformed stored memory is dropped
+// so the legacy score (if any) stands in for it.
 const readStoredCard = (stored: Card & { deckId?: string }): Card => {
-  const { familiarity, familiarityAt, learned, ...card } = withSetId(stored) as Card & { learned?: boolean };
-  return { ...card, ...familiarityFromLegacy({ familiarity, familiarityAt, learned }) };
+  const { familiarity, familiarityAt, learned, memory: storedMemory, ...card } = withSetId(stored) as Card & { learned?: boolean };
+  const memory = memoryFromStored(storedMemory);
+  return { ...card, ...familiarityFromLegacy({ familiarity, familiarityAt, learned }), ...(memory && { memory }) };
 };
 /** Reads a stored snapshot, upgrading data saved before decks were renamed to sets. */
 export function parseSnapshot(raw: string): Snapshot {
@@ -208,12 +210,13 @@ export class FlashcardStore {
       if (used.has(cardId)) throw new Error('중복된 카드가 있습니다. 편집기를 다시 열어 주세요.');
       used.add(cardId);
       // Scores are not edited here: an existing card keeps its latest stored progress, a new card starts unrated.
-      const { familiarity: _f, familiarityAt: _at, ...content } = c;
+      const { familiarity: _f, familiarityAt: _at, memory: _m, ...content } = c;
       const stored = existing.get(cardId);
       return { ...content, id: cardId, setId, userId: s.user?.uid, order,
         contentVersion: stored?.contentVersion,
         ...(stored?.familiarity !== undefined && { familiarity: stored.familiarity }),
         ...(stored?.familiarityAt !== undefined && { familiarityAt: stored.familiarityAt }),
+        ...(stored?.memory !== undefined && { memory: stored.memory }),
         backImageUrl: c.backImageUrl || c.imageUrl, imageUrl: c.backImageUrl || c.imageUrl };
     });
     return { data: { ...s, sets: previous ? s.sets.map(item => item.id === setId ? cardSet : item) : [cardSet, ...s.sets],
@@ -248,17 +251,22 @@ export class FlashcardStore {
     return { data: { ...s, cards: s.cards.filter(c => c.id !== id),
       sets: s.sets.map(item => item.id === card?.setId ? { ...item, updatedAt: Date.now() } : item) }, result: undefined };
   });
-  /** Applies one quiz answer to the card's score. A card deleted elsewhere (for example during a quiz) is skipped without a write. */
-  recordFamiliarity = (id: string, event: FamiliarityEvent, hasListItems: boolean): Promise<void> => {
+  /**
+   * Applies one quiz answer to the card's FSRS memory. familiarity/familiarityAt stay as they are:
+   * they only give a card with no memory its starting point. A card deleted elsewhere (for example
+   * during a quiz) is skipped without a write.
+   */
+  recordReview = (id: string, event: FamiliarityEvent): Promise<void> => {
     if (!this.state.cards.some(c => c.id === id)) return Promise.resolve();
+    const now = Date.now();
     return this.mutate(s => s.cards.some(c => c.id === id) ? { data: { ...s, cards: s.cards.map(c => c.id === id ? { ...c,
-      familiarity: applyFamiliarity(c.familiarity, event, hasListItems), familiarityAt: Date.now() } : c) }, result: undefined }
+      memory: reviewMemory(effectiveMemory(c), gradeOf(event), now) } : c) }, result: undefined }
       : { data: s, result: undefined }, 'progress');
   };
-  /** Clears every score in the set, so a reset card cannot reload as 75. */
+  /** Clears every score and memory in the set, so a reset card cannot reload as 75. */
   resetProgress = (id: string) => this.mutate(s => ({ data: { ...s, cards: s.cards.map(c => {
     if (c.setId !== id) return c;
-    const { familiarity: _f, familiarityAt: _at, ...rest } = c;
+    const { familiarity: _f, familiarityAt: _at, memory: _m, ...rest } = c;
     return rest;
   }) }, result: undefined }), 'progress');
   setPreferences = (update: Partial<Preferences>) => {

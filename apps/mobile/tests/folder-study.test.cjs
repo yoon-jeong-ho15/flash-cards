@@ -167,7 +167,7 @@ async function fixture() {
   await store.saveSet(undefined, { title: '다른 세트', folderId: other }, [item('outside')]);
   await store.saveSet(undefined, { title: '미분류 세트' }, [item('root')]);
   const own = folderCards(store.getState().cards, store.getState().sets, folder);
-  for (let i = 0; i < 4; i++) await store.recordFamiliarity(own[0].id, { kind: 'list', hits: 1, total: 1 }, true); // 82: familiar
+  await store.updateCard(own[0].id, { familiarity: 82, familiarityAt: Date.now() }); // familiar
   await store.setPreferences({ lastStudiedSetId: first });
   return { store, folder, other, empty, first, second, ids: own.map(card => card.id) };
 }
@@ -228,7 +228,7 @@ test('folder study preserves position on edits/progress and reconciles deletion 
     screen.render(props); screen.next(); screen.render(props);
     assert.equal(screen.currentId(), f.ids[2]);
     await f.store.updateCard(f.ids[2], { termRichText: '<p>수정한 질문</p>', definitionRichText: '<p>정답</p>' });
-    await f.store.recordFamiliarity(f.ids[2], { kind: 'list', hits: 1, total: 1 }, true);
+    await f.store.updateCard(f.ids[2], { familiarity: 20, familiarityAt: Date.now() });
     const edited = screen.render(props);
     assert.equal(screen.currentId(), f.ids[2]);
     assert.ok(nodes(edited).some(node => node.type === 'RichText' && node.props.html === '<p>수정한 질문</p>'));
@@ -260,7 +260,7 @@ test('study has no know button or badge; Again marks and advances without touchi
   const f = await fixture();
   const screen = screenHarness(f.store, 'Study');
   const props = { setId: f.first, onExit() {} };
-  f.store.recordFamiliarity = async () => { throw new Error('study must not write progress'); };
+  f.store.recordReview = async () => { throw new Error('study must not write progress'); };
   const before = JSON.stringify(f.store.getState().cards);
   try {
     let tree = screen.render(props);
@@ -604,7 +604,7 @@ async function layoutFixture() {
   await f.store.saveSet(f.first, { title: '영어', folderId: f.folder }, [...own, item('apricot'), item('제외')]);
   const extra = await f.store.saveSet(undefined, { title: '추가', folderId: f.folder }, [item('apple extra')]);
   const completed = await f.store.saveSet(undefined, { title: '완료', folderId: f.folder }, [item('apple completed')]);
-  for (let i = 0; i < 4; i++) await f.store.recordFamiliarity(f.store.getState().cards.find(card => card.setId === completed).id, { kind: 'list', hits: 1, total: 1 }, true);
+  await f.store.updateCard(f.store.getState().cards.find(card => card.setId === completed).id, { familiarity: 82, familiarityAt: Date.now() });
   const root = await f.store.saveSet(undefined, { title: '추가 미분류' }, [item('root two')]);
   await f.store.setPreferences({ collectionLayout: 'grid', folderSort: 'name-desc', setSort: 'name-desc', folderSetSort: 'name-desc' });
   return { ...f, extra, completed, root };
@@ -798,7 +798,7 @@ test('quiz scores each card once per screen visit, even after "전체 다시 풀
     ({ termRichText: `<p>${term}</p>`, definitionRichText: `<p>${term} meaning</p>` })));
   const screen = screenHarness(store, 'Quiz');
   const props = { setId, onExit() {} };
-  const scores = () => store.getState().cards.filter(card => card.setId === setId).map(card => card.familiarity);
+  const scores = () => store.getState().cards.filter(card => card.setId === setId).map(card => card.memory?.reps);
   const answerAll = async () => {
     for (let i = 0; i < 4; i++) {
       // Pick the right answer so a second scoring would raise the score.
@@ -814,7 +814,7 @@ test('quiz scores each card once per screen visit, even after "전체 다시 풀
   try {
     await answerAll();
     const first = scores();
-    assert.deepEqual(first, [16, 16, 16, 16]);
+    assert.deepEqual(first, [1, 1, 1, 1]);
     button(screen.render(props), '전체 다시 풀기').onPress();
     await answerAll();
     assert.deepEqual(scores(), first);
