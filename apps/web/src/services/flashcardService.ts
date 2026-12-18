@@ -163,7 +163,12 @@ export const flashcardService = {
           }
           const data: Record<string, unknown> = { ...item, userId };
           // Explicit nulls clear optional fields in merge writes.
-          for (const key of kind === 'cards' ? ['frontImageUrl', 'backImageUrl', 'imageUrl'] : ['description']) {
+          const optionalFields = {
+            folders: ['description', 'archivedAt'],
+            sets: ['description'],
+            cards: ['frontImageUrl', 'backImageUrl', 'imageUrl'],
+          };
+          for (const key of optionalFields[kind]) {
             data[key] ??= null;
           }
           for (const key of Object.keys(data)) if (data[key] === undefined) data[key] = null;
