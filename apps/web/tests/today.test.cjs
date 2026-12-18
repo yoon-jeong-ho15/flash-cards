@@ -215,6 +215,35 @@ test('refreshReviewPicks does not refill a bundle whose picked card was deleted'
   assert.equal(refreshReviewPicks(saved, cards, has, RNOW), saved);
 });
 
+const dueCards = (n, prefix, stability) =>
+  Array.from({ length: n }, (_, i) => rcard(`${prefix}${i}`, mem(RNOW - (100 - i) * HOUR, stability)));
+
+test('today picks at most 30 cards across both bundles, earliest due first', () => {
+  const picks = pickReviewBundles([...dueCards(25, 'c'), ...dueCards(25, 'L', 30)], has, RNOW);
+  assert.deepEqual(picks.choice, Array.from({ length: 15 }, (_, i) => `c${i}`));
+  assert.deepEqual(picks.list, Array.from({ length: 15 }, (_, i) => `L${i}`));
+});
+
+test('filling an empty bundle later stays within 30 cards for the day', () => {
+  const day = localDay(RNOW);
+  const choice = dueCards(28, 'c');
+  const cards = [...choice, ...dueCards(5, 'L', 30)];
+  const saved = { day, bundles: { choice: ids(choice), list: [] }, done: ['choice'] };
+  assert.deepEqual(refreshReviewPicks(saved, cards, has, RNOW).bundles.list, ['L0', 'L1']);
+
+  const full = { day, bundles: { choice: ids(dueCards(30, 'c')), list: [] }, done: ['choice'] };
+  assert.equal(refreshReviewPicks(full, cards, has, RNOW), full);
+});
+
+test("a same-day pick saved before the 30-card limit is picked again unless a bundle is finished", () => {
+  const day = localDay(RNOW);
+  const cards = dueCards(50, 'c');
+  const saved = { day, bundles: { choice: ids(cards), list: [] }, done: [] };
+  assert.deepEqual(refreshReviewPicks(saved, cards, has, RNOW).bundles.choice, ids(cards.slice(0, 30)));
+  const finished = { ...saved, done: ['choice'] };
+  assert.equal(refreshReviewPicks(finished, cards, has, RNOW), finished);
+});
+
 test('useScreenNow keeps one value across renders and moves on when the page is visible again', () => {
   const renderer = hookRenderer();
   const h = createHarness({}, new Map(), { react: renderer.react });
