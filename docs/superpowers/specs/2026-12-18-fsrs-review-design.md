@@ -51,7 +51,7 @@ interface CardMemory {
   due: number;         // 다시 볼 시각(ms)
   lastReview: number;  // 마지막으로 답한 시각(ms)
   reps: number;        // 반영된 답 수, 정수 ≥ 0
-  lapses: number;      // "다시" 수, 정수 ≥ 0
+  lapses: number;      // 이미 기억 상태가 있는 카드의 "다시" 수 (첫 답의 다시는 세지 않음), 정수 ≥ 0
 }
 // Card 에 memory?: CardMemory 추가. 없으면 새 카드.
 
