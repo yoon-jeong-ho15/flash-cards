@@ -6,8 +6,9 @@ import { useUI } from './theme';
 import { Text } from './Typography';
 import React, { useMemo, useState } from "react";
 import { FlatList, Pressable, ScrollView, View } from 'react-native';
-import { canBuildListQuiz, canBuildQuiz, type QuizMode } from "@flashcards/types";
-import { cardListItems, folderCards, quizFrontKey, sortSets, tallyOf } from "../core/content";
+import type { QuizMode } from "@flashcards/types";
+import { folderCards, sortSets, tallyOf } from "../core/content";
+import { availableQuizModes } from "@flashcards/shared";
 import { useSetTallies } from "./useSetTallies";
 import { useStore } from "../platform/runtime";
 import { Button, Empty, NoticeDialog } from "./kit";
@@ -35,10 +36,7 @@ export function StudyFolder({
   );
   const cards = useMemo(() => folderCards(state.cards, state.sets, folderId), [state.cards, state.sets, folderId]);
   const count = cards.length;
-  const quizModes = useMemo<Record<QuizMode, boolean>>(
-    () => ({ choice: canBuildQuiz(cards, quizFrontKey), list: canBuildListQuiz(cards, cardListItems) }),
-    [cards],
-  );
+  const quizModes = useMemo(() => availableQuizModes(cards), [cards]);
   const selectedSet = sets.find((cardSet) => cardSet.id === selectedSetId);
   if (!folder)
     return (

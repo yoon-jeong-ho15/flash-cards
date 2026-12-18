@@ -2,7 +2,7 @@ import { CollectionLayoutToggle } from '../common/CollectionLayoutToggle';
 import { useCollectionLayout } from '../../hooks/useCollectionLayout';
 import { useSetSortPreference } from '../../hooks/useSetSortPreference';
 import { indexCards } from '../../store/cardSelectors';
-import { recallTally, tallyRecallBySet } from '@flashcards/types';
+import { EMPTY_RECALL_TALLY, tallyRecallBySet } from '@flashcards/types';
 import React, { useMemo } from 'react';
 import { useFlashcardStore } from '../../store/useFlashcardStore';
 import { useActiveLibrary } from '../../hooks/useActiveLibrary';
@@ -38,7 +38,6 @@ export const AllFoldersView: React.FC<AllFoldersViewProps> = ({
   const now = useScreenNow();
   const cardIndex = useMemo(() => indexCards(cards).bySet, [cards]);
   const tallies = useMemo(() => tallyRecallBySet(cards, now), [cards, now]);
-  const emptyTally = useMemo(() => recallTally([], now), [now]);
   const sortedFolders = useMemo(() => sortSets(folders, folderSort), [folders, folderSort]);
   const unfiledSets = useMemo(() => {
     const folderIds = new Set(folders.map((folder) => folder.id));
@@ -103,7 +102,7 @@ export const AllFoldersView: React.FC<AllFoldersViewProps> = ({
               <SetCard
                 key={cardSet.id}
                 set={cardSet}
-                tally={tallies.get(cardSet.id) ?? emptyTally}
+                tally={tallies.get(cardSet.id) ?? EMPTY_RECALL_TALLY}
                 showFolderBadge={false}
                 onNavigateSet={onNavigateSet}
               />

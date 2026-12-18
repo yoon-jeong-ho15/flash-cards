@@ -1,4 +1,4 @@
-import { familiarityFromLegacy, memoryFromStored, PROGRESS_FIELDS, progressWriteFields, type RecordSyncWrites, type SyncWriteResult } from '@flashcards/types';
+import { PROGRESS_FIELDS, progressFromStored, progressWriteFields, type RecordSyncWrites, type SyncWriteResult } from '@flashcards/types';
 import { digest, CryptoDigestAlgorithm, randomUUID } from 'expo-crypto';
 import { bounded, cardDataImages, replaceCardImage } from '@flashcards/shared';
 import { collection, deleteDoc, deleteField, doc, documentId, getDocsFromServer, query, updateDoc, where, writeBatch, type DocumentData } from 'firebase/firestore';
@@ -73,16 +73,11 @@ async function uploadEmbeddedImages(card: Card, uid: string, active: () => boole
   }
   return output;
 }
-// A malformed stored memory is dropped, so the card reads from its legacy score or as new.
-const withMemory = (value: unknown): Pick<Card, 'memory'> => {
-  const memory = memoryFromStored(value);
-  return memory ? { memory } : {};
-};
 function readCard(id: string, data: DocumentData, uid: string): Card {
   return {
     id, userId: uid, setId: data.setId || data.deckId || '', order: data.order == null ? undefined : Number(data.order),
     termRichText: data.termRichText || '', definitionRichText: data.definitionRichText || '',
-    ...familiarityFromLegacy(data), ...withMemory(data.memory), frontImageUrl: data.frontImageUrl || undefined,
+    ...progressFromStored(data), frontImageUrl: data.frontImageUrl || undefined,
     backImageUrl: data.backImageUrl || data.imageUrl || undefined,
     imageUrl: data.backImageUrl || data.imageUrl || undefined,
     ...(typeof data.contentVersion === 'string' && { contentVersion: data.contentVersion }),

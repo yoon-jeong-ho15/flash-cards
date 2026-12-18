@@ -4,8 +4,9 @@ import { useUI } from './theme';
 import { Text } from './Typography';
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, Pressable, StyleSheet, View } from 'react-native';
-import { cardListItems, cardMatches, orderedCards, quizFrontKey } from "../core/content";
-import { RECALL_LEVEL_LABEL, canBuildListQuiz, canBuildQuiz, canStudyNotRememberedOnly, cardMatchesRecall, recallSummary, recallTally, type QuizMode, type RecallFilter } from "@flashcards/types";
+import { cardMatches, orderedCards } from "../core/content";
+import { availableQuizModes } from "@flashcards/shared";
+import { RECALL_LEVEL_LABEL, canStudyNotRememberedOnly, cardMatchesRecall, recallSummary, recallTally, type QuizMode, type RecallFilter } from "@flashcards/types";
 import { store, useStore } from "../platform/runtime";
 import { Attachment, Button, Chips, Empty, Dialog, Field, RecallBadge, NoticeDialog, attempt, confirm, useImage } from "./kit";
 import { Icon } from "./Icon";
@@ -45,7 +46,7 @@ export function SetDetail({
   const averagePercent = recall.average === undefined ? 0 : Math.round(recall.average);
   const canFilter = canStudyNotRememberedOnly(own, now);
   const quizModes = useMemo<Record<QuizMode, boolean>>(
-    () => ({ choice: canBuildQuiz(own, quizFrontKey), list: canBuildListQuiz(own, cardListItems) }),
+    () => availableQuizModes(own),
     [cards, setId],
   );
   const canQuiz = quizModes.choice || quizModes.list;

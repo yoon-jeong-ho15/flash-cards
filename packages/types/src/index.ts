@@ -8,3 +8,4 @@ export * from './progress.ts';
 export * from './memory.ts';
 export * from './recall.ts';
 export * from './today.ts';
+export * from './shuffle.ts';

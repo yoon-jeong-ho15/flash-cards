@@ -1,19 +1,10 @@
 import { useMemo, useRef, useState } from 'react';
-import { claimFirstAnswer, type QuizAnswer } from '@flashcards/types';
+import type { QuizKind } from '@flashcards/shared';
+import { claimFirstAnswer } from '@flashcards/types';
 import type { Card } from '../core/types';
 import { store } from '../platform/runtime';
 import { showError } from './kit';
 import { useFinishedOnce } from './useQuizSource';
-
-/** What sets one kind of quiz apart: how questions are made and judged. `A` is what the learner submits. */
-export interface QuizKind<Q extends { cardId: string }, A> {
-  build: (cards: Card[], onlyIds: string[] | undefined) => Q[];
-  /** Drops what deleted cards left broken. */
-  reconcile: (questions: Q[], existingIds: Set<string>) => Q[];
-  isCorrect: (question: Q, answer: A) => boolean;
-  /** The answer as the card's memory records it. */
-  toReview: (question: Q, answer: A) => QuizAnswer;
-}
 
 interface QuizSessionOptions {
   /** Every card choices may come from. */

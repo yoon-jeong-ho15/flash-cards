@@ -11,7 +11,7 @@ import { SortSelect } from '../common/SortSelect';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Plus, Search } from 'lucide-react';
-import { RECALL_LEVEL_LABEL, recallTally, setMatchesRecall, tallyRecallBySet, type RecallFilter } from '@flashcards/types';
+import { RECALL_LEVEL_LABEL, EMPTY_RECALL_TALLY, setMatchesRecall, tallyRecallBySet, type RecallFilter } from '@flashcards/types';
 import { plainText, sortSets } from '@flashcards/shared';
 import { useScreenNow } from '../../hooks/useScreenNow';
 
@@ -32,7 +32,6 @@ export const AllSetsView: React.FC<AllSetsViewProps> = ({ onNavigateSet, onCreat
   const now = useScreenNow();
   const cardIndex = useMemo(() => indexCards(cards).bySet, [cards]);
   const tallies = useMemo(() => tallyRecallBySet(cards, now), [cards, now]);
-  const emptyTally = useMemo(() => recallTally([], now), [now]);
   const [sortBy, handleSortChange] = useSetSortPreference('flashcard_all_sets_sort');
   const clearFilters = () => {
     setSearchQuery('');
@@ -130,7 +129,7 @@ export const AllSetsView: React.FC<AllSetsViewProps> = ({ onNavigateSet, onCreat
               <SetCard
                 key={cardSet.id}
                 set={cardSet}
-                tally={tallies.get(cardSet.id) ?? emptyTally}
+                tally={tallies.get(cardSet.id) ?? EMPTY_RECALL_TALLY}
                 parentFolderTitle={folders.find((folder) => folder.id === cardSet.folderId)?.title}
                 onNavigateSet={onNavigateSet}
               />

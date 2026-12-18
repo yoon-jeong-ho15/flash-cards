@@ -1,6 +1,6 @@
 import { AccountData, EMPTY_PENDING_SYNC, FlashcardStoreState, PendingSync } from './types';
 import { collections } from './syncQueue';
-import { familiarityFromLegacy, memoryFromStored, type Card } from '../types';
+import { upgradeStoredCard, type Card } from '../types';
 
 export interface AccountSnapshot extends AccountData {
   pendingSync: PendingSync;
@@ -12,15 +12,6 @@ export const accountStorageKey = (uid?: string) => `flashcards_account_v1:${uid 
 export const emptyAccount = (): AccountSnapshot => ({ folders: [], sets: [], cards: [],
   pendingSync: { ...EMPTY_PENDING_SYNC }, pendingVersions: {}, mutationRevision: 0, cardConflicts: {} });
 
-// Stored cards may predate familiarity: a legacy learned flag without a score reads as 75.
-// The legacy flag is dropped from the in-memory card.
-const readCards = (cards: Card[]): Card[] => cards.map(stored => {
-  const { familiarity, familiarityAt, learned, memory: storedMemory, ...card } = stored as Card & { learned?: boolean };
-  // A malformed stored memory is dropped; the legacy score (if any) then stands in for it.
-  const memory = memoryFromStored(storedMemory);
-  return { ...card, ...familiarityFromLegacy({ familiarity, familiarityAt, learned }), ...(memory && { memory }) };
-});
-
 const readCache = new Map<string, { raw: string; snapshot: AccountSnapshot }>();
 export function readAccount(uid?: string): AccountSnapshot {
   const key = accountStorageKey(uid);
@@ -30,7 +21,7 @@ export function readAccount(uid?: string): AccountSnapshot {
     const cached = readCache.get(key);
     if (cached?.raw === raw) return cached.snapshot;
     const parsed = { ...emptyAccount(), ...JSON.parse(raw) };
-    const snapshot = { ...parsed, cards: readCards(parsed.cards) };
+    const snapshot = { ...parsed, cards: parsed.cards.map(upgradeStoredCard) };
     readCache.set(key, { raw, snapshot });
     return snapshot;
   }
@@ -46,7 +37,7 @@ export function readAccount(uid?: string): AccountSnapshot {
   const owner = legacy.user?.uid || (owners.size === 1 ? [...owners][0] : undefined);
   if (owner !== uid || (!owner && owners.size > 0)) return emptyAccount();
   const snapshot: AccountSnapshot = { ...emptyAccount(),
-    folders: legacy.folders || [], sets: legacySets, cards: readCards(legacy.cards || []),
+    folders: legacy.folders || [], sets: legacySets, cards: (legacy.cards || []).map(upgradeStoredCard),
     pendingSync: {
       ...EMPTY_PENDING_SYNC,
       ...legacy.pendingSync,

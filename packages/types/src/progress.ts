@@ -1,3 +1,4 @@
+import { memoryFromStored } from './memory.ts';
 import type { Card, CardMemory } from './models.ts';
 
 /** Score given to a legacy `learned: true` card that has no score. */
@@ -18,6 +19,23 @@ export function familiarityFromLegacy(data: {
     out.familiarity = LEGACY_LEARNED_FAMILIARITY;
   }
   return out;
+}
+
+/** A stored card's progress. A malformed memory is dropped, so the card reads from its legacy score or as new. */
+export function progressFromStored(data: {
+  familiarity?: unknown;
+  familiarityAt?: unknown;
+  learned?: unknown;
+  memory?: unknown;
+}): Pick<Card, 'familiarity' | 'familiarityAt' | 'memory'> {
+  const memory = memoryFromStored(data.memory);
+  return { ...familiarityFromLegacy(data), ...(memory && { memory }) };
+}
+
+/** A locally stored card with its progress checked and the legacy `learned` flag turned into a score. */
+export function upgradeStoredCard(stored: Card & { learned?: boolean }): Card {
+  const { familiarity, familiarityAt, learned, memory, ...card } = stored;
+  return { ...card, ...progressFromStored({ familiarity, familiarityAt, learned, memory }) };
 }
 
 /** Card fields left out when comparing content: changing them is not an edit. */

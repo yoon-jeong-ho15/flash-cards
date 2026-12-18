@@ -3,21 +3,14 @@ import { Text } from './Typography';
 import * as Haptics from 'expo-haptics';
 import React from "react";
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { buildQuiz, canBuildQuiz, reconcileQuiz, type QuizQuestion } from "@flashcards/types";
-import { plainText, quizFrontKey } from "../core/content";
+import { choiceQuiz, plainText } from "@flashcards/shared";
 import { Attachment, Button, NoticeDialog } from "./kit";
 import { Icon } from "./Icon";
 import { CardPreview } from "./CardPreview";
+import { QuizHeader } from "./QuizHeader";
 import { QuizResult } from "./QuizResult";
-import { useQuizSession, type QuizKind } from "./useQuizSession";
+import { useQuizSession } from "./useQuizSession";
 import { useQuizSource, type TodaySource } from "./useQuizSource";
-
-const choiceQuiz: QuizKind<QuizQuestion, string> = {
-  build: (cards, onlyIds) => buildQuiz(cards, quizFrontKey, { onlyIds }),
-  reconcile: reconcileQuiz,
-  isCorrect: (question, choiceId) => choiceId === question.cardId,
-  toReview: (question, choiceId) => ({ kind: "choice", correct: choiceId === question.cardId }),
-};
 
 /** Multiple-choice test: the card's back is the question, and its front is picked among four. */
 export function Quiz({
@@ -67,7 +60,7 @@ export function Quiz({
 
   if (title === undefined)
     return <NoticeDialog title="테스트할 자료를 찾을 수 없어요" buttons={[{ text: "테스트 나가기", onPress: onExit }]} />;
-  if (!canBuildQuiz(own, quizFrontKey) || !questions.length)
+  if (!choiceQuiz.canBuild(own) || !questions.length)
     return (
       <NoticeDialog
         title="테스트할 카드가 부족해요"
@@ -121,28 +114,16 @@ export function Quiz({
   return (
     <>
       <ScrollView contentContainerStyle={{ flexGrow: 1 }} showsVerticalScrollIndicator={false}>
-        <View style={styles.bar}>
-          <Pressable accessibilityRole="button" accessibilityLabel="테스트 나가기" onPress={onExit} style={styles.smallButton}>
-            <Icon name="close" size={22} color={colors.ink} />
-          </Pressable>
-          <View
-            accessibilityRole="progressbar"
-            accessibilityLabel="테스트 진행"
-            accessibilityValue={{ min: 0, max: questions.length, now: index + 1 }}
-            style={styles.track}
-          >
-            <View style={[styles.trackFill, { width: `${((index + (chosen ? 1 : 0)) / questions.length) * 100}%` }]} />
-          </View>
-          <Text accessibilityLiveRegion="polite" numberOfLines={1} style={styles.badge}>
-            문제 {index + 1}/{questions.length}
-          </Text>
-        </View>
-        <View style={[s.row, styles.meta]}>
-          <Text numberOfLines={1} style={[s.label, { flex: 1 }]}>
-            {title} · 뜻 보고 고르기 · {round}회차
-          </Text>
-          <Text numberOfLines={1} style={[s.label, { color: colors.success, flexShrink: 0 }]}>정답 {correctCount}개</Text>
-        </View>
+        <QuizHeader
+          title={title}
+          mode="뜻 보고 고르기"
+          round={round}
+          index={index}
+          total={questions.length}
+          answered={chosen !== undefined}
+          correctCount={correctCount}
+          onExit={onExit}
+        />
         <View style={styles.page}>
           <View accessibilityLabel="문제" style={styles.question}>
             <Text style={styles.questionTag}>뜻</Text>
@@ -213,22 +194,6 @@ export function Quiz({
 }
 
 const createStyles = (colors: Palette) => StyleSheet.create({
-  bar: { paddingHorizontal: 12, paddingVertical: 8, flexDirection: "row", alignItems: "center", gap: 12 },
-  smallButton: { minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" },
-  track: { flex: 1, height: 6, borderRadius: 99, backgroundColor: colors.track, overflow: "hidden" },
-  trackFill: { height: "100%", borderRadius: 99, backgroundColor: colors.primary },
-  badge: {
-    borderRadius: 10,
-    backgroundColor: colors.pale,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    fontSize: 11,
-    fontWeight: "700",
-    color: colors.primary,
-    overflow: "hidden",
-    flexShrink: 0,
-  },
-  meta: { paddingHorizontal: 20, flexWrap: "nowrap" },
   page: { width: "100%", maxWidth: 720, alignSelf: "center", paddingHorizontal: 20, paddingTop: 20, paddingBottom: 16, gap: 14 },
   question: {
     backgroundColor: colors.card,

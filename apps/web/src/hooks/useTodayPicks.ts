@@ -1,11 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
-import { markTodayDone, refreshReviewPicks, type Card, type ReviewPicks, type TodayBundleKind } from '@flashcards/types';
+import { markTodayDone, refreshReviewPicks, type ReviewPicks, type TodayBundleKind } from '@flashcards/types';
 import { useFlashcardStore } from '../store/useFlashcardStore';
 import { useActiveLibrary } from './useActiveLibrary';
 import { loadTodayPicks, saveTodayPicks } from '../services/todayStorage';
-import { cardListItems } from '../utils/search';
-
-const hasListItems = (card: Card) => cardListItems(card).length > 0;
+import { hasListItems } from '@flashcards/shared';
 
 /**
  * Today's bundles for the signed-in account (or guest). Null until cards are loaded, so an early,

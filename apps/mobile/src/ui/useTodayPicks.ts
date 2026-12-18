@@ -1,13 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AppState } from 'react-native';
 import { isReviewPicks, markTodayDone, refreshReviewPicks, type ReviewPicks, type TodayBundleKind } from '@flashcards/types';
-import { cardListItems } from '../core/content';
-import type { Card } from '../core/types';
+import { hasListItems } from '@flashcards/shared';
 import { store, useStore } from '../platform/runtime';
 import { showError } from './kit';
 import { useActiveLibrary } from './useActiveLibrary';
-
-const hasListItems = (card: Card) => cardListItems(card).length > 0;
 
 /**
  * Today's bundles for this account on this device. Null until the store is loaded, so an early,

@@ -21,6 +21,7 @@ const {
   recallSummary,
   claimFirstAnswer,
   familiarityFromLegacy,
+  upgradeStoredCard,
   listQuizAnswer,
   progressWriteFields,
 } = require(path.resolve(__dirname, '../../../packages/types/src/index.ts'));
@@ -176,4 +177,12 @@ test('progressWriteFields sends the memory alone, a legacy score without the mem
   assert.deepEqual(fields({ memory: m, familiarity: 40, familiarityAt: 7 }), { memory: m });
   assert.deepEqual(fields({ familiarity: 40 }), { familiarity: 40, familiarityAt: 'REMOVE', learned: 'REMOVE' });
   assert.deepEqual(fields({}), { memory: 'REMOVE', familiarity: 'REMOVE', familiarityAt: 'REMOVE', learned: 'REMOVE' });
+});
+
+test('upgradeStoredCard keeps a valid memory, drops a malformed one for the legacy score, and removes the learned flag', () => {
+  const memory = { stability: 3, difficulty: 5, due: 2, lastReview: 1, reps: 1, lapses: 0 };
+  assert.deepEqual(upgradeStoredCard({ id: 'a', termRichText: 't', memory, familiarity: 40, learned: true }),
+    { id: 'a', termRichText: 't', familiarity: 40, memory });
+  assert.deepEqual(upgradeStoredCard({ id: 'a', memory: { stability: 0 }, learned: true }), { id: 'a', familiarity: 75 });
+  assert.deepEqual(upgradeStoredCard({ id: 'a', learned: false }), { id: 'a' });
 });

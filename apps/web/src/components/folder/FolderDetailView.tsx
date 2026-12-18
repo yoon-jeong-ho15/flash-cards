@@ -12,12 +12,11 @@ import { ConfirmModal } from '../common/ConfirmModal';
 import { ActionMenu } from '../common/ActionMenu';
 import { SortSelect } from '../common/SortSelect';
 import { Input } from '@/components/ui/input';
-import { plainText, sortSets } from '@flashcards/shared';
+import { availableQuizModes, plainText, sortSets } from '@flashcards/shared';
 import { Archive, ArchiveRestore, Edit3, Folder, ListChecks, Play, Plus, Search, Trash2 } from 'lucide-react';
 import { showConfirm } from '../../lib/dialog';
 import { QuizModeModal } from '../study/QuizModeModal';
-import { cardListItems, quizFrontKey } from '../../utils/search';
-import { RECALL_LEVEL_LABEL, canBuildListQuiz, canBuildQuiz, recallTally, setMatchesRecall, tallyRecallBySet, type QuizMode, type RecallFilter } from '@flashcards/types';
+import { RECALL_LEVEL_LABEL, EMPTY_RECALL_TALLY, setMatchesRecall, tallyRecallBySet, type QuizMode, type RecallFilter } from '@flashcards/types';
 import { useScreenNow } from '../../hooks/useScreenNow';
 
 interface FolderDetailViewProps {
@@ -48,7 +47,6 @@ export const FolderDetailView: React.FC<FolderDetailViewProps> = ({
   const now = useScreenNow();
   const cardIndex = useMemo(() => indexCards(cards).bySet, [cards]);
   const tallies = useMemo(() => tallyRecallBySet(cards, now), [cards, now]);
-  const emptyTally = useMemo(() => recallTally([], now), [now]);
   const [showEditModal, setShowEditModal] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
 
@@ -59,10 +57,7 @@ export const FolderDetailView: React.FC<FolderDetailViewProps> = ({
   );
   const folderCards = useMemo(() => selectFolderCards({ sets, cards }, folderId), [sets, cards, folderId]);
   const folderCardsCount = folderCards.length;
-  const quizModes = useMemo<Record<QuizMode, boolean>>(
-    () => ({ choice: canBuildQuiz(folderCards, quizFrontKey), list: canBuildListQuiz(folderCards, cardListItems) }),
-    [folderCards]
-  );
+  const quizModes = useMemo(() => availableQuizModes(folderCards), [folderCards]);
   const [choosingQuiz, setChoosingQuiz] = useState(false);
 
   const [sortBy, handleSortChange] = useSetSortPreference('flashcard_folder_set_sort');
@@ -243,7 +238,7 @@ export const FolderDetailView: React.FC<FolderDetailViewProps> = ({
               <SetCard
                 key={cardSet.id}
                 set={cardSet}
-                tally={tallies.get(cardSet.id) ?? emptyTally}
+                tally={tallies.get(cardSet.id) ?? EMPTY_RECALL_TALLY}
                 showFolderBadge={false}
                 onNavigateSet={onNavigateSet}
               />

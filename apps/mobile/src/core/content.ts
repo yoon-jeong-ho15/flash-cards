@@ -1,23 +1,11 @@
 import { isCardEmpty, plainText, sortSets } from '@flashcards/shared';
-import { EMPTY_RECALL_TALLY, listItems, richTextLines, tallyRecallBySet, type RecallTally } from '@flashcards/types';
+import { EMPTY_RECALL_TALLY, tallyRecallBySet, type RecallTally } from '@flashcards/types';
 import type { Card, CardInput, CardSet, SetSortOption } from './types';
 
 export { plainText, sortSets };
 export const hasContent = (card: CardInput): boolean => !isCardEmpty(card);
 export const matches = (text: string, query: string) => text.toLocaleLowerCase('ko-KR').includes(query.trim().toLocaleLowerCase('ko-KR'));
 export const cardMatches = (card: Card, query: string) => matches(plainText(`${card.termRichText} ${card.definitionRichText}`), query);
-/** What a quiz choice looks like to the learner: fronts that read the same must never be offered side by side. */
-export function quizFrontKey(card: Pick<Card, 'termRichText' | 'frontImageUrl'>): string {
-  const text = plainText(card.termRichText).toLocaleLowerCase('ko-KR');
-  return text || card.frontImageUrl ? `${text}\u0000${card.frontImageUrl ?? ''}` : card.termRichText;
-}
-const itemsByCard = new WeakMap<Card, string[]>();
-/** The list items of a card's back (see `listItems`), for the "pick every item" test. Cached per card object, which edits replace. */
-export function cardListItems(card: Card): string[] {
-  let items = itemsByCard.get(card);
-  if (!items) itemsByCard.set(card, (items = listItems(richTextLines(card.definitionRichText, plainText))));
-  return items;
-}
 /** Folders and sets match on their title or description. */
 export const titleMatches = (item: { title: string; description?: string }, query: string) =>
   matches(`${item.title} ${item.description || ''}`, query);
@@ -37,9 +25,4 @@ export function folderCards(cards: Card[], sets: CardSet[], folderId: string): C
 export function orderedFolderCards(cards: Card[], sets: CardSet[], folderId: string, sort: SetSortOption = 'date-desc'): Card[] {
   return sortSets(sets.filter(item => item.folderId === folderId), sort)
     .flatMap(item => orderedCards(cards, item.id));
-}
-export function shuffled<T>(items: T[], random = Math.random): T[] {
-  const copy = [...items];
-  for (let i = copy.length - 1; i > 0; i--) { const j = Math.floor(random() * (i + 1)); [copy[i], copy[j]] = [copy[j], copy[i]]; }
-  return copy;
 }

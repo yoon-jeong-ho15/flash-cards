@@ -1,7 +1,7 @@
 import { selectSetCards, selectFolderCards } from '../store/cardSelectors';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Card, CardSet, Folder } from '../types';
-import { recallLevel } from '@flashcards/types';
+import { recallLevel, shuffled } from '@flashcards/types';
 import { useFlashcardStore } from '../store/useFlashcardStore';
 import { sortCardsByOrder } from '../services/flashcardService';
 import { useStudyShortcuts } from './useStudyShortcuts';
@@ -15,17 +15,6 @@ interface UseStudySessionOptions {
 }
 
 export type StudyActionType = 'again' | null;
-
-function shuffleCards<T>(array: T[]): T[] {
-  const result = [...array];
-  for (let i = result.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    const temp = result[i];
-    result[i] = result[j];
-    result[j] = temp;
-  }
-  return result;
-}
 
 export interface StudySessionState {
   set: CardSet | undefined;
@@ -136,7 +125,7 @@ export const useStudySession = ({
   const applySession = useCallback(
     (targetCards: Card[], shouldShuffle: boolean, resetRound: boolean) => {
       setSessionCardIds(
-        (shouldShuffle ? shuffleCards(targetCards) : targetCards).map((card) => card.id)
+        (shouldShuffle ? shuffled(targetCards) : targetCards).map((card) => card.id)
       );
       setAgainIds([]);
       setCurrentIndex(0);

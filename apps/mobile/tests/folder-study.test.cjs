@@ -123,9 +123,9 @@ function screenHarness(store, screen, exportName = screen, dimensions = { width:
         } else {
           cleanup(cardSlots);
         }
-        // The result screen holds no state, so its output can stand in for its children.
-        const result = nodes(tree).find(node => node.type?.name === 'QuizResult');
-        if (result) result.props.children = [result.type(result.props)];
+        // These quiz parts hold no state, so their output can stand in for their children.
+        for (const part of nodes(tree).filter(node => ['QuizHeader', 'QuizResult'].includes(node.type?.name)))
+          part.props.children = [part.type(part.props)];
         effects.forEach(fn => fn());
         assert.ok(++count < 20, 'screen should settle without a render loop');
       } while (dirty);

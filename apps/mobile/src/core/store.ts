@@ -1,6 +1,6 @@
 import {
-  decideMissingCardSync, effectiveMemory, familiarityFromLegacy, gradeOf, hasProgress, memoryFromStored, PROGRESS_FIELDS, reviewMemory, sameProgress,
-  shouldPromoteCardToLearnedOnly, type QuizAnswer, type RecordSyncWrites,
+  decideMissingCardSync, effectiveMemory, gradeOf, hasProgress, PROGRESS_FIELDS, reviewMemory, sameProgress,
+  shouldPromoteCardToLearnedOnly, upgradeStoredCard, type QuizAnswer, type RecordSyncWrites,
 } from '@flashcards/types';
 import { accountKey, emptySnapshot, type Card, type CardInput, type Data, type SetInput, type Draft, type Kind,
   type Operation, type Preferences, type Snapshot, type State, type Storage, type Transport, type UserProfile } from './types';
@@ -24,14 +24,7 @@ const withSetId = (card: Card & { deckId?: string }): Card => {
   return { ...rest, setId: rest.setId ?? deckId ?? '' };
 };
 const isProgressField = (key: string) => (PROGRESS_FIELDS as readonly string[]).includes(key);
-// Stored cards may predate familiarity: a legacy learned flag without a score reads as 75.
-// The legacy flag is dropped from the in-memory card, and a malformed stored memory is dropped
-// so the legacy score (if any) stands in for it.
-const readStoredCard = (stored: Card & { deckId?: string }): Card => {
-  const { familiarity, familiarityAt, learned, memory: storedMemory, ...card } = withSetId(stored) as Card & { learned?: boolean };
-  const memory = memoryFromStored(storedMemory);
-  return { ...card, ...familiarityFromLegacy({ familiarity, familiarityAt, learned }), ...(memory && { memory }) };
-};
+const readStoredCard = (stored: Card & { deckId?: string }): Card => upgradeStoredCard(withSetId(stored));
 /** Reads a stored snapshot, upgrading data saved before decks were renamed to sets. */
 export function parseSnapshot(raw: string): Snapshot {
   const { decks, preferences: legacyPreferences = {}, ...rest } = JSON.parse(raw) as LegacySnapshot;

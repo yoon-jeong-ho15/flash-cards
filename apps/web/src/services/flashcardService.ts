@@ -1,5 +1,5 @@
 import {
-  familiarityFromLegacy, memoryFromStored, PROGRESS_FIELDS, progressWriteFields, type RecordSyncWrites, type SyncWriteResult,
+  PROGRESS_FIELDS, progressFromStored, progressWriteFields, type RecordSyncWrites, type SyncWriteResult,
 } from '@flashcards/types';
 import {
   collection,
@@ -64,12 +64,6 @@ export function sortCardsByOrder(cards: Card[]): Card[] {
   });
 }
 
-// A malformed stored memory is dropped, so the card reads from its legacy score or as new.
-const withMemory = (value: unknown): Pick<Card, 'memory'> => {
-  const memory = memoryFromStored(value);
-  return memory ? { memory } : {};
-};
-
 function readCard(id: string, data: DocumentData, userId: string): Card {
   return {
     id: data.id || id,
@@ -81,8 +75,7 @@ function readCard(id: string, data: DocumentData, userId: string): Card {
     frontImageUrl: data.frontImageUrl || undefined,
     backImageUrl: data.backImageUrl || data.imageUrl || undefined,
     imageUrl: data.imageUrl || data.backImageUrl || undefined,
-    ...familiarityFromLegacy(data),
-    ...withMemory(data.memory),
+    ...progressFromStored(data),
     ...(typeof data.contentVersion === 'string' && { contentVersion: data.contentVersion }),
   };
 }

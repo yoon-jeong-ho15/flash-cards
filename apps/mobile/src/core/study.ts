@@ -1,6 +1,5 @@
 import type { Card } from './types';
-import { recallLevel } from '@flashcards/types';
-import { shuffled } from './content';
+import { recallLevel, shuffled } from '@flashcards/types';
 
 export interface StudySession { ids: string[]; index: number; flipped: boolean; round: number; finished: boolean; shuffle: boolean; again: string[] }
 /** notRememberedOnly keeps cards not at the remembered level, new cards included (all cards when none qualify); onlyIds restricts to those cards. */

@@ -1,3 +1,5 @@
+import { shuffled } from './shuffle.ts';
+
 /** 'choice': pick the front from its back among four. 'list': see the front, pick every '-' item of its back. */
 export type QuizMode = 'choice' | 'list';
 
@@ -23,15 +25,6 @@ export interface QuizOptions {
 }
 
 export const QUIZ_CHOICE_COUNT = 4;
-
-function shuffle<T>(items: T[], random: () => number): T[] {
-  const copy = [...items];
-  for (let i = copy.length - 1; i > 0; i--) {
-    const j = Math.floor(random() * (i + 1));
-    [copy[i], copy[j]] = [copy[j], copy[i]];
-  }
-  return copy;
-}
 
 /** A quiz needs at least two cards whose fronts look different, or every question would be a giveaway. */
 export function canBuildQuiz<T extends { id: string }>(cards: T[], frontKey: (card: T) => string): boolean {
@@ -85,7 +78,7 @@ export function buildQuiz<T extends { id: string }>(
   const keys = new Map(cards.map((card) => [card.id, frontKey(card)]));
   // One candidate per distinct front, picked at random among cards that look the same.
   const fronts = new Map<string, { id: string; text: string; grams: Set<string> }>();
-  for (const card of shuffle(cards, random)) {
+  for (const card of shuffled(cards, random)) {
     const key = keys.get(card.id)!;
     if (fronts.has(key)) continue;
     const text = keyText(key);
@@ -93,10 +86,10 @@ export function buildQuiz<T extends { id: string }>(
   }
   const asked = onlyIds ? new Set(onlyIds) : null;
   const questions: QuizQuestion[] = [];
-  for (const card of shuffle(asked ? cards.filter((c) => asked.has(c.id)) : cards, random)) {
+  for (const card of shuffled(asked ? cards.filter((c) => asked.has(c.id)) : cards, random)) {
     const answerKey = keys.get(card.id)!;
     const answer = fronts.get(answerKey)!;
-    const scored = shuffle([...fronts].filter(([key]) => key !== answerKey), random).map(([, front]) => {
+    const scored = shuffled([...fronts].filter(([key]) => key !== answerKey), random).map(([, front]) => {
       const score = frontSimilarity(answer.text, front.text, answer.grams, front.grams);
       // Near-duplicates go last: used only when nothing else is left.
       return { id: front.id, rank: score >= QUIZ_TOO_SIMILAR ? -1 : score };
@@ -113,7 +106,7 @@ export function buildQuiz<T extends { id: string }>(
     // Too few ordinary fronts: fill with the near-duplicates, which `scored` keeps last.
     for (const d of scored.slice(closest.length)) if (distractors.length < need) distractors.push(d.id);
     if (!distractors.length) continue;
-    questions.push({ cardId: card.id, choiceIds: shuffle([card.id, ...distractors], random) });
+    questions.push({ cardId: card.id, choiceIds: shuffled([card.id, ...distractors], random) });
   }
   return questions;
 }
@@ -224,7 +217,7 @@ export function buildListQuiz<T extends { id: string }>(
   }));
   // Every distinct item once, credited to a random card among those that list it.
   const pool = new Map<string, { text: string; key: string; grams: Set<string>; cardId: string }>();
-  for (const card of shuffle(cards, random))
+  for (const card of shuffled(cards, random))
     for (const text of lists.get(card.id)!) {
       const key = itemKey(text);
       if (!pool.has(key)) pool.set(key, { text, key, grams: bigrams(key), cardId: card.id });
@@ -232,7 +225,7 @@ export function buildListQuiz<T extends { id: string }>(
   const everyItem = [...pool.values()];
   const asked = onlyIds ? new Set(onlyIds) : null;
   const questions: ListQuizQuestion[] = [];
-  for (const card of shuffle(asked ? cards.filter((c) => asked.has(c.id)) : cards, random)) {
+  for (const card of shuffled(asked ? cards.filter((c) => asked.has(c.id)) : cards, random)) {
     const answers = lists.get(card.id)!;
     if (!answers.length) continue;
     const answerKeys = answers.map(itemKey);
@@ -240,7 +233,7 @@ export function buildListQuiz<T extends { id: string }>(
     const taken = new Set(answerKeys);
     const front = fronts.get(card.id)!;
     const need = listDistractorCount(answers.length, choiceCount);
-    const candidates = shuffle(everyItem.filter((item) => !taken.has(item.key)), random).slice(0, Math.max(LIST_QUIZ_CANDIDATES, need * 2));
+    const candidates = shuffled(everyItem.filter((item) => !taken.has(item.key)), random).slice(0, Math.max(LIST_QUIZ_CANDIDATES, need * 2));
     const scored = candidates.map((item) => {
       let alike = 0;
       answerKeys.forEach((key, i) => {
@@ -262,7 +255,7 @@ export function buildListQuiz<T extends { id: string }>(
     if (distractors.length < LIST_QUIZ_MIN_DISTRACTORS) continue;
     questions.push({
       cardId: card.id,
-      choices: shuffle(
+      choices: shuffled(
         [...answers.map((text) => ({ text, correct: true })), ...distractors.map((text) => ({ text, correct: false }))],
         random
       ),

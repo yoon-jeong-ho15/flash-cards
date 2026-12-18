@@ -3,29 +3,15 @@ import { Text } from './Typography';
 import * as Haptics from 'expo-haptics';
 import React, { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import {
-  buildListQuiz,
-  canBuildListQuiz,
-  isListAnswerCorrect,
-  listAnswerCount,
-  listQuizAnswer,
-  reconcileListQuiz,
-  type ListQuizQuestion,
-} from "@flashcards/types";
-import { cardListItems, plainText, quizFrontKey } from "../core/content";
+import { isListAnswerCorrect, listAnswerCount } from "@flashcards/types";
+import { listQuiz, plainText } from "@flashcards/shared";
 import { Attachment, Button, NoticeDialog } from "./kit";
 import { Icon } from "./Icon";
 import { CardPreview } from "./CardPreview";
+import { QuizHeader } from "./QuizHeader";
 import { QuizResult } from "./QuizResult";
-import { useQuizSession, type QuizKind } from "./useQuizSession";
+import { useQuizSession } from "./useQuizSession";
 import { useQuizSource, type TodaySource } from "./useQuizSource";
-
-const listQuiz: QuizKind<ListQuizQuestion, number[]> = {
-  build: (cards, onlyIds) => buildListQuiz(cards, { items: cardListItems, frontKey: quizFrontKey }, { onlyIds }),
-  reconcile: reconcileListQuiz,
-  isCorrect: isListAnswerCorrect,
-  toReview: listQuizAnswer,
-};
 
 /** "Pick every item" test: the card's front and how many items its back lists; pick them all among about fifteen. */
 export function ListQuiz({
@@ -94,7 +80,7 @@ export function ListQuiz({
 
   if (title === undefined)
     return <NoticeDialog title="테스트할 자료를 찾을 수 없어요" buttons={[{ text: "테스트 나가기", onPress: onExit }]} />;
-  if (!canBuildListQuiz(own, cardListItems) || !questions.length)
+  if (!listQuiz.canBuild(own) || !questions.length)
     return (
       <NoticeDialog
         title="테스트할 카드가 부족해요"
@@ -156,28 +142,16 @@ export function ListQuiz({
   return (
     <>
       <ScrollView contentContainerStyle={{ flexGrow: 1 }} showsVerticalScrollIndicator={false}>
-        <View style={styles.bar}>
-          <Pressable accessibilityRole="button" accessibilityLabel="테스트 나가기" onPress={onExit} style={styles.smallButton}>
-            <Icon name="close" size={22} color={colors.ink} />
-          </Pressable>
-          <View
-            accessibilityRole="progressbar"
-            accessibilityLabel="테스트 진행"
-            accessibilityValue={{ min: 0, max: questions.length, now: index + 1 }}
-            style={styles.track}
-          >
-            <View style={[styles.trackFill, { width: `${((index + (submitted ? 1 : 0)) / questions.length) * 100}%` }]} />
-          </View>
-          <Text accessibilityLiveRegion="polite" numberOfLines={1} style={styles.badge}>
-            문제 {index + 1}/{questions.length}
-          </Text>
-        </View>
-        <View style={[s.row, styles.meta]}>
-          <Text numberOfLines={1} style={[s.label, { flex: 1 }]}>
-            {title} · 항목 모두 고르기 · {round}회차
-          </Text>
-          <Text numberOfLines={1} style={[s.label, { color: colors.success, flexShrink: 0 }]}>정답 {correctCount}개</Text>
-        </View>
+        <QuizHeader
+          title={title}
+          mode="항목 모두 고르기"
+          round={round}
+          index={index}
+          total={questions.length}
+          answered={submitted !== undefined}
+          correctCount={correctCount}
+          onExit={onExit}
+        />
         <View style={styles.page}>
           <View accessibilityLabel={`문제, 항목 ${need}개`} style={styles.question}>
             <View style={[s.row, { flexWrap: "nowrap", justifyContent: "space-between" }]}>
@@ -260,22 +234,6 @@ export function ListQuiz({
 }
 
 const createStyles = (colors: Palette) => StyleSheet.create({
-  bar: { paddingHorizontal: 12, paddingVertical: 8, flexDirection: "row", alignItems: "center", gap: 12 },
-  smallButton: { minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" },
-  track: { flex: 1, height: 6, borderRadius: 99, backgroundColor: colors.track, overflow: "hidden" },
-  trackFill: { height: "100%", borderRadius: 99, backgroundColor: colors.primary },
-  badge: {
-    borderRadius: 10,
-    backgroundColor: colors.pale,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    fontSize: 11,
-    fontWeight: "700",
-    color: colors.primary,
-    overflow: "hidden",
-    flexShrink: 0,
-  },
-  meta: { paddingHorizontal: 20, flexWrap: "nowrap" },
   page: { width: "100%", maxWidth: 720, alignSelf: "center", paddingHorizontal: 20, paddingTop: 20, paddingBottom: 16, gap: 14 },
   question: {
     backgroundColor: colors.card,

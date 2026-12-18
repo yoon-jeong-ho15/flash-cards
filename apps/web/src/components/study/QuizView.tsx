@@ -1,15 +1,14 @@
 import React, { useEffect } from 'react';
 import { ArrowRight, Check, Layers, X } from 'lucide-react';
-import { buildQuiz, canBuildQuiz, reconcileQuiz, type QuizQuestion } from '../../types';
 import { useQuizSource, type TodaySource } from '../../hooks/useQuizSource';
-import { useQuizSession, type QuizKind } from '../../hooks/useQuizSession';
+import { useQuizSession } from '../../hooks/useQuizSession';
 import { RichTextViewer } from '../editor/RichTextViewer';
 import { ImageWithSkeleton } from '../common/ImageWithSkeleton';
 import { EmptyState } from '../common/EmptyState';
 import { Button } from '@/components/ui/button';
+import { QuizHeader } from './QuizHeader';
 import { QuizResult } from './QuizResult';
-import { quizFrontKey } from '../../utils/search';
-import { plainText } from '@flashcards/shared';
+import { choiceQuiz, plainText } from '@flashcards/shared';
 import { cn } from '@/lib/utils';
 
 interface QuizViewProps {
@@ -22,13 +21,6 @@ interface QuizViewProps {
   /** Called once when the result screen first shows. */
   onFinished?: () => void;
 }
-
-const choiceQuiz: QuizKind<QuizQuestion, string> = {
-  build: (cards, onlyIds) => buildQuiz(cards, quizFrontKey, { onlyIds }),
-  reconcile: reconcileQuiz,
-  isCorrect: (question, choiceId) => choiceId === question.cardId,
-  toReview: (question, choiceId) => ({ kind: 'choice', correct: choiceId === question.cardId }),
-};
 
 /** Multiple-choice test: the card's back is the question, and its front is picked among four. */
 export const QuizView: React.FC<QuizViewProps> = ({ setId, folderId, today, onExit, onFinished }) => {
@@ -80,7 +72,7 @@ export const QuizView: React.FC<QuizViewProps> = ({ setId, folderId, today, onEx
         <EmptyState title="테스트할 자료를 찾을 수 없어요" action={<Button onClick={onExit}>돌아가기</Button>} />
       </div>
     );
-  if (!canBuildQuiz(cards, quizFrontKey) || !questions.length)
+  if (!choiceQuiz.canBuild(cards) || !questions.length)
     return (
       <div className="mx-auto max-w-lg px-5 py-16">
         <EmptyState
@@ -133,39 +125,18 @@ export const QuizView: React.FC<QuizViewProps> = ({ setId, folderId, today, onEx
   const card = byId.get(question!.cardId)!;
   const backImage = card.backImageUrl || card.imageUrl;
   const isLast = index === questions.length - 1;
-  const position = ((index + (chosen ? 1 : 0)) / questions.length) * 100;
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-[760px] flex-col">
-      <header className="flex items-center gap-3 px-3 py-2">
-        <button
-          type="button"
-          onClick={onExit}
-          title="테스트 나가기 (Esc)"
-          aria-label="테스트 나가기"
-          className="flex h-11 w-11 items-center justify-center rounded-full text-foreground transition-colors hover:bg-card"
-        >
-          <X className="h-[22px] w-[22px]" />
-        </button>
-        <div
-          role="progressbar"
-          aria-label="테스트 진행"
-          aria-valuemin={0}
-          aria-valuemax={questions.length}
-          aria-valuenow={index + 1}
-          className="h-1.5 flex-1 overflow-hidden rounded-full bg-track"
-        >
-          <div className="h-full rounded-full bg-primary transition-[width] duration-300" style={{ width: `${position}%` }} />
-        </div>
-        <span aria-live="polite" className="shrink-0 rounded-[10px] bg-accent px-2.5 py-[7px] text-[11px] font-bold tabular-nums text-primary">
-          문제 {index + 1}/{questions.length}
-        </span>
-      </header>
-      <div className="flex items-center gap-2 px-5">
-        <h1 className="text-label min-w-0 flex-1 truncate">
-          {title} · 뜻 보고 고르기 · {round}회차
-        </h1>
-        <span className="text-label text-success">정답 {correctCount}개</span>
-      </div>
+      <QuizHeader
+        title={title}
+        mode="뜻 보고 고르기"
+        round={round}
+        index={index}
+        total={questions.length}
+        answered={chosen !== undefined}
+        correctCount={correctCount}
+        onExit={onExit}
+      />
       <div className="flex flex-1 flex-col gap-4 px-5 pb-[max(14px,env(safe-area-inset-bottom))] pt-5">
         <section
           aria-label="문제"
