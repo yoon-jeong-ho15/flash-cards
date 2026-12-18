@@ -224,3 +224,51 @@ test('familiarity progress updates are allowed without a content version, invali
   await assertFails(updateDoc(target, { familiarity: 42, termRichText: 'x' }));
   await assertFails(updateDoc(cardRef(env.authenticatedContext('b').firestore()), { familiarity: 42, familiarityAt: 1 }));
 });
+
+const memory = { stability: 5, difficulty: 5.5, due: 1_800_000_000_000, lastReview: 1_790_000_000_000, reps: 1, lapses: 0 };
+
+test('memory progress updates are validated', async () => {
+  const owner = env.authenticatedContext(uid).firestore();
+  const target = cardRef(owner);
+  await updateDoc(target, { memory });
+  let saved = (await getDocFromServer(target)).data();
+  assert.deepEqual(saved.memory, memory);
+  assert.equal(saved.contentVersion, undefined);
+  await updateDoc(target, { memory: { ...memory, stability: 2.5, difficulty: 7 } });
+
+  // Reset removes memory and the legacy fields together.
+  await updateDoc(target, { memory: deleteField(), familiarity: deleteField(), familiarityAt: deleteField(), learned: deleteField() });
+  saved = (await getDocFromServer(target)).data();
+  assert.equal(saved.memory, undefined);
+  // Queued legacy progress still works.
+  await updateDoc(target, { familiarity: 42, familiarityAt: 1, learned: deleteField() });
+
+  const withoutKey = key => { const { [key]: _, ...rest } = memory; return rest; };
+  const bad = [
+    { ...memory, stability: 0 }, { ...memory, difficulty: 0.5 }, { ...memory, difficulty: 11 },
+    { ...memory, due: 1.5 }, { ...memory, lastReview: 1.5 }, { ...memory, reps: -1 }, { ...memory, reps: 1.5 },
+    { ...memory, lapses: -1 }, { ...memory, lapses: 1.5 }, { ...memory, extra: 1 }, { ...memory, stability: '5' },
+    withoutKey('stability'), withoutKey('difficulty'), withoutKey('due'),
+    withoutKey('lastReview'), withoutKey('reps'), withoutKey('lapses'), 5,
+  ];
+  for (const value of bad) await assertFails(updateDoc(target, { memory: value }));
+  await assertFails(updateDoc(target, { memory, termRichText: 'x' }));
+  await assertFails(updateDoc(cardRef(env.authenticatedContext('b').firestore()), { memory }));
+});
+
+test('content writes validate memory, and may delete it', async () => {
+  const owner = env.authenticatedContext(uid).firestore();
+  const target = cardRef(owner);
+  const created = doc(owner, 'flashcard_cards', 'c2');
+  const fresh = { id: 'c2', userId: uid, setId: 's1', order: 1, termRichText: 'a', definitionRichText: 'b' };
+  await assertFails(setDoc(created, { ...fresh, contentVersion: randomUUID(), baseContentVersion: null, memory: { ...memory, stability: 0 } }));
+  await setDoc(created, { ...fresh, contentVersion: randomUUID(), baseContentVersion: null, memory });
+  assert.deepEqual((await getDocFromServer(created)).data().memory, memory);
+
+  await assertFails(setDoc(target, { termRichText: 'x', baseContentVersion: null, contentVersion: randomUUID(), memory: { ...memory, reps: -1 } }, { merge: true }));
+  const first = randomUUID();
+  await setDoc(target, { termRichText: 'x', baseContentVersion: null, contentVersion: first, memory }, { merge: true });
+  assert.deepEqual((await getDocFromServer(target)).data().memory, memory);
+  await setDoc(target, { termRichText: 'y', baseContentVersion: first, contentVersion: randomUUID(), memory: deleteField() }, { merge: true });
+  assert.equal((await getDocFromServer(target)).data().memory, undefined);
+});

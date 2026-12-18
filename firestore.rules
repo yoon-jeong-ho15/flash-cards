@@ -24,11 +24,28 @@ service cloud.firestore {
           next.get('baseContentVersion', false) == expected;
       }
 
-      // Progress-only writes never advance the content version. Old clients send
-      // learned, new clients send familiarity/familiarityAt (a deleted field is absent).
+      // FSRS memory: exactly these six keys. stability/difficulty accept int or float.
+      function validMemory(m) {
+        return m is map &&
+          m.keys().hasOnly(['stability', 'difficulty', 'due', 'lastReview', 'reps', 'lapses']) &&
+          m.keys().hasAll(['stability', 'difficulty', 'due', 'lastReview', 'reps', 'lapses']) &&
+          m.stability is number && m.stability > 0 &&
+          m.difficulty is number && m.difficulty >= 1 && m.difficulty <= 10 &&
+          m.due is int && m.lastReview is int &&
+          m.reps is int && m.reps >= 0 &&
+          m.lapses is int && m.lapses >= 0;
+      }
+
+      function memoryIsValidIfPresent() {
+        return !('memory' in request.resource.data) || validMemory(request.resource.data.memory);
+      }
+
+      // Progress-only writes never advance the content version. New clients send memory
+      // (a deleted field is absent); queued legacy writes send familiarity/familiarityAt/learned.
       function isProgressUpdate() {
         let next = request.resource.data;
-        return next.diff(resource.data).affectedKeys().hasOnly(['learned', 'familiarity', 'familiarityAt']) &&
+        return next.diff(resource.data).affectedKeys().hasOnly(['learned', 'familiarity', 'familiarityAt', 'memory']) &&
+          memoryIsValidIfPresent() &&
           (!('familiarity' in next) ||
             (next.familiarity is int && next.familiarity >= 0 && next.familiarity <= 100)) &&
           (!('familiarityAt' in next) || next.familiarityAt is int) &&
@@ -37,12 +54,12 @@ service cloud.firestore {
 
       allow read, delete: if request.auth != null && resource.data.userId == request.auth.uid;
       allow create: if request.auth != null && request.resource.data.userId == request.auth.uid &&
-        advancesContentVersion(null);
+        advancesContentVersion(null) && memoryIsValidIfPresent();
       allow update: if request.auth != null && resource.data.userId == request.auth.uid &&
         request.resource.data.userId == request.auth.uid &&
         (
           isProgressUpdate() ||
-          advancesContentVersion(resource.data.get('contentVersion', null))
+          (advancesContentVersion(resource.data.get('contentVersion', null)) && memoryIsValidIfPresent())
         );
     }
   }
