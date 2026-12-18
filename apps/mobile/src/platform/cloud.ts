@@ -1,4 +1,4 @@
-import { familiarityFromLegacy, memoryFromStored, type RecordSyncWrites, type SyncWriteResult } from '@flashcards/types';
+import { familiarityFromLegacy, memoryFromStored, PROGRESS_FIELDS, progressWriteFields, type RecordSyncWrites, type SyncWriteResult } from '@flashcards/types';
 import { digest, CryptoDigestAlgorithm, randomUUID } from 'expo-crypto';
 import { bounded, cardDataImages, replaceCardImage } from '@flashcards/shared';
 import { collection, deleteDoc, deleteField, doc, documentId, getDocsFromServer, query, updateDoc, where, writeBatch, type DocumentData } from 'firebase/firestore';
@@ -112,16 +112,7 @@ export const cloud: Transport = {
       if (kind !== 'cards' || !operation.learnedOnly) return true;
       const card = snapshot.cards.find(card => card.id === id);
       if (!card) throw new Error('동기화할 자료를 찾을 수 없습니다.');
-      // A card with memory sends only that; a queued write from before the update still carries
-      // the legacy score fields. A card with no progress at all was reset: clear the server's
-      // memory too. Otherwise a stale legacy write must not touch (and so never wipes) newer memory.
-      const reset = !card.memory && card.familiarity === undefined && card.familiarityAt === undefined;
-      const payload = card.memory ? { memory: card.memory } : {
-        ...(reset && { memory: deleteField() }),
-        familiarity: card.familiarity ?? deleteField(),
-        familiarityAt: card.familiarityAt ?? deleteField(),
-        learned: deleteField(),
-      };
+      const payload = progressWriteFields(card, deleteField);
       individualWrites.push(async () => {
         const exists = await writeExisting(names.cards, id, uid, canWrite,
           () => updateDoc(doc(db!, names.cards, id), payload));
@@ -146,31 +137,9 @@ export const cloud: Transport = {
           for (const key of operation.kind === 'cards' ? ['frontImageUrl', 'backImageUrl', 'imageUrl'] : operation.kind === 'folders' ? ['description', 'archivedAt'] : ['description']) data[key] ??= null;
           for (const key of Object.keys(data)) if (data[key] === undefined) data[key] = null;
           if (operation.kind === 'cards') {
-            if (operation.progressChanged) {
-              if ((item as Card).memory) {
-                data.memory = (item as Card).memory;
-                delete data.familiarity;
-                delete data.familiarityAt;
-                delete data.learned;
-              } else {
-                // Never store a null score: an unrated card has no score fields, and learned is retired.
-                data.familiarity = (item as Card).familiarity ?? deleteField();
-                data.familiarityAt = (item as Card).familiarityAt ?? deleteField();
-                data.learned = deleteField();
-                // Reset (no progress at all) also clears the server's memory; a legacy-only card
-                // never touches it.
-                if ((item as Card).familiarity === undefined && (item as Card).familiarityAt === undefined) {
-                  data.memory = deleteField();
-                } else delete data.memory;
-              }
-            } else {
-              // This device did not change the progress: leave the server's memory, score (and a
-              // legacy learned flag it may still read as 75) untouched.
-              delete data.memory;
-              delete data.familiarity;
-              delete data.familiarityAt;
-              delete data.learned;
-            }
+            // Progress this device did not change is left out, so the server keeps its own.
+            for (const key of PROGRESS_FIELDS) delete data[key];
+            if (operation.progressChanged) Object.assign(data, progressWriteFields(item as Card, deleteField));
             const base = (item as Card).contentVersion ?? null;
             const version = randomUUID();
             cardVersions.set(`cards:${operation.id}`, { id: operation.id, base, version });

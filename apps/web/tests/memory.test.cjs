@@ -22,6 +22,7 @@ const {
   claimFirstAnswer,
   familiarityFromLegacy,
   listQuizEvent,
+  progressWriteFields,
 } = require(path.resolve(__dirname, '../../../packages/types/src/index.ts'));
 
 const DAY = 86400000;
@@ -166,4 +167,13 @@ test('recallLevelOfAverage and recallSummary describe a set tally', () => {
   assert.equal(recallSummary({ ...base, newCount: 2, average: 82.6 }), '기억 확률 83% · 새 카드 2장');
   assert.equal(recallSummary({ ...base, newCount: 3, average: undefined }), '새 카드 3장');
   assert.equal(recallSummary({ total: 0, remembered: 0, newCount: 0, average: undefined }), '');
+});
+
+test('progressWriteFields sends the memory alone, a legacy score without the memory, and clears all on reset', () => {
+  const remove = () => 'REMOVE';
+  const m = { stability: 1, difficulty: 5, due: 2, lastReview: 1, reps: 1, lapses: 0 };
+  const fields = (card) => progressWriteFields(card, remove);
+  assert.deepEqual(fields({ memory: m, familiarity: 40, familiarityAt: 7 }), { memory: m });
+  assert.deepEqual(fields({ familiarity: 40 }), { familiarity: 40, familiarityAt: 'REMOVE', learned: 'REMOVE' });
+  assert.deepEqual(fields({}), { memory: 'REMOVE', familiarity: 'REMOVE', familiarityAt: 'REMOVE', learned: 'REMOVE' });
 });

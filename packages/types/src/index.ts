@@ -509,6 +509,30 @@ const sameMemory = (a: CardMemory | undefined, b: CardMemory | undefined): boole
 export const sameProgress = (a: Card, b: Card): boolean =>
   a.familiarity === b.familiarity && a.familiarityAt === b.familiarityAt && sameMemory(a.memory, b.memory);
 
+/** True when the card has a score, a score time or a memory; a new or reset card has none. */
+export const hasProgress = (card: Pick<Card, 'familiarity' | 'familiarityAt' | 'memory'>): boolean =>
+  card.familiarity !== undefined || card.familiarityAt !== undefined || card.memory !== undefined;
+
+/**
+ * The progress fields a cloud write sends for a card whose progress changed. `remove` makes the value that
+ * deletes a field (Firestore's `deleteField`), so an unrated card never stores a null score.
+ * - With a memory: only the memory. The server's legacy score stays as it is.
+ * - Only a legacy score (a write queued before memories existed): the score, never touching a newer server memory.
+ * - No progress at all (reset): every field is removed, the memory included.
+ */
+export function progressWriteFields(
+  card: Pick<Card, 'familiarity' | 'familiarityAt' | 'memory'>,
+  remove: () => unknown
+): Partial<Record<(typeof PROGRESS_FIELDS)[number], unknown>> {
+  if (card.memory) return { memory: card.memory };
+  return {
+    ...(!hasProgress(card) && { memory: remove() }),
+    familiarity: card.familiarity ?? remove(),
+    familiarityAt: card.familiarityAt ?? remove(),
+    learned: remove(),
+  };
+}
+
 // ---- FSRS 기억 상태 ----
 
 const DAY_MS = 86400000;

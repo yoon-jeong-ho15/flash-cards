@@ -1,5 +1,5 @@
 import {
-  decideMissingCardSync, effectiveMemory, familiarityFromLegacy, gradeOf, memoryFromStored, PROGRESS_FIELDS, reviewMemory, sameProgress,
+  decideMissingCardSync, effectiveMemory, familiarityFromLegacy, gradeOf, hasProgress, memoryFromStored, PROGRESS_FIELDS, reviewMemory, sameProgress,
   shouldPromoteCardToLearnedOnly, type FamiliarityEvent, type RecordSyncWrites,
 } from '@flashcards/types';
 import { accountKey, emptySnapshot, type Card, type CardInput, type Data, type SetInput, type Draft, type Kind,
@@ -24,7 +24,6 @@ const withSetId = (card: Card & { deckId?: string }): Card => {
   return { ...rest, setId: rest.setId ?? deckId ?? '' };
 };
 const isProgressField = (key: string) => (PROGRESS_FIELDS as readonly string[]).includes(key);
-const hasScore = (card: Card) => card.familiarity !== undefined || card.familiarityAt !== undefined || card.memory !== undefined;
 // Stored cards may predate familiarity: a legacy learned flag without a score reads as 75.
 // The legacy flag is dropped from the in-memory card, and a malformed stored memory is dropped
 // so the legacy score (if any) stands in for it.
@@ -137,7 +136,7 @@ export class FlashcardStore {
               }
             } else {
               operation.contentRevision = revision;
-              if (queued?.progressChanged || hasScore(item as Card)) operation.progressChanged = true;
+              if (queued?.progressChanged || hasProgress(item as Card)) operation.progressChanged = true;
             }
           }
           outbox[key] = operation;
@@ -385,7 +384,7 @@ export class FlashcardStore {
                     cards = cards.map(card => card.id === operation.id ? { ...card, id, contentVersion: undefined } : card);
                     // The copy is a new document: it carries the local score.
                     outbox[`cards:${id}`] = { ...current, id, contentRevision: current.revision, writeState: 'unsent',
-                      ...(original && hasScore(original) ? { progressChanged: true as const } : {}) };
+                      ...(original && hasProgress(original) ? { progressChanged: true as const } : {}) };
                   }
                   delete outbox[key];
                 } else if (current.revision === operation.revision) delete outbox[key];
