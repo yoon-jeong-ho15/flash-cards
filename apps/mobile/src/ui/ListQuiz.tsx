@@ -1,12 +1,11 @@
 import { radius, useUI, useThemedStyles, type Palette } from './theme';
 import { Text } from './Typography';
 import * as Haptics from 'expo-haptics';
-import React, { useMemo, useRef, useState } from "react";
+import React, { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import {
   buildListQuiz,
   canBuildListQuiz,
-  claimFirstAnswer,
   isListAnswerCorrect,
   listAnswerCount,
   listQuizAnswer,
@@ -14,14 +13,19 @@ import {
   type ListQuizQuestion,
 } from "@flashcards/types";
 import { cardListItems, plainText, quizFrontKey } from "../core/content";
-import { store } from "../platform/runtime";
-import { Attachment, Button, NoticeDialog, showError } from "./kit";
+import { Attachment, Button, NoticeDialog } from "./kit";
 import { Icon } from "./Icon";
-import { CardPreview } from "./SetDetail";
-import { ResultRing } from "./Study";
-import { useFinishedOnce, useQuizSource, type TodaySource } from "./useQuizSource";
+import { CardPreview } from "./CardPreview";
+import { QuizResult } from "./QuizResult";
+import { useQuizSession, type QuizKind } from "./useQuizSession";
+import { useQuizSource, type TodaySource } from "./useQuizSource";
 
-const source = { items: cardListItems, frontKey: quizFrontKey };
+const listQuiz: QuizKind<ListQuizQuestion, number[]> = {
+  build: (cards, onlyIds) => buildListQuiz(cards, { items: cardListItems, frontKey: quizFrontKey }, { onlyIds }),
+  reconcile: reconcileListQuiz,
+  isCorrect: isListAnswerCorrect,
+  toReview: listQuizAnswer,
+};
 
 /** "Pick every item" test: the card's front and how many items its back lists; pick them all among about fifteen. */
 export function ListQuiz({
@@ -42,33 +46,30 @@ export function ListQuiz({
 }) {
   const { colors, s } = useUI();
   const styles = useThemedStyles(createStyles);
-  const { title, own, onlyIds: askIds, backLabel } = useQuizSource(setId, today, folderId);
-  const [questions, setQuestions] = useState<ListQuizQuestion[]>(() => buildListQuiz(own, source, { onlyIds: askIds }));
-  const [index, setIndex] = useState(0);
+  const { title, own, onlyIds, backLabel } = useQuizSource(setId, today, folderId);
+  const {
+    byId,
+    questions,
+    index,
+    round,
+    finished,
+    question,
+    answer: submitted,
+    answers,
+    correctCount,
+    wrong,
+    submit: submitAnswer,
+    next: advance,
+    retryWrong,
+    restartAll,
+  } = useQuizSession(listQuiz, { cards: own, onlyIds, onFinished });
+  // Picks for the question on screen, before they are submitted.
   const [picked, setPicked] = useState<number[]>([]);
-  // Submitted picks per card; a question is answered once it has an entry here.
-  const [answers, setAnswers] = useState<Record<string, number[]>>({});
-  const [round, setRound] = useState(1);
-  // Cards already scored while this screen is open, across retry rounds and restarts.
-  const scored = useRef(new Set<string>());
-
-  const byId = useMemo(() => new Map(own.map((card) => [card.id, card])), [own]);
-  // Cards deleted on another device drop out instead of leaving a broken question.
-  const live = useMemo(() => reconcileListQuiz(questions, new Set(byId.keys())), [questions, byId]);
-  const finished = index >= live.length;
-  const question = finished ? undefined : live[index];
   const need = question ? listAnswerCount(question) : 0;
-  const submitted = question ? answers[question.cardId] : undefined;
-  const isRight = (q: ListQuizQuestion) => answers[q.cardId] !== undefined && isListAnswerCorrect(q, answers[q.cardId]);
-  const correctCount = live.filter(isRight).length;
-  const wrong = live.filter((q) => answers[q.cardId] !== undefined && !isRight(q));
 
-  const restart = (onlyIds?: string[]) => {
-    setQuestions(buildListQuiz(own, source, { onlyIds: onlyIds ?? askIds }));
-    setAnswers({});
+  const again = (start: () => void) => {
     setPicked([]);
-    setIndex(0);
-    setRound((value) => (onlyIds ? value + 1 : 1));
+    start();
   };
   const toggle = (choice: number) => {
     if (!question || submitted) return;
@@ -84,20 +85,16 @@ export function ListQuiz({
     void Haptics.notificationAsync(
       isListAnswerCorrect(question, picked) ? Haptics.NotificationFeedbackType.Success : Haptics.NotificationFeedbackType.Error,
     ).catch(() => {});
-    setAnswers((previous) => ({ ...previous, [question.cardId]: picked }));
-    // Only a card's first answer on this screen counts toward the card's memory.
-    if (claimFirstAnswer(scored.current, question.cardId)) void store.recordReview(question.cardId, listQuizAnswer(question, picked)).catch(showError);
+    submitAnswer(picked);
   };
   const next = () => {
     setPicked([]);
-    setIndex((value) => value + 1);
+    advance();
   };
-
-  useFinishedOnce(finished && live.length > 0, onFinished);
 
   if (title === undefined)
     return <NoticeDialog title="테스트할 자료를 찾을 수 없어요" buttons={[{ text: "테스트 나가기", onPress: onExit }]} />;
-  if (!canBuildListQuiz(own, cardListItems) || !live.length)
+  if (!canBuildListQuiz(own, cardListItems) || !questions.length)
     return (
       <NoticeDialog
         title="테스트할 카드가 부족해요"
@@ -106,84 +103,53 @@ export function ListQuiz({
       />
     );
 
-  if (finished) {
-    const total = live.length;
-    const percent = total ? Math.round((correctCount / total) * 100) : 0;
+  if (finished)
     return (
-      <ScrollView contentContainerStyle={[s.page, { paddingTop: 40, gap: 24 }]}>
-        <View style={{ alignItems: "center", gap: 18 }}>
-          <ResultRing percent={percent} label={`${correctCount}/${total}`} caption="정답" />
-          <View style={{ alignItems: "center", gap: 6 }}>
-            <Text style={s.label}>{title} · 테스트 {round}회차</Text>
-            <Text style={[s.title, { textAlign: "center" }]}>
-              {wrong.length ? "테스트를 마쳤어요" : "모두 맞혔어요!"}
-            </Text>
-            <Text style={[s.muted, { textAlign: "center" }]}>
-              {wrong.length ? `${total}문제 중 ${correctCount}문제의 항목을 모두 골랐어요.` : "모든 문제의 항목을 빠짐없이 골랐어요."}
-            </Text>
-          </View>
-        </View>
-        <View style={[s.row, { flexWrap: "nowrap", gap: 10 }]}>
-          <View style={styles.stat}>
-            <Text style={s.muted}>맞힌 문제</Text>
-            <Text style={[s.h2, { fontSize: 20, color: colors.success }]}>{correctCount}개</Text>
-          </View>
-          <View style={styles.stat}>
-            <Text style={s.muted}>틀린 문제</Text>
-            <Text style={[s.h2, { fontSize: 20, color: colors.warm }]}>{wrong.length}개</Text>
-          </View>
-        </View>
-        {wrong.length > 0 && (
-          <View style={{ gap: 10 }}>
-            <Text accessibilityRole="header" style={s.h2}>틀린 문제</Text>
-            <View style={styles.reviewList}>
-              {wrong.map((q, i) => {
-                const card = byId.get(q.cardId)!;
-                const mine = new Set(answers[q.cardId]);
-                const hits = q.choices.filter((c, at) => c.correct && mine.has(at)).length;
+      <QuizResult
+        title={title}
+        round={round}
+        total={questions.length}
+        correctCount={correctCount}
+        wrongCount={wrong.length}
+        summary={wrong.length ? `${questions.length}문제 중 ${correctCount}문제의 항목을 모두 골랐어요.` : "모든 문제의 항목을 빠짐없이 골랐어요."}
+        backLabel={backLabel}
+        onRetryWrong={() => again(retryWrong)}
+        onRestartAll={() => again(restartAll)}
+        onExit={onExit}
+      >
+        {wrong.map((q, i) => {
+          const card = byId.get(q.cardId)!;
+          const mine = new Set(answers[q.cardId]);
+          const hits = q.choices.filter((c, at) => c.correct && mine.has(at)).length;
+          return (
+            <View key={q.cardId} style={[styles.reviewRow, i > 0 && styles.reviewDivider]}>
+              <View style={[s.row, { flexWrap: "nowrap", alignItems: "baseline", gap: 8 }]}>
+                <Text style={[s.text, { flexShrink: 1, fontWeight: "600" }]}>
+                  {plainText(card.termRichText) || "이미지 카드"}
+                </Text>
+                <Text style={[s.muted, { fontSize: 12, flexShrink: 0 }]}>{listAnswerCount(q)}개 중 {hits}개 맞힘</Text>
+              </View>
+              {q.choices.map((choice, at) => {
+                if (!choice.correct && !mine.has(at)) return null;
+                const color = !choice.correct ? colors.red : mine.has(at) ? colors.success : colors.warm;
                 return (
-                  <View key={q.cardId} style={[styles.reviewRow, i > 0 && styles.reviewDivider]}>
-                    <View style={[s.row, { flexWrap: "nowrap", alignItems: "baseline", gap: 8 }]}>
-                      <Text style={[s.text, { flexShrink: 1, fontWeight: "600" }]}>
-                        {plainText(card.termRichText) || "이미지 카드"}
-                      </Text>
-                      <Text style={[s.muted, { fontSize: 12, flexShrink: 0 }]}>{listAnswerCount(q)}개 중 {hits}개 맞힘</Text>
-                    </View>
-                    {q.choices.map((choice, at) => {
-                      if (!choice.correct && !mine.has(at)) return null;
-                      const color = !choice.correct ? colors.red : mine.has(at) ? colors.success : colors.warm;
-                      return (
-                        <View key={at} style={[s.row, { flexWrap: "nowrap", alignItems: "flex-start", gap: 6 }]}>
-                          <Icon name={choice.correct ? "check" : "close"} size={16} color={color} />
-                          <Text style={[s.muted, { flex: 1, color }]}>
-                            {choice.correct ? choice.text : `내 답: ${choice.text}`}
-                            {choice.correct && !mine.has(at) ? "  (놓침)" : ""}
-                          </Text>
-                        </View>
-                      );
-                    })}
+                  <View key={at} style={[s.row, { flexWrap: "nowrap", alignItems: "flex-start", gap: 6 }]}>
+                    <Icon name={choice.correct ? "check" : "close"} size={16} color={color} />
+                    <Text style={[s.muted, { flex: 1, color }]}>
+                      {choice.correct ? choice.text : `내 답: ${choice.text}`}
+                      {choice.correct && !mine.has(at) ? "  (놓침)" : ""}
+                    </Text>
                   </View>
                 );
               })}
             </View>
-          </View>
-        )}
-        <View style={{ gap: 10 }}>
-          <Button
-            title="틀린 문제 다시 풀기"
-            icon="rotate"
-            disabled={!wrong.length}
-            onPress={() => restart(wrong.map((q) => q.cardId))}
-          />
-          <Button title="전체 다시 풀기" icon="rotate" tone="secondary" onPress={() => restart()} />
-          <Button title={backLabel} icon="back" tone="secondary" onPress={onExit} />
-        </View>
-      </ScrollView>
+          );
+        })}
+      </QuizResult>
     );
-  }
 
   const card = byId.get(question!.cardId)!;
-  const isLast = index === live.length - 1;
+  const isLast = index === questions.length - 1;
   const mine = new Set(submitted ?? picked);
   const right = submitted ? isListAnswerCorrect(question!, submitted) : false;
   const full = picked.length >= need;
@@ -197,13 +163,13 @@ export function ListQuiz({
           <View
             accessibilityRole="progressbar"
             accessibilityLabel="테스트 진행"
-            accessibilityValue={{ min: 0, max: live.length, now: index + 1 }}
+            accessibilityValue={{ min: 0, max: questions.length, now: index + 1 }}
             style={styles.track}
           >
-            <View style={[styles.trackFill, { width: `${((index + (submitted ? 1 : 0)) / live.length) * 100}%` }]} />
+            <View style={[styles.trackFill, { width: `${((index + (submitted ? 1 : 0)) / questions.length) * 100}%` }]} />
           </View>
           <Text accessibilityLiveRegion="polite" numberOfLines={1} style={styles.badge}>
-            문제 {index + 1}/{live.length}
+            문제 {index + 1}/{questions.length}
           </Text>
         </View>
         <View style={[s.row, styles.meta]}>
@@ -362,8 +328,6 @@ const createStyles = (colors: Palette) => StyleSheet.create({
     justifyContent: "center",
   },
   dock: { width: "100%", maxWidth: 720, alignSelf: "center", paddingHorizontal: 20, paddingTop: 8, paddingBottom: 14 },
-  stat: { flex: 1, backgroundColor: colors.card, borderRadius: radius.card, padding: 14, gap: 2 },
-  reviewList: { backgroundColor: colors.card, borderRadius: radius.card, overflow: "hidden" },
   reviewRow: { gap: 6, paddingHorizontal: 16, paddingVertical: 12 },
   reviewDivider: { borderTopWidth: 1, borderColor: colors.border },
 });

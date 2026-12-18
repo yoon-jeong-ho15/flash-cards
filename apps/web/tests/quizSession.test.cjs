@@ -1,0 +1,87 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const { createHarness } = require('./support.cjs');
+const { hookRenderer } = require('./hookRenderer.cjs');
+
+const plain = (value) => JSON.parse(JSON.stringify(value));
+const cards = (...ids) => ids.map((id) => ({ id }));
+
+/** A quiz that asks the cards in order; the right answer is 'right'. */
+const kind = {
+  build: (pool, onlyIds) => pool.filter((c) => !onlyIds || onlyIds.includes(c.id)).map((c) => ({ cardId: c.id })),
+  reconcile: (questions, ids) => questions.filter((q) => ids.has(q.cardId)),
+  isCorrect: (question, answer) => answer === 'right',
+  toReview: (question, answer) => ({ kind: 'choice', correct: answer === 'right' }),
+};
+
+function mount(initial) {
+  const renderer = hookRenderer();
+  const reviews = [];
+  const state = { recordReview: async (id, answer) => { reviews.push([id, answer.correct]); } };
+  const src = path.resolve(__dirname, '../src');
+  const { load } = createHarness({}, new Map(), {
+    react: renderer.react,
+    [path.join(src, 'store/useFlashcardStore.ts')]: { useFlashcardStore: (select) => select(state) },
+  });
+  const { useQuizSession } = load(path.join(src, 'hooks/useQuizSession.ts'));
+  const props = { onlyIds: undefined, ...initial };
+  return { reviews, props, view: () => renderer.render(() => useQuizSession(kind, props)), cleanup: renderer.cleanup };
+}
+
+const play = (quiz, ...answers) => {
+  for (const answer of answers) {
+    quiz.view().submit(answer);
+    quiz.view().next();
+  }
+  return quiz.view();
+};
+
+test('a quiz session retries wrong answers as the next round, restarts at round 1 and scores first answers only', () => {
+  let finishes = 0;
+  const quiz = mount({ cards: cards('a', 'b', 'c'), onFinished: () => finishes++ });
+  try {
+    let view = play(quiz, 'right', 'wrong', 'right');
+    assert.equal(view.finished, true);
+    assert.equal(view.correctCount, 2);
+    assert.deepEqual(plain(view.wrong), [{ cardId: 'b' }]);
+
+    view.retryWrong();
+    view = quiz.view();
+    assert.deepEqual([view.round, view.questions.length, view.question.cardId, view.answer], [2, 1, 'b', undefined]);
+    view = play(quiz, 'right');
+    assert.equal(view.wrong.length, 0);
+
+    view.restartAll();
+    view = quiz.view();
+    assert.deepEqual([view.round, view.questions.length], [1, 3]);
+    play(quiz, 'wrong', 'wrong', 'wrong');
+    assert.deepEqual(quiz.reviews, [['a', true], ['b', false], ['c', true]]);
+    assert.equal(finishes, 1);
+  } finally { quiz.cleanup(); }
+});
+
+test('a question is answered once and cannot be skipped', () => {
+  const quiz = mount({ cards: cards('a', 'b') });
+  try {
+    quiz.view().next();
+    assert.equal(quiz.view().index, 0, 'unanswered questions stay');
+    quiz.view().submit('wrong');
+    quiz.view().submit('right');
+    assert.equal(quiz.view().answer, 'wrong');
+    assert.equal(quiz.reviews.length, 1);
+  } finally { quiz.cleanup(); }
+});
+
+test('restarting a bundle asks only the bundle, and deleted cards drop out of the questions and the score', () => {
+  const quiz = mount({ cards: cards('a', 'b', 'c'), onlyIds: ['a', 'b'] });
+  try {
+    let view = play(quiz, 'wrong', 'right');
+    view.restartAll();
+    assert.deepEqual(plain(quiz.view().questions), [{ cardId: 'a' }, { cardId: 'b' }]);
+    play(quiz, 'wrong', 'right');
+    quiz.props.cards = cards('b', 'c');
+    view = quiz.view();
+    assert.deepEqual([view.questions.length, view.correctCount, view.wrong.length], [1, 1, 0]);
+  } finally { quiz.cleanup(); }
+});

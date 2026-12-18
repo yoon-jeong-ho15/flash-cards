@@ -18,7 +18,7 @@ const FORGETTING = () => memoryAged(2, 60);
 const percentOf = card => types.recallPercent(card, Date.now());
 
 const externals = ['react-native-safe-area-context', 'react-native-svg', 'react', 'react-native', 'expo-haptics', '../platform/runtime', '../editor/RichText', './kit', './CardComposer', './Icon', './useSwipeMotion', './useScreenNow', './FolderForm', './FolderPicker', './Typography', './theme', './SetInfoForm'];
-const sources = Object.fromEntries(['Study', 'SetLibrary', 'FolderLibrary', 'Search', 'SetDetail', 'StudySetup', 'SetTile', 'Quiz'].map(name => [name, esbuild.buildSync({
+const sources = Object.fromEntries(['Study', 'SetLibrary', 'FolderLibrary', 'Search', 'SetDetail', 'StudySetup', 'SetTile', 'Quiz', 'ListQuiz'].map(name => [name, esbuild.buildSync({
   entryPoints: [path.resolve(__dirname, `../src/ui/${name}.tsx`)], bundle: true, platform: 'node', format: 'cjs',
   write: false, external: externals, tsconfigRaw: { compilerOptions: { jsx: 'react' } },
 }).outputFiles[0].text]));
@@ -123,6 +123,9 @@ function screenHarness(store, screen, exportName = screen, dimensions = { width:
         } else {
           cleanup(cardSlots);
         }
+        // The result screen holds no state, so its output can stand in for its children.
+        const result = nodes(tree).find(node => node.type?.name === 'QuizResult');
+        if (result) result.props.children = [result.type(result.props)];
         effects.forEach(fn => fn());
         assert.ok(++count < 20, 'screen should settle without a render loop');
       } while (dirty);
@@ -875,3 +878,64 @@ test('quiz scores each card once per screen visit, even after "전체 다시 풀
     assert.deepEqual(scores(), first);
   } finally { screen.cleanup(); }
 });
+
+// How each quiz answers the question on screen, right or wrong.
+const quizKinds = {
+  Quiz: (screen, props, tree, card) => right => {
+    const term = card.termRichText.replace(/<[^>]+>/g, '');
+    nodes(tree).find(node => node.props?.accessibilityRole === 'radio' &&
+      node.props.accessibilityLabel.endsWith(`, ${term}`) === right).props.onPress();
+  },
+  ListQuiz: (screen, props, tree, card) => right => {
+    const own = card.definitionRichText.match(/- \w+/g).map(line => line.slice(2));
+    const boxes = nodes(tree).filter(node => node.props?.accessibilityRole === 'checkbox');
+    const targets = boxes.filter(node => own.includes(node.props.accessibilityLabel) === right).slice(0, own.length);
+    for (const { props: { accessibilityLabel } } of targets)
+      nodes(screen.render(props)).find(node => node.props?.accessibilityLabel === accessibilityLabel).props.onPress();
+    button(screen.render(props), `확인 (${own.length}/${own.length})`).onPress();
+  },
+};
+for (const [name, answerWith] of Object.entries(quizKinds)) {
+  test(`${name} retries only the wrong answers, counts rounds, scores first answers only and finishes once`, async () => {
+    const { store } = storeHarness();
+    await store.switchUser(null);
+    const setId = await store.saveSet(undefined, { title: '퀴즈' }, ['one', 'two', 'three'].map(term =>
+      ({ termRichText: `<p>${term}</p>`, definitionRichText: `<p>- ${term}A</p><p>- ${term}B</p>` })));
+    const screen = screenHarness(store, name);
+    let finishes = 0;
+    const props = { setId, onExit() {}, onFinished: () => finishes++ };
+    const reviews = [];
+    const recordReview = store.recordReview.bind(store);
+    store.recordReview = (id, answer) => { reviews.push([id, answer.kind]); return recordReview(id, answer); };
+    const wrongId = store.getState().cards.find(card => card.setId === setId).id;
+    const play = async (count, round, allRight) => {
+      for (let i = 0; i < count; i++) {
+        const tree = screen.render(props);
+        assert.ok(text(tree).includes(`문제 ${i + 1}/${count}`) && text(tree).includes(`${round}회차`));
+        const prompt = nodes(tree).find(node => node.props?.accessibilityLabel?.startsWith('문제'));
+        const html = nodes(prompt).find(node => node.type?.name === 'CardPreview').props.html;
+        const card = store.getState().cards.find(card => card.termRichText === html || card.definitionRichText === html);
+        answerWith(screen, props, tree, card)(allRight || card.id !== wrongId);
+        await tick();
+        button(screen.render(props), i === count - 1 ? '결과 보기' : '다음 문제').onPress();
+      }
+      return screen.render(props);
+    };
+    try {
+      let result = await play(3, 1, false);
+      const ring = component(result, 'ResultRing').props;
+      assert.deepEqual([ring.percent, ring.label], [67, '2/3']);
+      assert.ok(text(result).includes('테스트를 마쳤어요') && text(result).includes('3문제 중 2문제'));
+      assert.ok(text(result).includes('내 답: '), 'the wrong answer is listed');
+      button(result, '틀린 문제 다시 풀기').onPress();
+      result = await play(1, 2, true);
+      assert.ok(text(result).includes('모두 맞혔어요!') && text(result).includes('테스트 2회차'));
+      assert.equal(button(result, '틀린 문제 다시 풀기').disabled, true);
+      button(result, '전체 다시 풀기').onPress();
+      await play(3, 1, true);
+      assert.equal(reviews.length, 3, 'retries are not scored');
+      assert.equal(new Set(reviews.map(([id]) => id)).size, 3);
+      assert.equal(finishes, 1);
+    } finally { screen.cleanup(); }
+  });
+}
