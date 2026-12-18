@@ -31,8 +31,3 @@ export function stepSession(session: StudySession, delta: -1 | 1): StudySession 
   if (delta === 1 && session.index >= session.ids.length - 1) return { ...session, finished: true };
   return { ...session, index: Math.max(0, session.index + delta), flipped: false };
 }
-/** Today's bundle in its picked order, without cards deleted since the pick. */
-export function todayCards(cards: Card[], ids: string[]): Card[] {
-  const byId = new Map(cards.map(c => [c.id, c]));
-  return ids.map(id => byId.get(id)).filter((c): c is Card => Boolean(c));
-}

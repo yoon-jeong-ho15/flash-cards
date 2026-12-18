@@ -1,11 +1,11 @@
 import React from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import {
-  TODAY_BUNDLES,
-  TODAY_BUNDLE_LABEL,
-  TODAY_BUNDLE_METHOD,
+  REVIEW_BUNDLES,
+  REVIEW_BUNDLE_LABEL,
+  effectiveMemory,
   liveBundleIds,
-  type TodayBundleKind,
+  type ReviewBundleKind,
 } from '@flashcards/types';
 import { useActiveLibrary } from './useActiveLibrary';
 import { Icon } from './Icon';
@@ -14,29 +14,38 @@ import { radius, useThemedStyles, useUI, type Palette } from './theme';
 import { Text } from './Typography';
 import { useTodayPicks } from './useTodayPicks';
 
-/** Where a bundle starts: weak and new cards are studied first, stale cards are quizzed, polish uses the list quiz. */
-export const todayStart = (bundle: TodayBundleKind): Route =>
-  bundle === 'weak' || bundle === 'new'
-    ? { type: 'today-study', bundle }
-    : { type: 'today-quiz', bundle, mode: bundle === 'polish' ? 'list' : undefined };
+/** Both review bundles start straight in a quiz: 4지선다 for `choice`, 리스트 고르기 for `list`. */
+export const todayStart = (bundle: ReviewBundleKind): Route => ({ type: 'today-quiz', bundle });
 
-/** Today's bundles on the today tab; nothing when every bundle is empty. */
+/** Today's review bundles on the today tab. */
 export function TodayBundles({ nav }: { nav: Navigation }) {
   const { colors, s } = useUI();
   const styles = useThemedStyles(createStyles);
   const { cards } = useActiveLibrary();
   const { picks } = useTodayPicks();
-  const look: Record<TodayBundleKind, { icon: 'target' | 'restore' | 'sparkles' | 'star'; color: string; background: string }> = {
-    weak: { icon: 'target', color: colors.red, background: colors.dangerBg },
-    stale: { icon: 'restore', color: colors.caution, background: colors.cautionBg },
-    new: { icon: 'sparkles', color: colors.primary, background: colors.pale },
-    polish: { icon: 'star', color: colors.success, background: colors.successBg },
+  const look: Record<ReviewBundleKind, { icon: 'listTodo' | 'listChecks'; color: string; background: string }> = {
+    choice: { icon: 'listTodo', color: colors.primary, background: colors.pale },
+    list: { icon: 'listChecks', color: colors.success, background: colors.successBg },
   };
   if (!picks) return null;
-  const bundles = TODAY_BUNDLES.map(kind => ({ kind, count: liveBundleIds(picks, kind, cards).length })).filter(b => b.count > 0);
-  if (!bundles.length) return null;
+  const bundles = REVIEW_BUNDLES.map(kind => ({ kind, count: liveBundleIds(picks, kind, cards).length })).filter(b => b.count > 0);
+  const title = <Text accessibilityRole="header" style={[s.text, { fontSize: 17, fontWeight: '700' }]}>오늘 복습할 카드</Text>;
+  if (!bundles.length)
+    return (
+      <View style={{ gap: 12 }}>
+        {title}
+        <View style={[s.box, { padding: 16 }]}>
+          <Text style={s.muted}>
+            {cards.some(card => effectiveMemory(card) !== undefined)
+              ? '오늘 복습을 모두 마쳤어요'
+              : '세트에서 퀴즈를 풀면 복습 일정이 생겨요'}
+          </Text>
+        </View>
+      </View>
+    );
   return (
-    <View accessibilityLabel="오늘의 카드 묶음" style={{ gap: 12 }}>
+    <View style={{ gap: 12 }}>
+      {title}
       {bundles.map(({ kind, count }) => {
         const done = picks.done.includes(kind);
         const tone = look[kind];
@@ -47,8 +56,8 @@ export function TodayBundles({ nav }: { nav: Navigation }) {
                 <Icon name={tone.icon} size={20} color={tone.color} />
               </View>
               <View style={{ flex: 1, gap: 2 }}>
-                <Text accessibilityRole="header" numberOfLines={1} style={[s.text, { fontSize: 15, fontWeight: '700' }]}>{TODAY_BUNDLE_LABEL[kind]}</Text>
-                <Text numberOfLines={1} style={s.muted}>{count}장 · {TODAY_BUNDLE_METHOD[kind]}</Text>
+                <Text accessibilityRole="header" numberOfLines={1} style={[s.text, { fontSize: 15, fontWeight: '700' }]}>{REVIEW_BUNDLE_LABEL[kind]}</Text>
+                <Text numberOfLines={1} style={s.muted}>{count}장</Text>
               </View>
               {done && (
                 <View style={[styles.done, { backgroundColor: colors.successBg }]}>
@@ -59,7 +68,7 @@ export function TodayBundles({ nav }: { nav: Navigation }) {
             </View>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={`${TODAY_BUNDLE_LABEL[kind]} ${done ? '다시 하기' : '시작'}`}
+              accessibilityLabel={`${REVIEW_BUNDLE_LABEL[kind]} ${done ? '다시 하기' : '시작'}`}
               onPress={() => nav.go(todayStart(kind))}
               style={({ pressed }) => [styles.button, { backgroundColor: done ? colors.subtle : colors.primary, opacity: pressed ? 0.85 : 1 }]}
             >

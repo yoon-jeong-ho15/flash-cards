@@ -10,8 +10,7 @@ import { Attachment, Button, NoticeDialog, showError } from "./kit";
 import { Icon } from "./Icon";
 import { CardPreview } from "./SetDetail";
 import { ResultRing } from "./Study";
-import { useFinishedOnce, useQuizSource } from "./useQuizSource";
-import type { TodaySource } from "./Study";
+import { useFinishedOnce, useQuizSource, type TodaySource } from "./useQuizSource";
 
 /** Multiple-choice test: the card's back is the question, and its front is picked among four. */
 export function Quiz({

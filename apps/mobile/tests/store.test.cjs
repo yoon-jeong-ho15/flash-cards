@@ -403,7 +403,7 @@ test('resetProgress removes the score fields and a reset card does not reload as
 });
 test("today's picks persist per account in preferences", async () => {
   const { store, map } = harness(); await store.switchUser(user('a'));
-  const today = { day: '2026-12-17', bundles: { weak: ['c1'], stale: [], new: ['c2'], polish: [] }, done: ['weak'] };
+  const today = { day: '2026-12-17', bundles: { choice: ['c1'], list: ['c2'] }, done: ['choice'] };
   await store.setPreferences({ today });
   const restarted = harness({}, map).store; await restarted.switchUser(user('a'));
   assert.deepEqual(restarted.getState().preferences.today, today);

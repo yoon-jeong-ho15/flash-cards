@@ -208,19 +208,10 @@ function FolderStudyScreen({ route, navigation }: NativeStackScreenProps<StackPa
     <Study folderId={route.params.folderId} shuffle={route.params.shuffle ?? true} onExit={() => navigation.goBack()} />
   </Frame>;
 }
-function TodayStudyScreen({ route, navigation }: NativeStackScreenProps<StackParams, 'today-study'>) {
-  const { colors } = useUI();
-  const { bundle } = route.params;
-  return <Frame edges={['top', 'bottom', 'left', 'right']} background={colors.studyBg} immersive>
-    <TodaySession bundle={bundle} step="study" onExit={() => navigation.goBack()}
-      onQuiz={(session) => navigation.dispatch(StackActions.replace('today-quiz', { type: 'today-quiz', bundle, session }))} />
-  </Frame>;
-}
 function TodayQuizScreen({ route, navigation }: NativeStackScreenProps<StackParams, 'today-quiz'>) {
   const { colors } = useUI();
   return <Frame edges={['top', 'bottom', 'left', 'right']} background={colors.studyBg} immersive>
-    <TodaySession bundle={route.params.bundle} step="quiz" mode={route.params.mode} carried={route.params.session}
-      onExit={() => navigation.goBack()} onQuiz={() => {}} />
+    <TodaySession bundle={route.params.bundle} onExit={() => navigation.goBack()} />
   </Frame>;
 }
 /** The editor keeps unsaved drafts safe from back gestures, the hardware back button and the close button alike. */
@@ -283,7 +274,6 @@ function Workspace() {
       <Stack.Screen name="study" component={StudyScreen} options={{ headerShown: false, gestureEnabled: false, animation: 'fade_from_bottom' }} />
       <Stack.Screen name="quiz" component={QuizScreen} options={{ headerShown: false, gestureEnabled: false, animation: 'fade_from_bottom' }} />
       <Stack.Screen name="folder-study" component={FolderStudyScreen} options={{ headerShown: false, gestureEnabled: false, animation: 'fade_from_bottom' }} />
-      <Stack.Screen name="today-study" component={TodayStudyScreen} options={{ headerShown: false, gestureEnabled: false, animation: 'fade_from_bottom' }} />
       <Stack.Screen name="today-quiz" component={TodayQuizScreen} options={{ headerShown: false, gestureEnabled: false, animation: 'fade_from_bottom' }} />
     </Stack.Navigator>
   </NavigationContainer>;

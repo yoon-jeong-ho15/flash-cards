@@ -5,6 +5,7 @@ const {
   bundlePool,
   liveBundleIds,
   localDay,
+  isReviewPicks,
   markTodayDone,
   pickReviewBundles,
   refreshReviewPicks,
@@ -197,4 +198,12 @@ test('refreshReviewPicks keeps the day and fills only empty bundles', () => {
   assert.equal(fresh.day, day);
   assert.deepEqual(fresh.bundles, { choice: ['a', 'b'], list: ['S'] });
   assert.deepEqual(fresh.done, []);
+});
+
+test('isReviewPicks accepts only the current bundle kinds', () => {
+  assert.equal(isReviewPicks({ day: '2027-01-10', bundles: { choice: ['a'], list: [] }, done: ['list'] }), true);
+  assert.equal(isReviewPicks({ day: '2027-01-10', bundles: { weak: [], stale: [], new: [], polish: [] }, done: [] }), false);
+  assert.equal(isReviewPicks({ day: '2027-01-10', bundles: { choice: [], list: [] }, done: ['weak'] }), false);
+  assert.equal(isReviewPicks({ day: '2027-01-10', bundles: { choice: [1], list: [] }, done: [] }), false);
+  assert.equal(isReviewPicks(undefined), false);
 });
