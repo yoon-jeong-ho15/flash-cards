@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { markTodayDone, refreshTodayPicks, type Card, type TodayBundleKind, type TodayPicks } from '@flashcards/types';
+import { markTodayDone, refreshReviewPicks, type Card, type ReviewBundleKind, type ReviewPicks } from '@flashcards/types';
 import { useFlashcardStore } from '../store/useFlashcardStore';
 import { useActiveLibrary } from './useActiveLibrary';
 import { loadTodayPicks, saveTodayPicks } from '../services/todayStorage';
@@ -8,14 +8,14 @@ import { cardListItems } from '../utils/search';
 const hasListItems = (card: Card) => cardListItems(card).length > 0;
 
 /**
- * Today's bundles for the signed-in account (or guest). Null until cards are loaded, so an early,
+ * Today's review bundles for the signed-in account (or guest). Null until cards are loaded, so an early,
  * empty pick is never stored. Checks the date again whenever the tab comes back into view.
  */
-export function useTodayPicks(): { picks: TodayPicks | null; markDone: (kind: TodayBundleKind, day: string) => void } {
+export function useTodayPicks(): { picks: ReviewPicks | null; markDone: (kind: ReviewBundleKind, day: string) => void } {
   const ready = useFlashcardStore((state) => state.isAuthInitialized && (!state.user || state.isInitialSyncComplete));
   const uid = useFlashcardStore((state) => state.user?.uid);
-  const { cards, sets } = useActiveLibrary();
-  const [picks, setPicks] = useState<TodayPicks | null>(null);
+  const { cards } = useActiveLibrary();
+  const [picks, setPicks] = useState<ReviewPicks | null>(null);
   const [visibleAt, setVisibleAt] = useState(0);
 
   useEffect(() => {
@@ -24,10 +24,10 @@ export function useTodayPicks(): { picks: TodayPicks | null; markDone: (kind: To
       return;
     }
     const saved = loadTodayPicks(uid);
-    const next = refreshTodayPicks(saved, cards, sets, hasListItems, Date.now());
+    const next = refreshReviewPicks(saved, cards, hasListItems, Date.now());
     if (next !== saved) saveTodayPicks(uid, next);
     setPicks(next);
-  }, [ready, uid, cards, sets, visibleAt]);
+  }, [ready, uid, cards, visibleAt]);
 
   useEffect(() => {
     const onVisible = () => {
@@ -41,7 +41,7 @@ export function useTodayPicks(): { picks: TodayPicks | null; markDone: (kind: To
     };
   }, []);
 
-  const markDone = useCallback((kind: TodayBundleKind, day: string) => {
+  const markDone = useCallback((kind: ReviewBundleKind, day: string) => {
     const saved = loadTodayPicks(uid);
     if (!saved) return;
     const next = markTodayDone(saved, kind, day);

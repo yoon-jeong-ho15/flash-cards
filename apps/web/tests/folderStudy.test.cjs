@@ -268,25 +268,3 @@ test('again marks advance once per card, never write cards, and finish after the
   }
 });
 
-test('today study keeps bundle order across sets, ignores shuffle and only-difficult, and drops deleted cards', async () => {
-  const h = folderSession();
-  try {
-    const today = { todayIds: ['c4', 'c1', 'gone', 'c3'], onlyDifficult: true };
-    let session = h.render(today);
-    assert.equal(session.isShuffle, false);
-    assert.deepEqual(ids(session.sessionCards), ['c4', 'c1', 'c3']);
-    assert.deepEqual(ids(session.setCards), ['c4', 'c1', 'c3']);
-    session.handleAgain();
-    session = h.render(today);
-    session.handleNext();
-    session = h.render(today);
-    session.handleNext();
-    session = h.render(today);
-    assert.equal(session.isFinishModalOpen, true);
-    session.handleRestartAgain();
-    session = h.render(today);
-    assert.deepEqual(ids(session.sessionCards), ['c4']);
-  } finally {
-    h.cleanup();
-  }
-});

@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowRight, RotateCcw } from 'lucide-react';
+import { RotateCcw } from 'lucide-react';
 import { CardSet } from '../../types';
 import { Button } from '@/components/ui/button';
 import { familiarityClasses } from '../common/FamiliarityBadge';
@@ -15,8 +15,6 @@ interface StudyCompleteProps {
   onRestartAgain: () => void;
   onBackToSet: () => void;
   onContinue?: () => void;
-  /** The next step of today's bundle, shown as the main action. */
-  nextStep?: { label: string; onClick: () => void };
 }
 
 /** The mobile result ring: remembered cards over the round, drawn in the success color. */
@@ -68,7 +66,6 @@ export const StudyComplete: React.FC<StudyCompleteProps> = ({
   onRestartAgain,
   onBackToSet,
   onContinue,
-  nextStep,
 }) => {
   const percent = Math.min(100, Math.max(0, averageScore));
   const tone = familiarityClasses(averageScore);
@@ -99,14 +96,7 @@ export const StudyComplete: React.FC<StudyCompleteProps> = ({
         </div>
       </div>
       <div className="flex flex-col gap-2.5">
-        {nextStep && (
-          <Button onClick={nextStep.onClick} rightIcon={<ArrowRight className="h-[18px] w-[18px]" />}>
-            {nextStep.label}
-          </Button>
-        )}
         <Button
-          variant={nextStep ? 'secondary' : undefined}
-          className={nextStep ? 'bg-card hover:bg-accent' : undefined}
           onClick={onRestartAgain}
           disabled={againCount === 0}
           leftIcon={<RotateCcw className="h-[18px] w-[18px]" />}

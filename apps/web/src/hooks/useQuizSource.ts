@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef } from 'react';
-import { TODAY_BUNDLE_LABEL, bundlePool, type TodayBundleKind } from '@flashcards/types';
+import { REVIEW_BUNDLE_LABEL, bundlePool, type ReviewBundleKind } from '@flashcards/types';
 import type { Card } from '../types';
 import { selectSetCards } from '../store/cardSelectors';
 import { useFlashcardStore } from '../store/useFlashcardStore';
 
 /** Where a quiz screen takes its cards from: one set, or today's bundle (asked cards in picked order). */
 export interface TodaySource {
-  bundle: TodayBundleKind;
+  bundle: ReviewBundleKind;
   ids: string[];
 }
 
@@ -25,7 +25,7 @@ const noCards: Card[] = [];
 /** A quiz's cards: the set's own, or for a bundle every card of the bundle's sets with only the bundle asked. */
 export function useQuizSource(setId: string | undefined, today: TodaySource | undefined): QuizSource {
   const title = useFlashcardStore((state) =>
-    today ? TODAY_BUNDLE_LABEL[today.bundle] : state.sets.find((item) => item.id === setId)?.title
+    today ? REVIEW_BUNDLE_LABEL[today.bundle] : state.sets.find((item) => item.id === setId)?.title
   );
   const setCards = useFlashcardStore((state) => (today ? noCards : selectSetCards(state, setId ?? '')));
   const allCards = useFlashcardStore((state) => state.cards);
