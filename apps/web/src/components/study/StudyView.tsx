@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button';
 import { EmptyState } from '../common/EmptyState';
 import { Layers, RotateCcw, ArrowLeft, ArrowRight, X, Plus } from 'lucide-react';
 import { useFlashcardStore } from '../../store/useFlashcardStore';
-import { averageFamiliarity } from '@flashcards/types';
+import { recallTally } from '@flashcards/types';
 
 interface StudyViewProps {
   setId?: string;
@@ -128,7 +128,7 @@ export const StudyView: React.FC<StudyViewProps> = ({
         sourceType={sourceType}
         totalCards={sessionCardCount}
         againCount={againCount}
-        averageScore={averageFamiliarity(setCards)}
+        recall={recallTally(setCards, Date.now())}
         roundCount={round}
         onRestartAll={handleRestartAll}
         onRestartAgain={handleRestartAgain}

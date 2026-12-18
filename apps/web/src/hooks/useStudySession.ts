@@ -1,7 +1,7 @@
 import { selectSetCards, selectFolderCards } from '../store/cardSelectors';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Card, CardSet, Folder } from '../types';
-import { familiarityLevel } from '@flashcards/types';
+import { recallLevel } from '@flashcards/types';
 import { useFlashcardStore } from '../store/useFlashcardStore';
 import { sortCardsByOrder } from '../services/flashcardService';
 import { useStudyShortcuts } from './useStudyShortcuts';
@@ -154,14 +154,15 @@ export const useStudySession = ({
     []
   );
 
-  // 세트 학습의 onlyDifficult는 '익숙함'이 아닌 카드만 고르고, 없으면 전체로 시작합니다. 폴더 학습은 항상 전체입니다.
+  // 세트 학습의 onlyDifficult는 '잘 기억함'이 아닌 카드만 고르고, 없으면 전체로 시작합니다. 폴더 학습은 항상 전체입니다.
   const initSession = useCallback(
     (onlyDifficultCards = onlyDifficult, shouldShuffle = shuffle, resetRound = false) => {
       const storeCards = sortCardsByOrder(selectSourceCards(useFlashcardStore.getState()));
+      const now = Date.now();
       let targetCards = storeCards;
       if (onlyDifficultCards && folderId === undefined) {
         const difficult = storeCards.filter(
-          (card) => familiarityLevel(card.familiarity) !== 'familiar'
+          (card) => recallLevel(card, now) !== 'remembered'
         );
         if (difficult.length > 0) targetCards = difficult;
       }

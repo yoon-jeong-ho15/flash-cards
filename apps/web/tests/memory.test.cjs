@@ -17,6 +17,11 @@ const {
   recallTally,
   canStudyNotRememberedOnly,
   setMatchesRecall,
+  recallLevelOfAverage,
+  recallSummary,
+  claimFirstAnswer,
+  familiarityFromLegacy,
+  listQuizEvent,
 } = require(path.resolve(__dirname, '../../../packages/types/src/index.ts'));
 
 const DAY = 86400000;
@@ -122,4 +127,43 @@ test('set filter matches by level and never an empty set', () => {
   assert.equal(setMatchesRecall([], 'remembered', T), false);
   assert.equal(setMatchesRecall([fresh(10, 0)], 'remembered', T), true);
   assert.equal(setMatchesRecall([{}], 'remembered', T), false);
+});
+
+test('familiarityFromLegacy reads stored progress and maps the old learned flag', () => {
+  assert.deepEqual(familiarityFromLegacy({ learned: true }), { familiarity: 75 });
+  assert.deepEqual(familiarityFromLegacy({ learned: false }), {});
+  assert.deepEqual(familiarityFromLegacy({ familiarity: null, learned: false }), {});
+  assert.deepEqual(familiarityFromLegacy({ familiarity: 30, familiarityAt: 5, learned: true }), { familiarity: 30, familiarityAt: 5 });
+  assert.deepEqual(familiarityFromLegacy({ familiarity: 130 }), {});
+});
+
+test('listQuizEvent counts correct picks against the answer count', () => {
+  const q = { cardId: 'c', choices: [{ text: 'a', correct: true }, { text: 'b', correct: true }, { text: 'x', correct: false }] };
+  assert.deepEqual(listQuizEvent(q, [0, 2]), { kind: 'list', hits: 1, total: 2 });
+});
+
+test('claimFirstAnswer scores a card only on its first answer while the quiz screen is open', () => {
+  const scored = new Set();
+  assert.equal(claimFirstAnswer(scored, 'a'), true);
+  assert.equal(claimFirstAnswer(scored, 'b'), true);
+  // A retry round or "전체 다시 풀기" asks the same cards again: no more scoring.
+  assert.equal(claimFirstAnswer(scored, 'a'), false);
+  assert.equal(claimFirstAnswer(scored, 'b'), false);
+  // A card first seen after a restart (e.g. added elsewhere mid-visit) still counts once.
+  assert.equal(claimFirstAnswer(scored, 'c'), true);
+  assert.equal(claimFirstAnswer(scored, 'c'), false);
+  // A new visit starts with a new set.
+  assert.equal(claimFirstAnswer(new Set(), 'a'), true);
+});
+
+test('recallLevelOfAverage and recallSummary describe a set tally', () => {
+  assert.equal(recallLevelOfAverage(undefined), 'new');
+  assert.equal(recallLevelOfAverage(95), 'remembered');
+  assert.equal(recallLevelOfAverage(89.9), 'fading');
+  assert.equal(recallLevelOfAverage(60), 'forgetting');
+  const base = { total: 3, remembered: 0 };
+  assert.equal(recallSummary({ ...base, newCount: 0, average: 82.6 }), '기억 확률 83%');
+  assert.equal(recallSummary({ ...base, newCount: 2, average: 82.6 }), '기억 확률 83% · 새 카드 2장');
+  assert.equal(recallSummary({ ...base, newCount: 3, average: undefined }), '새 카드 3장');
+  assert.equal(recallSummary({ total: 0, remembered: 0, newCount: 0, average: undefined }), '');
 });

@@ -748,6 +748,11 @@ function levelOfRecall(r: number | undefined): RecallLevel {
   return 'forgetting';
 }
 
+/** Display level of a set's average recall (0-100, unrounded); undefined means no rated cards. */
+export function recallLevelOfAverage(average: number | undefined): RecallLevel {
+  return levelOfRecall(average === undefined ? undefined : average / 100);
+}
+
 /** Display level from the unrounded recall chance. */
 export function recallLevel(card: MemoryCard, now: number): RecallLevel {
   return levelOfRecall(recallOf(card, now));
@@ -770,7 +775,7 @@ export function cardMatchesRecall(card: MemoryCard, filter: RecallFilter, now: n
 /** True when the set's average recall is in the level; empty and all-new sets match nothing. */
 export function setMatchesRecall(cards: MemoryCard[], filter: RecallFilter, now: number): boolean {
   const { average } = recallTally(cards, now);
-  return average !== undefined && levelOfRecall(average / 100) === filter;
+  return average !== undefined && recallLevelOfAverage(average) === filter;
 }
 
 /** Cards not at the remembered level, new ones included. */
@@ -790,6 +795,14 @@ export interface RecallTally {
   newCount: number;
   remembered: number;
   average: number | undefined;
+}
+
+/** Set-level recall text: `기억 확률 N%`, then `새 카드 N장` when there are new cards; empty for an empty set. */
+export function recallSummary(tally: RecallTally): string {
+  const parts: string[] = [];
+  if (tally.average !== undefined) parts.push(`기억 확률 ${Math.round(tally.average)}%`);
+  if (tally.newCount > 0) parts.push(`${RECALL_LEVEL_LABEL.new} ${tally.newCount}장`);
+  return parts.join(' · ');
 }
 
 export const EMPTY_RECALL_TALLY: RecallTally = { total: 0, newCount: 0, remembered: 0, average: undefined };

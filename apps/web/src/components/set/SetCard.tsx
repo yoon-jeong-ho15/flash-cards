@@ -2,22 +2,24 @@ import React, { memo } from 'react';
 import { CardSet } from '../../types';
 import { Progress } from '@/components/ui/progress';
 import { CollectionIcon } from '../common/Cover';
-import { familiarityClasses } from '../common/FamiliarityBadge';
+import { recallSummary, type RecallTally } from '@flashcards/types';
+import { tallyClasses } from '../common/FamiliarityBadge';
 
 interface SetCardProps {
   set: CardSet;
-  cardsCount: number;
-  averageScore: number;
+  tally: RecallTally;
   parentFolderTitle?: string | null;
   showFolderBadge?: boolean;
   onNavigateSet: (setId: string) => void;
 }
 
-/** The mobile SetSummary: title and set icon, details, a count pill and a familiarity bar. */
+/** The mobile SetSummary: title and set icon, details, a count pill and a recall bar. */
 export const SetCard: React.FC<SetCardProps> = memo(
-  ({ set: cardSet, cardsCount, averageScore, parentFolderTitle, showFolderBadge = true, onNavigateSet }) => {
-    const score = cardsCount ? Math.min(100, Math.max(0, Math.round(averageScore) || 0)) : 0;
-    const tone = familiarityClasses(cardsCount ? score : undefined);
+  ({ set: cardSet, tally, parentFolderTitle, showFolderBadge = true, onNavigateSet }) => {
+    const cardsCount = tally.total;
+    const percent = tally.average === undefined ? 0 : Math.min(100, Math.max(0, Math.round(tally.average)));
+    const tone = tallyClasses(tally);
+    const summary = recallSummary(tally);
     const detail = showFolderBadge
       ? `카드 ${cardsCount}장 · ${parentFolderTitle || '미분류'}`
       : cardsCount
@@ -27,7 +29,7 @@ export const SetCard: React.FC<SetCardProps> = memo(
       <button
         type="button"
         onClick={() => onNavigateSet(cardSet.id)}
-        aria-label={`${cardSet.title} 세트 열기, 카드 ${cardsCount}장, 친숙도 ${score}점`}
+        aria-label={`${cardSet.title} 세트 열기, 카드 ${cardsCount}장${summary ? `, ${summary}` : ''}`}
         className="surface surface-interactive flex min-h-[152px] w-full flex-col gap-2 p-4 text-left"
       >
         <span className="flex w-full items-start gap-2">
@@ -46,9 +48,9 @@ export const SetCard: React.FC<SetCardProps> = memo(
           <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium leading-4 text-foreground">
             카드 {cardsCount}장
           </span>
-          <span className={`text-[11px] font-medium ${tone.text}`}>친숙도 {score}점</span>
+          <span className={`truncate text-[11px] font-medium ${tone.text}`}>{summary}</span>
         </span>
-        <Progress value={score} indicatorClassName={tone.bar} aria-label={`${cardSet.title} 친숙도`} />
+        <Progress value={percent} indicatorClassName={tone.bar} aria-label={`${cardSet.title} 기억 확률`} />
       </button>
     );
   }

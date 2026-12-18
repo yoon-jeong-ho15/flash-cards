@@ -2,13 +2,14 @@ import React, { memo } from 'react';
 import { Card as CardType } from '../../types';
 import { RichTextViewer } from '../editor/RichTextViewer';
 import { Pencil } from 'lucide-react';
-import { FamiliarityBadge } from '../common/FamiliarityBadge';
+import { RecallBadge } from '../common/FamiliarityBadge';
 import { ImageWithSkeleton } from '../common/ImageWithSkeleton';
 import { cn } from '@/lib/utils';
 
 interface SetCardPreviewItemProps {
   card: CardType;
   index: number;
+  now: number;
   layout?: 'grid' | 'list';
   highlighted?: boolean;
   onEdit: (cardId: string) => void;
@@ -35,8 +36,8 @@ function Side({ label, html, image, imageLabel }: { label: string; html: string;
   );
 }
 
-/** A card in the set's list, as on mobile: number and edit, question, answer, and a familiarity badge. */
-export const SetCardPreviewItem: React.FC<SetCardPreviewItemProps> = memo(({ card, index, onEdit, layout = 'list', highlighted = false }) => {
+/** A card in the set's list, as on mobile: number and edit, question, answer, and a recall badge. */
+export const SetCardPreviewItem: React.FC<SetCardPreviewItemProps> = memo(({ card, index, now, onEdit, layout = 'list', highlighted = false }) => {
   return (
     <div
       data-card-id={card.id}
@@ -63,7 +64,7 @@ export const SetCardPreviewItem: React.FC<SetCardPreviewItemProps> = memo(({ car
         <Side label="답변" html={card.definitionRichText} image={card.backImageUrl || card.imageUrl} imageLabel="뒷면 첨부 이미지" />
       </div>
       <div className="self-start">
-        <FamiliarityBadge score={card.familiarity} />
+        <RecallBadge card={card} now={now} />
       </div>
     </div>
   );

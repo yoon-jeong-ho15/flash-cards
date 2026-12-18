@@ -15,7 +15,7 @@ import { Input } from '@/components/ui/input';
 import { plainText, sortSets } from '@flashcards/shared';
 import { Archive, ArchiveRestore, Edit3, Folder, Play, Plus, Search, Trash2 } from 'lucide-react';
 import { showConfirm } from '../../lib/dialog';
-import { averageFamiliarity, matchesSetLevel, type SetLevelFilter } from '@flashcards/types';
+import { RECALL_LEVEL_LABEL, recallTally, setMatchesRecall, type RecallFilter } from '@flashcards/types';
 
 interface FolderDetailViewProps {
   folderId: string;
@@ -39,7 +39,8 @@ export const FolderDetailView: React.FC<FolderDetailViewProps> = ({
   const deleteFolder = useFlashcardStore((state) => state.deleteFolder);
   const setFolderArchived = useFlashcardStore((state) => state.setFolderArchived);
   const [query, setQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'all' | SetLevelFilter>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | RecallFilter>('all');
+  const now = Date.now();
   const cardIndex = useMemo(() => indexCards(cards).bySet, [cards]);
   const [showEditModal, setShowEditModal] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
@@ -60,7 +61,7 @@ export const FolderDetailView: React.FC<FolderDetailViewProps> = ({
     const q = query.trim().toLocaleLowerCase('ko-KR');
     const list = folderSets.filter((cardSet) => {
       const own = cardIndex.get(cardSet.id) || [];
-      if (statusFilter !== 'all' && !matchesSetLevel(own, statusFilter)) return false;
+      if (statusFilter !== 'all' && !setMatchesRecall(own, statusFilter, now)) return false;
       return (
         !q ||
         `${cardSet.title} ${cardSet.description || ''}`.toLocaleLowerCase('ko-KR').includes(q) ||
@@ -72,7 +73,7 @@ export const FolderDetailView: React.FC<FolderDetailViewProps> = ({
       );
     });
     return sortSets(list, sortBy);
-  }, [folderSets, sortBy, query, cardIndex, statusFilter]);
+  }, [folderSets, sortBy, query, cardIndex, statusFilter, now]);
 
   if (!folder) {
     return (
@@ -166,9 +167,9 @@ export const FolderDetailView: React.FC<FolderDetailViewProps> = ({
           {(
             [
               ['all', '전체'],
-              ['unfamiliar', '낯섦'],
-              ['learning', '익숙해지는 중'],
-              ['familiar', '익숙함'],
+              ['forgetting', RECALL_LEVEL_LABEL.forgetting],
+              ['fading', RECALL_LEVEL_LABEL.fading],
+              ['remembered', RECALL_LEVEL_LABEL.remembered],
             ] as const
           ).map(([value, label]) => (
             <button
@@ -224,8 +225,7 @@ export const FolderDetailView: React.FC<FolderDetailViewProps> = ({
               <SetCard
                 key={cardSet.id}
                 set={cardSet}
-                cardsCount={own.length}
-                averageScore={averageFamiliarity(own)}
+                tally={recallTally(own, now)}
                 showFolderBadge={false}
                 onNavigateSet={onNavigateSet}
               />
