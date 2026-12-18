@@ -1,19 +1,22 @@
 import React, { useDeferredValue, useMemo, useState } from 'react';
 import { FlatList, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { setMatches, sortSets } from '../core/content';
-import { matchesSetLevel, type SetLevelFilter } from '@flashcards/types';
+import { setMatches, sortSets, tallyOf } from '../core/content';
+import { RECALL_LEVEL_LABEL, setMatchesRecall, type RecallFilter } from '@flashcards/types';
 import { store, useStore } from '../platform/runtime';
 import { SetTile } from './SetTile';
 import { FolderForm } from './FolderForm';
 import { Icon } from './Icon';
 import { Button, Empty, Dialog, Field, NoticeDialog, Select, attempt, confirm } from './kit';
-import { setSortOptions, libraryStyles } from './libraryShared';
+import { confirmArchive, setSortOptions, libraryStyles } from './libraryShared';
 import type { Navigation } from './navigation';
 import { radius, useThemedStyles, useUI, type Palette } from './theme';
 import { Text } from './Typography';
 import { useCollectionGrid } from './useCollectionGrid';
+import { useActiveLibrary } from './useActiveLibrary';
+import { useSetTallies } from './useSetTallies';
+import { useScreenNow } from './useScreenNow';
 
-type SetStatusFilter = 'all' | 'root' | SetLevelFilter;
+type SetStatusFilter = 'all' | 'root' | RecallFilter;
 
 /** Displays all sets or the sets inside a specific folder with search, status filters, and sort options. */
 export function SetLibrary({
@@ -27,7 +30,12 @@ export function SetLibrary({
   const { colors, s } = useUI();
   const styles = useThemedStyles(createStyles);
   const { cards, sets, folders, preferences, status } = useStore();
+  // A folder's own page lists its sets; everywhere else archived folders' sets stay hidden.
+  const active = useActiveLibrary();
+  const listedSets = folderId ? sets : active.sets;
   const collectionGrid = useCollectionGrid('list');
+  const now = useScreenNow();
+  const tallies = useSetTallies(now);
   const [query, setQuery] = useState('');
   const deferredQuery = useDeferredValue(query);
   const [statusFilter, setStatusFilter] = useState<SetStatusFilter>('all');
@@ -37,16 +45,16 @@ export function SetLibrary({
   const statusFilterOptions: Array<[SetStatusFilter, string]> = folderId
     ? [
         ['all', '전체'],
-        ['unfamiliar', '낯섦'],
-        ['learning', '익숙해지는 중'],
-        ['familiar', '익숙함'],
+        ['forgetting', RECALL_LEVEL_LABEL.forgetting],
+        ['fading', RECALL_LEVEL_LABEL.fading],
+        ['remembered', RECALL_LEVEL_LABEL.remembered],
       ]
     : [
         ['all', '전체'],
         ['root', '미분류'],
-        ['unfamiliar', '낯섦'],
-        ['learning', '익숙해지는 중'],
-        ['familiar', '익숙함'],
+        ['forgetting', RECALL_LEVEL_LABEL.forgetting],
+        ['fading', RECALL_LEVEL_LABEL.fading],
+        ['remembered', RECALL_LEVEL_LABEL.remembered],
       ];
   const sortOption =
     (folderId ? preferences.folderSetSort : preferences.setSort) || 'date-desc';
@@ -54,13 +62,13 @@ export function SetLibrary({
   const filteredSets = useMemo(
     () =>
       sortSets(
-        sets.filter((cardSet) => {
+        listedSets.filter((cardSet) => {
           if (folderId && cardSet.folderId !== folderId) return false;
           if (!folderId && statusFilter === 'root' && cardSet.folderId) return false;
           const setCards = cards.filter((card) => card.setId === cardSet.id);
           if (
-            (statusFilter === 'unfamiliar' || statusFilter === 'learning' || statusFilter === 'familiar') &&
-            !matchesSetLevel(setCards, statusFilter)
+            (statusFilter === 'forgetting' || statusFilter === 'fading' || statusFilter === 'remembered') &&
+            !setMatchesRecall(setCards, statusFilter, now)
           ) {
             return false;
           }
@@ -68,7 +76,7 @@ export function SetLibrary({
         }),
         sortOption
       ),
-    [sets, cards, folderId, statusFilter, deferredQuery, sortOption]
+    [listedSets, cards, folderId, statusFilter, deferredQuery, sortOption, now]
   );
 
   if (folderId && !currentFolder) {
@@ -249,7 +257,7 @@ export function SetLibrary({
         }
         renderItem={({ item: cardSet }) => (
           <View style={collectionGrid.itemStyle}>
-            <SetTile set={cardSet} nav={nav} />
+            <SetTile set={cardSet} tally={tallyOf(tallies, cardSet.id)} nav={nav} />
           </View>
         )}
       />
@@ -263,6 +271,15 @@ export function SetLibrary({
               setIsFolderActionsOpen(false);
               setIsEditFolderOpen(true);
             }}
+          />
+          <Button
+            title="폴더 아카이브"
+            icon="archive"
+            tone="secondary"
+            onPress={() => confirmArchive(currentFolder, () => {
+              setIsFolderActionsOpen(false);
+              nav.back();
+            })}
           />
           <Button
             title="폴더 삭제"

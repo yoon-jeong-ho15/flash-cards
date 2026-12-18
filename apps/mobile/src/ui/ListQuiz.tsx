@@ -19,8 +19,7 @@ import { Attachment, Button, NoticeDialog, showError } from "./kit";
 import { Icon } from "./Icon";
 import { CardPreview } from "./SetDetail";
 import { ResultRing } from "./Study";
-import { useFinishedOnce, useQuizSource } from "./useQuizSource";
-import type { TodaySource } from "./Study";
+import { useFinishedOnce, useQuizSource, type TodaySource } from "./useQuizSource";
 
 const source = { items: cardListItems, frontKey: quizFrontKey };
 
@@ -83,8 +82,8 @@ export function ListQuiz({
       isListAnswerCorrect(question, picked) ? Haptics.NotificationFeedbackType.Success : Haptics.NotificationFeedbackType.Error,
     ).catch(() => {});
     setAnswers((previous) => ({ ...previous, [question.cardId]: picked }));
-    // Only a card's first answer on this screen counts toward familiarity.
-    if (claimFirstAnswer(scored.current, question.cardId)) void store.recordFamiliarity(question.cardId, listQuizEvent(question, picked), true).catch(showError);
+    // Only a card's first answer on this screen counts toward the card's memory.
+    if (claimFirstAnswer(scored.current, question.cardId)) void store.recordReview(question.cardId, listQuizEvent(question, picked)).catch(showError);
   };
   const next = () => {
     setPicked([]);

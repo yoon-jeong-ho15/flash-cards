@@ -1,15 +1,18 @@
 import React from 'react';
-import { familiarityLevel, familiarityTone, type FamiliarityTone } from '@flashcards/types';
+import {
+  RECALL_LEVEL_LABEL,
+  recallLevelOfAverage,
+  type RecallTally,
+  recallLevel,
+  recallPercent,
+  recallTone,
+  type FamiliarityTone,
+  type MemoryCard,
+  type RecallLevel,
+} from '@flashcards/types';
 import { cn } from '@/lib/utils';
 
-const LABELS = {
-  unrated: '새 카드',
-  unfamiliar: '낯섦',
-  learning: '익숙해지는 중',
-  familiar: '익숙함',
-} as const;
-
-/** Tailwind classes per color role: red unfamiliar, yellow learning, green familiar. */
+/** Tailwind classes per color role: red forgetting, yellow fading, green remembered, gray new. */
 const TONES: Record<FamiliarityTone, { text: string; soft: string; bar: string; stroke: string }> = {
   neutral: { text: 'text-muted-foreground', soft: 'bg-muted', bar: 'bg-muted-foreground', stroke: 'rgb(var(--muted-foreground))' },
   red: { text: 'text-destructive', soft: 'bg-destructive-soft', bar: 'bg-destructive', stroke: 'rgb(var(--destructive))' },
@@ -17,17 +20,19 @@ const TONES: Record<FamiliarityTone, { text: string; soft: string; bar: string; 
   green: { text: 'text-success', soft: 'bg-success-soft', bar: 'bg-success', stroke: 'rgb(var(--success))' },
 };
 
-/** Color classes for a score; pass undefined for unrated (or a set with no cards). */
-export const familiarityClasses = (score: number | undefined) => TONES[familiarityTone(score)];
+/** Color classes for a recall level; use `recallLevelOfAverage` for a set's average. */
+export const recallClasses = (level: RecallLevel) => TONES[recallTone(level)];
 
-/** A card's familiarity as a pill: the level name and, once rated, the score. */
-export function FamiliarityBadge({ score }: { score: number | undefined }) {
-  const level = familiarityLevel(score);
-  const tone = familiarityClasses(score);
+/** Color classes for a set's tally (gray when it has no rated cards). */
+export const tallyClasses = (tally: RecallTally) => recallClasses(recallLevelOfAverage(tally.average));
+
+/** A card's recall as a pill: `기억 확률 N%`, or `새 카드` before its first quiz answer. */
+export function RecallBadge({ card, now }: { card: MemoryCard; now: number }) {
+  const percent = recallPercent(card, now);
+  const tone = recallClasses(recallLevel(card, now));
   return (
     <span className={cn('inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold leading-4', tone.soft, tone.text)}>
-      {LABELS[level]}
-      {level !== 'unrated' && <span className="tabular-nums">{score}점</span>}
+      {percent === undefined ? RECALL_LEVEL_LABEL.new : <>기억 확률 <span className="tabular-nums">{percent}%</span></>}
     </span>
   );
 }

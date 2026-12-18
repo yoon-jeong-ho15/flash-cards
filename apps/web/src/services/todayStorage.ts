@@ -1,31 +1,21 @@
-import { TODAY_BUNDLES, isTodayBundleKind, type TodayPicks } from '@flashcards/types';
+import { isReviewPicks, type ReviewPicks } from '@flashcards/types';
 
-/** Today's bundles live on this device only, one entry per account (same naming as the account cache). */
-export const todayStorageKey = (uid?: string) => `flashcards_today_v1:${uid ? `user:${uid}` : 'guest'}`;
+/** Today's review picks live on this device only, one entry per account (same naming as the account cache). */
+export const todayStorageKey = (uid?: string) => `flashcards_today_v2:${uid ? `user:${uid}` : 'guest'}`;
 
-const isIdList = (value: unknown): value is string[] => Array.isArray(value) && value.every((id) => typeof id === 'string');
-
-function isTodayPicks(value: unknown): value is TodayPicks {
-  if (!value || typeof value !== 'object') return false;
-  const { day, bundles, done } = value as Partial<TodayPicks>;
-  return typeof day === 'string' &&
-    !!bundles && typeof bundles === 'object' && TODAY_BUNDLES.every((kind) => isIdList(bundles[kind])) &&
-    Array.isArray(done) && done.every(isTodayBundleKind);
-}
-
-/** The saved picks, or undefined when missing, unreadable or of another shape. */
-export function loadTodayPicks(uid?: string): TodayPicks | undefined {
+/** The saved picks, or undefined when missing, unreadable or of another shape (old bundle kinds included). */
+export function loadTodayPicks(uid?: string): ReviewPicks | undefined {
   try {
     const raw = localStorage.getItem(todayStorageKey(uid));
     if (!raw) return undefined;
     const parsed: unknown = JSON.parse(raw);
-    return isTodayPicks(parsed) ? parsed : undefined;
+    return isReviewPicks(parsed) ? parsed : undefined;
   } catch {
     return undefined;
   }
 }
 
-export function saveTodayPicks(uid: string | undefined, picks: TodayPicks): void {
+export function saveTodayPicks(uid: string | undefined, picks: ReviewPicks): void {
   try {
     localStorage.setItem(todayStorageKey(uid), JSON.stringify(picks));
   } catch {

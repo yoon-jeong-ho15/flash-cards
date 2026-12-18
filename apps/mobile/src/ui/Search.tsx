@@ -1,7 +1,6 @@
 import React, { useDeferredValue, useState } from 'react';
 import { FlatList, Pressable, View } from 'react-native';
-import { cardMatches, orderedCards, plainText, setMatches, sortSets, titleMatches } from '../core/content';
-import { useStore } from '../platform/runtime';
+import { cardMatches, orderedCards, plainText, setMatches, sortSets, tallyOf, titleMatches } from '../core/content';
 import { CollectionLayoutToggle } from './CollectionLayoutToggle';
 import { SetTile } from './SetTile';
 import { Button, Empty, Field } from './kit';
@@ -10,11 +9,15 @@ import type { Navigation } from './navigation';
 import { useUI } from './theme';
 import { Text } from './Typography';
 import { useCollectionGrid } from './useCollectionGrid';
+import { useActiveLibrary } from './useActiveLibrary';
+import { useSetTallies } from './useSetTallies';
+import { useScreenNow } from './useScreenNow';
 
 /** Searches across folders, sets, and card content. */
 export function Search({ nav, initialQuery = '' }: { nav: Navigation; initialQuery?: string }) {
   const { s } = useUI();
-  const { sets, folders, cards } = useStore();
+  const { sets, folders, cards } = useActiveLibrary();
+  const tallies = useSetTallies(useScreenNow());
   const collectionGrid = useCollectionGrid();
   const [query, setQuery] = useState(initialQuery);
   const deferredQuery = useDeferredValue(query);
@@ -158,7 +161,7 @@ export function Search({ nav, initialQuery = '' }: { nav: Navigation; initialQue
       }
       renderItem={({ item: cardSet }) => (
         <View style={collectionGrid.itemStyle}>
-          <SetTile set={cardSet} nav={nav} />
+          <SetTile set={cardSet} tally={tallyOf(tallies, cardSet.id)} nav={nav} />
         </View>
       )}
     />

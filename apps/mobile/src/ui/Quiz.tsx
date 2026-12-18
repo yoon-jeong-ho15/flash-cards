@@ -4,14 +4,13 @@ import * as Haptics from 'expo-haptics';
 import React, { useMemo, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { buildQuiz, canBuildQuiz, claimFirstAnswer, reconcileQuiz, type QuizQuestion } from "@flashcards/types";
-import { cardListItems, plainText, quizFrontKey } from "../core/content";
+import { plainText, quizFrontKey } from "../core/content";
 import { store } from "../platform/runtime";
 import { Attachment, Button, NoticeDialog, showError } from "./kit";
 import { Icon } from "./Icon";
 import { CardPreview } from "./SetDetail";
 import { ResultRing } from "./Study";
-import { useFinishedOnce, useQuizSource } from "./useQuizSource";
-import type { TodaySource } from "./Study";
+import { useFinishedOnce, useQuizSource, type TodaySource } from "./useQuizSource";
 
 /** Multiple-choice test: the card's back is the question, and its front is picked among four. */
 export function Quiz({
@@ -59,12 +58,9 @@ export function Quiz({
       correct ? Haptics.NotificationFeedbackType.Success : Haptics.NotificationFeedbackType.Error,
     ).catch(() => {});
     setAnswers((previous) => ({ ...previous, [question.cardId]: choiceId }));
-    // Only a card's first answer on this screen counts toward familiarity.
+    // Only a card's first answer on this screen counts toward the card's memory.
     if (claimFirstAnswer(scored.current, question.cardId)) {
-      const card = byId.get(question.cardId);
-      void store
-        .recordFamiliarity(question.cardId, { kind: "choice", correct }, !!card && cardListItems(card).length > 0)
-        .catch(showError);
+      void store.recordReview(question.cardId, { kind: "choice", correct }).catch(showError);
     }
   };
 

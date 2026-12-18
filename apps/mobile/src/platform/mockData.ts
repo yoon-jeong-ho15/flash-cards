@@ -123,6 +123,8 @@ export const mockRootSet = {
   ],
 };
 
+const DAY_MS = 86400000;
+
 /** Apply each seed version once and preserve later user edits/deletions. */
 export async function seedMockData(store: FlashcardStore, uid: string) {
   const session = store.getState().session;
@@ -139,11 +141,12 @@ export async function seedMockData(store: FlashcardStore, uid: string) {
         if (store.getState().sets.some(s => s.folderId === folderId && s.title === cardSet.title)) continue;
         const setId = await store.saveSet(undefined, { title: cardSet.title, folderId, description: `${folder.title} · 테스트용 예시 카드 10장` },
           cardSet.cards.map(([front, back]) => ({ termRichText: `<p>${front}</p>`, definitionRichText: `<p>${back}</p>` })));
-        // Spread scores over 0-100 so the three levels show up: low, middle and high sets.
-        const base = [15, 55, 90][index] ?? 50;
+        // Spread memories so the three recall levels show up: a forgetting, a fading and a remembered set.
+        const [stability, ageDays] = [[2, 120], [10, 20], [30, 0]][index] ?? [10, 20];
         for (const [cardIndex, card] of store.getState().cards.filter(c => c.setId === setId).entries()) {
           if (!active()) return;
-          await store.updateCard(card.id, { familiarity: Math.min(100, Math.max(0, base + (cardIndex - 5) * 4)), familiarityAt: Date.now() });
+          const lastReview = Date.now() - (ageDays + cardIndex) * DAY_MS;
+          await store.updateCard(card.id, { memory: { stability, difficulty: 5, due: lastReview + stability * DAY_MS, lastReview, reps: 2, lapses: 0 } });
         }
       }
     }

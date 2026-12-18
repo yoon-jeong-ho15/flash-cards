@@ -13,6 +13,14 @@ export const createFolderSlice: StateCreator<FlashcardStoreState, [], [], Folder
     if (!state.folders.some(folder => folder.id === id)) throw new Error('폴더가 다른 탭에서 삭제되었습니다.');
     return { folders: state.folders.map(folder => folder.id === id ? { ...folder, ...updates } : folder) };
   }),
+  setFolderArchived: (id, archived) => get().applyChanges(state => {
+    if (!state.folders.some(folder => folder.id === id)) throw new Error('폴더가 다른 탭에서 삭제되었습니다.');
+    return { folders: state.folders.map(folder => {
+      if (folder.id !== id) return folder;
+      const { archivedAt: _previous, ...rest } = folder;
+      return archived ? { ...rest, archivedAt: Date.now() } : rest;
+    }) };
+  }),
   deleteFolder: (id, deleteContainedSets = false) => get().applyChanges(state => {
     const setIds = new Set(state.sets.filter(item => item.folderId === id).map(item => item.id));
     return {

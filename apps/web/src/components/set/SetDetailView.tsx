@@ -1,6 +1,14 @@
 import { CollectionLayoutToggle } from '../common/CollectionLayoutToggle';
 import { useCollectionLayout } from '../../hooks/useCollectionLayout';
-import { averageFamiliarity, canStudyUnfamiliarOnly, cardMatchesLevel, unfamiliarCount } from '@flashcards/types';
+import {
+  RECALL_LEVEL_LABEL,
+  canStudyNotRememberedOnly,
+  cardMatchesRecall,
+  notRememberedCount,
+  recallSummary,
+  recallTally,
+  type RecallFilter,
+} from '@flashcards/types';
 import React, { useState, useMemo, useDeferredValue, useEffect } from 'react';
 import { selectSetCards } from '../../store/cardSelectors';
 import { useFlashcardStore } from '../../store/useFlashcardStore';
@@ -30,6 +38,7 @@ import {
 import { cn } from '@/lib/utils';
 import { coverColor } from '@/lib/learning';
 import { canBuildListQuiz, canBuildQuiz, type QuizMode } from '../../types';
+import { useScreenNow } from '../../hooks/useScreenNow';
 
 interface SetDetailViewProps {
   setId: string;
@@ -62,24 +71,27 @@ export const SetDetailView: React.FC<SetDetailViewProps> = ({
   const [moving, setMoving] = useState(false);
   const [choosingOrder, setChoosingOrder] = useState(false);
   const [choosingQuiz, setChoosingQuiz] = useState(false);
-  const [unfamiliarOnly, setUnfamiliarOnly] = useState(true);
-  const [cardFilter, setCardFilter] = useState<'all' | 'unfamiliar' | 'learning' | 'familiar'>('all');
+  const [notRememberedOnly, setNotRememberedOnly] = useState(true);
+  const [cardFilter, setCardFilter] = useState<'all' | RecallFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const query = useDeferredValue(searchQuery);
   const cardSet = sets.find((item) => item.id === setId);
   const folder = folders.find((item) => item.id === cardSet?.folderId);
-  const averageScore = averageFamiliarity(setCards);
+  const now = useScreenNow();
+  const recall = recallTally(setCards, now);
+  const averagePercent = recall.average === undefined ? 0 : Math.round(recall.average);
+  const summary = recallSummary(recall);
   const filteredCards = useMemo(() => {
     const q = query.trim().toLocaleLowerCase('ko-KR');
     return setCards.filter(
       (card) =>
-        (cardFilter === 'all' || cardMatchesLevel(card.familiarity, cardFilter)) &&
+        (cardFilter === 'all' || cardMatchesRecall(card, cardFilter, now)) &&
         (!q ||
           plainText(`${card.termRichText} ${card.definitionRichText}`)
             .toLocaleLowerCase('ko-KR')
             .includes(q))
     );
-  }, [setCards, query, cardFilter]);
+  }, [setCards, query, cardFilter, now]);
   const indices = useMemo(
     () => new Map(setCards.map((card, index) => [card.id, index])),
     [setCards]
@@ -110,9 +122,9 @@ export const SetDetailView: React.FC<SetDetailViewProps> = ({
       </div>
     );
   const back = () => (folder ? onNavigateFolder(folder.id) : onBack());
-  const canFilter = canStudyUnfamiliarOnly(setCards);
-  const onlyUnfamiliar = unfamiliarOnly && canFilter;
-  const studyCount = onlyUnfamiliar ? unfamiliarCount(setCards) : setCards.length;
+  const canFilter = canStudyNotRememberedOnly(setCards, now);
+  const onlyNotRemembered = notRememberedOnly && canFilter;
+  const studyCount = onlyNotRemembered ? notRememberedCount(setCards, now) : setCards.length;
   const start = () => setChoosingOrder(true);
   const startLabel = setCards.length ? `${studyCount}장 학습 시작` : '학습 시작';
   const canQuiz = quizModes.choice || quizModes.list;
@@ -161,17 +173,15 @@ export const SetDetailView: React.FC<SetDetailViewProps> = ({
         <div className="flex items-center gap-3">
           <div
             role="progressbar"
-            aria-label="세트 친숙도"
+            aria-label="세트 기억 확률"
             aria-valuemin={0}
             aria-valuemax={100}
-            aria-valuenow={averageScore}
+            aria-valuenow={averagePercent}
             className="h-2 flex-1 overflow-hidden rounded-full bg-foreground/[0.12]"
           >
-            <div className="h-full rounded-full bg-foreground transition-[width]" style={{ width: `${averageScore}%` }} />
+            <div className="h-full rounded-full bg-foreground transition-[width]" style={{ width: `${averagePercent}%` }} />
           </div>
-          <span className="text-xs font-semibold">
-            친숙도 {averageScore}점
-          </span>
+          <span className="text-xs font-semibold">{summary}</span>
         </div>
         <div className="hidden gap-2 sm:flex">
           <Button
@@ -200,12 +210,12 @@ export const SetDetailView: React.FC<SetDetailViewProps> = ({
         <button
           type="button"
           role="switch"
-          aria-checked={onlyUnfamiliar}
+          aria-checked={onlyNotRemembered}
           disabled={!canFilter}
-          onClick={() => setUnfamiliarOnly(!onlyUnfamiliar)}
+          onClick={() => setNotRememberedOnly(!onlyNotRemembered)}
           className={cn(
             'inline-flex min-h-10 items-center gap-1.5 rounded-full border px-3.5 text-sm transition-opacity disabled:opacity-40',
-            onlyUnfamiliar
+            onlyNotRemembered
               ? 'border-foreground bg-foreground font-bold text-background'
               : 'border-input bg-card font-medium text-foreground hover:bg-muted'
           )}
@@ -232,9 +242,9 @@ export const SetDetailView: React.FC<SetDetailViewProps> = ({
         {(
           [
             ['all', `전체 ${setCards.length}`],
-            ['unfamiliar', '낯섦'],
-            ['learning', '익숙해지는 중'],
-            ['familiar', '익숙함'],
+            ['forgetting', RECALL_LEVEL_LABEL.forgetting],
+            ['fading', RECALL_LEVEL_LABEL.fading],
+            ['remembered', RECALL_LEVEL_LABEL.remembered],
           ] as const
         ).map(([key, label]) => (
           <button key={key} type="button" onClick={() => setCardFilter(key)} aria-pressed={cardFilter === key}>
@@ -278,6 +288,7 @@ export const SetDetailView: React.FC<SetDetailViewProps> = ({
               layout={layout}
               card={card}
               index={indices.get(card.id) || 0}
+              now={now}
               highlighted={card.id === highlightId}
               onEdit={(id) => onEditSet(cardSet.id, id)}
             />
@@ -309,7 +320,7 @@ export const SetDetailView: React.FC<SetDetailViewProps> = ({
           onClose={() => setChoosingOrder(false)}
           onChoose={(shuffle) => {
             setChoosingOrder(false);
-            onStartStudy(cardSet.id, shuffle, onlyUnfamiliar);
+            onStartStudy(cardSet.id, shuffle, onlyNotRemembered);
           }}
         />
       )}

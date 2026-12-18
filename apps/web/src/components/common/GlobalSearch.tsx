@@ -1,6 +1,7 @@
 import React, { useDeferredValue, useEffect, useId, useMemo, useState } from 'react';
 import { Search, ArrowUpRight, X, FileText } from 'lucide-react';
 import { useFlashcardStore } from '../../store/useFlashcardStore';
+import { useActiveLibrary } from '../../hooks/useActiveLibrary';
 import { Modal } from './Modal';
 import { Input } from '@/components/ui/input';
 import { plainText } from '@flashcards/shared';
@@ -29,9 +30,7 @@ export const GlobalSearch: React.FC<GlobalSearchProps> = ({
   const deferred = useDeferredValue(query);
   const [selected, setSelected] = useState(0);
   const id = useId();
-  const sets = useFlashcardStore((state) => state.sets);
-  const folders = useFlashcardStore((state) => state.folders);
-  const cards = useFlashcardStore((state) => state.cards);
+  const { sets, folders, cards } = useActiveLibrary();
   const results = useMemo(() => {
     const q = deferred.trim().toLocaleLowerCase('ko-KR');
     const snippets = new Map<string, string>();

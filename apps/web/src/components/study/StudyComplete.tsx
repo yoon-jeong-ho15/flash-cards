@@ -1,22 +1,22 @@
 import React from 'react';
-import { ArrowRight, RotateCcw } from 'lucide-react';
+import { RotateCcw } from 'lucide-react';
 import { CardSet } from '../../types';
 import { Button } from '@/components/ui/button';
-import { familiarityClasses } from '../common/FamiliarityBadge';
+import { RECALL_LEVEL_LABEL, type RecallTally } from '@flashcards/types';
+import { tallyClasses } from '../common/FamiliarityBadge';
 
 interface StudyCompleteProps {
   set: Pick<CardSet, 'title'>;
   sourceType?: '세트' | '폴더' | '오늘';
   totalCards: number;
   againCount: number;
-  averageScore: number;
+  /** Recall of the set's cards, measured when the round ends. */
+  recall: RecallTally;
   roundCount: number;
   onRestartAll: () => void;
   onRestartAgain: () => void;
   onBackToSet: () => void;
   onContinue?: () => void;
-  /** The next step of today's bundle, shown as the main action. */
-  nextStep?: { label: string; onClick: () => void };
 }
 
 /** The mobile result ring: remembered cards over the round, drawn in the success color. */
@@ -62,20 +62,20 @@ export const StudyComplete: React.FC<StudyCompleteProps> = ({
   sourceType = '세트',
   totalCards,
   againCount,
-  averageScore,
+  recall,
   roundCount,
   onRestartAll,
   onRestartAgain,
   onBackToSet,
   onContinue,
-  nextStep,
 }) => {
-  const percent = Math.min(100, Math.max(0, averageScore));
-  const tone = familiarityClasses(averageScore);
+  const rated = recall.average !== undefined;
+  const percent = rated ? Math.min(100, Math.max(0, Math.round(recall.average!))) : 0;
+  const tone = tallyClasses(recall);
   return (
     <div className="mx-auto flex w-full max-w-[560px] flex-col gap-6 px-5 pb-10 pt-10 sm:pt-16">
       <div className="flex flex-col items-center gap-[18px]">
-        <ResultRing percent={percent} label={`${averageScore}점`} caption="친숙도" stroke={tone.stroke} />
+        <ResultRing percent={percent} label={rated ? `${percent}%` : RECALL_LEVEL_LABEL.new} caption="기억 확률" stroke={tone.stroke} />
         <div className="flex flex-col items-center gap-1.5 text-center">
           <p className="text-label">
             {cardSet.title} · {roundCount}회차
@@ -90,8 +90,10 @@ export const StudyComplete: React.FC<StudyCompleteProps> = ({
       </div>
       <div className="grid grid-cols-2 gap-2.5">
         <div className="flex flex-col gap-0.5 rounded-card bg-card p-3.5">
-          <span className="text-[13px] leading-5 text-muted-foreground">친숙도</span>
-          <span className={`text-xl font-bold tabular-nums ${tone.text}`}>{averageScore}점</span>
+          <span className="text-[13px] leading-5 text-muted-foreground">기억 확률</span>
+          <span className={`text-xl font-bold tabular-nums ${tone.text}`}>
+            {rated ? `${percent}%` : `${RECALL_LEVEL_LABEL.new} ${recall.newCount}장`}
+          </span>
         </div>
         <div className="flex flex-col gap-0.5 rounded-card bg-card p-3.5">
           <span className="text-[13px] leading-5 text-muted-foreground">다시 볼 카드</span>
@@ -99,14 +101,7 @@ export const StudyComplete: React.FC<StudyCompleteProps> = ({
         </div>
       </div>
       <div className="flex flex-col gap-2.5">
-        {nextStep && (
-          <Button onClick={nextStep.onClick} rightIcon={<ArrowRight className="h-[18px] w-[18px]" />}>
-            {nextStep.label}
-          </Button>
-        )}
         <Button
-          variant={nextStep ? 'secondary' : undefined}
-          className={nextStep ? 'bg-card hover:bg-accent' : undefined}
           onClick={onRestartAgain}
           disabled={againCount === 0}
           leftIcon={<RotateCcw className="h-[18px] w-[18px]" />}

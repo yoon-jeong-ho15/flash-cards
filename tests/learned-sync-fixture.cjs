@@ -14,15 +14,52 @@ const applyFields = (item, data) => {
 // One correct four-choice answer on an unrated card that lists items: 0.2 × 80.
 const FIRST_RATING = 16;
 
-function assertRated(card, familiarity = FIRST_RATING) {
-  assert.equal(card.familiarity, familiarity);
+// Web records FSRS memory; mobile still records the 0-100 score until its own update.
+let MEMORY = false;
+const PROGRESS_KEYS = ['memory', 'familiarity', 'familiarityAt', 'learned'];
+// Plain copies: web memory objects may come from another realm.
+const progressOf = card => MEMORY ? { memory: card.memory && { ...card.memory } }
+  : { familiarity: card.familiarity, familiarityAt: card.familiarityAt };
+// What another device may have stored on the server (at: when it answered).
+const otherDevice = at => MEMORY
+  ? { memory: { stability: 9, difficulty: 5, due: at + 9 * 86400000, lastReview: at, reps: 4, lapses: 0 } }
+  : { familiarity: 45, familiarityAt: at };
+
+function assertRated(card, answers = 1) {
+  if (MEMORY) {
+    assert.equal(card.memory.reps, answers);
+    assert.equal(Number.isInteger(card.memory.lastReview), true);
+    // The retired score fields are never written; a seeded `learned` flag is left alone.
+    for (const field of ['familiarity', 'familiarityAt']) assert.equal(field in card, false, field);
+    return;
+  }
+  assert.equal(card.familiarity, answers === 1 ? FIRST_RATING : 29);
   assert.ok(Number.isInteger(card.familiarityAt));
   assert.equal('learned' in card, false);
 }
 
-function assertProgressWrite(data, familiarity = FIRST_RATING) {
+function assertProgressWrite(data) {
+  if (MEMORY) {
+    assert.deepEqual(Object.keys(data), ['memory']);
+    assert.equal(data.memory.reps, 1);
+    return;
+  }
   assert.ok(Number.isInteger(data.familiarityAt));
-  assert.deepEqual(data, { familiarity, familiarityAt: data.familiarityAt, learned: DELETE_FIELD });
+  assert.deepEqual(data, { familiarity: FIRST_RATING, familiarityAt: data.familiarityAt, learned: DELETE_FIELD });
+}
+
+// A full (content) write that carries this device's progress.
+function assertFullWriteCarries(data, card) {
+  if (MEMORY) {
+    assert.deepEqual({ ...data.memory }, { ...(card ? card.memory : data.memory) });
+    assert.equal(data.memory.reps >= 1, true);
+    for (const field of ['familiarity', 'familiarityAt', 'learned']) assert.equal(field in data, false, field);
+    return;
+  }
+  assert.equal(data.familiarity, card ? card.familiarity : FIRST_RATING);
+  assert.ok(Number.isInteger(data.familiarityAt));
+  if (card) assert.equal(data.familiarityAt, card.familiarityAt);
+  assert.equal(data.learned, DELETE_FIELD);
 }
 
 function seedData(existingSet = false) {
@@ -116,7 +153,8 @@ function firestoreFixture(data) {
   return server;
 }
 
-function registerLearnedSyncTests(fixture) {
+function registerLearnedSyncTests(fixture, options = {}) {
+  MEMORY = Boolean(options.memory);
   test('partial failure and restart retry only unacknowledged writes', async () => {
     const h = await fixture();
     await h.edit('c1', 'first edit');
@@ -129,13 +167,13 @@ function registerLearnedSyncTests(fixture) {
     assert.equal(h.pending('c2'), false);
     assert.equal(h.pending('c3'), true);
     h.server.cards.get('c1').termRichText = 'later edit on another device';
-    h.server.cards.get('c2').familiarity = 50;
+    Object.assign(h.server.cards.get('c2'), otherDevice(50));
     h.server.denied.clear();
     await h.reload();
     await h.connect();
     assert.equal(h.status(), 'synced');
     assert.equal(h.server.cards.get('c1').termRichText, 'later edit on another device');
-    assert.equal(h.server.cards.get('c2').familiarity, 50);
+    assert.deepEqual(progressOf(h.server.cards.get('c2')), progressOf(otherDevice(50)));
     assertRated(h.server.cards.get('c3'));
   });
 
@@ -212,10 +250,11 @@ function registerLearnedSyncTests(fixture) {
     await h.reload();
     await h.connect();
 
-    const { learned, ...seedCard } = seedData().cards[0];
+    const { learned, ...seedFields } = seedData().cards[0];
+    const seedCard = MEMORY ? { ...seedFields, learned } : seedFields;
     const saved = h.server.cards.get('c1');
     assertRated(saved);
-    assert.deepEqual(saved, { ...seedCard, ...corrected, familiarity: FIRST_RATING, familiarityAt: saved.familiarityAt });
+    assert.deepEqual(JSON.parse(JSON.stringify(saved)), JSON.parse(JSON.stringify({ ...seedCard, ...corrected, ...progressOf(saved) })));
     assert.equal(h.cards().find(card => card.id === 'c1').termRichText, corrected.termRichText);
     assert.equal(h.server.cards.has('c2'), false);
     assert.equal(h.server.cards.has('c3'), false);
@@ -281,7 +320,7 @@ function registerLearnedSyncTests(fixture) {
     await h.connect();
     assert.equal(h.status(), 'error');
     assert.equal(h.pending('c1'), true);
-    assert.equal(h.server.cards.get('c1').familiarity, undefined);
+    assert.deepEqual(progressOf(h.server.cards.get('c1')), progressOf({}));
 
     h.server.denied.clear();
     await h.connect();
@@ -421,8 +460,7 @@ function registerLearnedSyncTests(fixture) {
     assert.deepEqual(cardWrites.map(write => write.kind), ['set', 'set']);
     assert.equal(cardWrites[0].data.termRichText, '<p>body v1</p>');
     assert.equal(cardWrites[1].data.termRichText, '<p>body v2</p>');
-    assert.equal(cardWrites[1].data.familiarity, FIRST_RATING);
-    assert.equal(cardWrites[1].data.learned, DELETE_FIELD);
+    assertFullWriteCarries(cardWrites[1].data);
     assert.equal(h.server.cards.get('c1').termRichText, '<p>body v2</p>');
     assertRated(h.server.cards.get('c1'));
     assert.equal(h.pending('c1'), false);
@@ -505,9 +543,7 @@ function registerLearnedSyncTests(fixture) {
     assert.equal(c1Write.kind, 'set');
     assert.deepEqual(laterC1Writes, []);
     assert.equal(c1Write.data.termRichText, '<p>offline edit</p>');
-    assert.equal(c1Write.data.familiarity, FIRST_RATING);
-    assert.ok(Number.isInteger(c1Write.data.familiarityAt));
-    assert.equal(c1Write.data.learned, DELETE_FIELD);
+    assertFullWriteCarries(c1Write.data);
     assert.equal(h.server.cards.get('c1').termRichText, '<p>offline edit</p>');
     assertRated(h.server.cards.get('c1'));
     // A score-only change never advances the content version.
@@ -522,7 +558,7 @@ function registerLearnedSyncTests(fixture) {
   test('a full write of an unrated card leaves the score fields out instead of deleting them', async () => {
     const h = await fixture();
     // Another device rated the card, and the server still has a legacy flag on c2.
-    h.server.cards.set('c1', { ...h.server.cards.get('c1'), familiarity: 45, familiarityAt: 3 });
+    h.server.cards.set('c1', { ...h.server.cards.get('c1'), ...otherDevice(3) });
     h.server.cards.set('c2', { ...h.server.cards.get('c2'), learned: true });
     await h.edit('c1', '<p>edited while unrated here</p>');
     await h.edit('c2', '<p>edited legacy card</p>');
@@ -531,16 +567,15 @@ function registerLearnedSyncTests(fixture) {
     for (const id of ['c1', 'c2']) {
       const writes = h.server.writes.filter(write => write.id === id);
       assert.deepEqual(writes.map(write => write.kind), ['set']);
-      for (const field of ['familiarity', 'familiarityAt', 'learned']) {
+      for (const field of PROGRESS_KEYS) {
         assert.equal(field in writes[0].data, false, `${id} ${field}`);
       }
     }
     assert.equal(h.server.cards.get('c1').termRichText, '<p>edited while unrated here</p>');
-    assert.equal(h.server.cards.get('c1').familiarity, 45);
+    assert.deepEqual(progressOf(h.server.cards.get('c1')), progressOf(otherDevice(3)));
     assert.equal(h.server.cards.get('c2').learned, true);
-    // The pull after the write applies the remote scores locally.
-    assert.equal(h.cards().find(card => card.id === 'c1').familiarity, 45);
-    assert.equal(h.cards().find(card => card.id === 'c1').familiarityAt, 3);
+    // The pull after the write applies the remote progress locally.
+    assert.deepEqual(progressOf(h.cards().find(card => card.id === 'c1')), progressOf(otherDevice(3)));
     assert.equal(h.cards().find(card => card.id === 'c2').familiarity, 75);
   });
 
@@ -550,23 +585,22 @@ function registerLearnedSyncTests(fixture) {
     await h.connect();
     assertRated(h.server.cards.get('c1'));
     // Another device answers later; this device still holds its own, older score.
-    h.server.cards.set('c1', { ...h.server.cards.get('c1'), familiarity: 45, familiarityAt: 99 });
+    h.server.cards.set('c1', { ...h.server.cards.get('c1'), ...otherDevice(99) });
     await h.edit('c1', '<p>typo fixed</p>');
     await h.flush();
 
     const [, contentWrite, ...rest] = h.server.writes.filter(write => write.id === 'c1');
     assert.equal(contentWrite.kind, 'set');
     assert.deepEqual(rest, []);
-    for (const field of ['familiarity', 'familiarityAt', 'learned']) {
+    for (const field of PROGRESS_KEYS) {
       assert.equal(field in contentWrite.data, false, field);
     }
     assert.equal(h.server.cards.get('c1').termRichText, '<p>typo fixed</p>');
-    assert.equal(h.server.cards.get('c1').familiarity, 45);
-    assert.equal(h.server.cards.get('c1').familiarityAt, 99);
+    assert.deepEqual(progressOf(h.server.cards.get('c1')), progressOf(otherDevice(99)));
     assert.equal(h.pending('c1'), false);
 
     await h.connect();
-    assert.equal(h.cards().find(card => card.id === 'c1').familiarity, 45);
+    assert.deepEqual(progressOf(h.cards().find(card => card.id === 'c1')), progressOf(otherDevice(99)));
   });
 
   test('a content edit after a new local answer carries the new local score', async () => {
@@ -579,17 +613,15 @@ function registerLearnedSyncTests(fixture) {
 
     const writes = h.server.writes.filter(write => write.id === 'c1');
     const local = h.cards().find(card => card.id === 'c1');
-    assert.equal(local.familiarity, 29);
+    assertRated(local, 2);
     // Mobile syncs after each change while online, so it may confirm the second answer as
     // its own update first. Otherwise the content write must carry the unsent score.
     const [contentWrite] = writes.filter(write => write.kind === 'set');
     if (writes.filter(write => write.kind === 'update').length === 1) {
-      assert.equal(contentWrite.data.familiarity, local.familiarity);
-      assert.equal(contentWrite.data.familiarityAt, local.familiarityAt);
-      assert.equal(contentWrite.data.learned, DELETE_FIELD);
-    } else assert.equal('familiarity' in contentWrite.data, false);
+      assertFullWriteCarries(contentWrite.data, local);
+    } else for (const field of PROGRESS_KEYS) assert.equal(field in contentWrite.data, false, field);
     assert.deepEqual(writes.filter(write => write.kind === 'set').length, 1);
-    assert.equal(h.server.cards.get('c1').familiarity, local.familiarity);
+    assert.deepEqual(progressOf(h.server.cards.get('c1')), progressOf(local));
     assert.equal(h.pending('c1'), false);
 
     // Once confirmed, a later content edit no longer sends the score.
@@ -597,7 +629,7 @@ function registerLearnedSyncTests(fixture) {
     await h.flush();
     const last = h.server.writes.filter(write => write.id === 'c1').at(-1);
     assert.equal(last.kind, 'set');
-    assert.equal('familiarity' in last.data, false);
+    for (const field of PROGRESS_KEYS) assert.equal(field in last.data, false, field);
   });
 
   test('recordFamiliarity on a deleted card is a no-op', async () => {

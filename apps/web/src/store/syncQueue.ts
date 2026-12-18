@@ -12,7 +12,7 @@ export const collections = [
 ] as const;
 
 const isProgressField = (key: string) => (PROGRESS_FIELDS as readonly string[]).includes(key);
-const hasScore = (card: Card) => card.familiarity !== undefined || card.familiarityAt !== undefined;
+const hasScore = (card: Card) => card.familiarity !== undefined || card.familiarityAt !== undefined || card.memory !== undefined;
 
 export function enqueueChanges(before: AccountData, after: AccountData, pending: PendingSync,
   versions: Record<string, number>, revision: number, cardChange?: 'progress') {

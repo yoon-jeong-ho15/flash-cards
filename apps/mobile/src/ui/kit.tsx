@@ -4,7 +4,17 @@ import React, { createContext, useContext, useEffect, useRef, useState } from "r
 import { ActivityIndicator, Animated, Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, View, type PressableProps, type StyleProp, type TextInputProps, type ViewStyle } from 'react-native';
 import { SafeAreaView } from "react-native-safe-area-context";
 
-import { familiarityLevel, familiarityTone } from "@flashcards/types";
+import {
+  RECALL_LEVEL_LABEL,
+  recallLevel,
+  recallLevelOfAverage,
+  recallPercent,
+  recallSummary,
+  recallTone,
+  type MemoryCard,
+  type RecallLevel,
+  type RecallTally,
+} from "@flashcards/types";
 import { Icon, type IconName } from "./Icon";
 import { radius, space, useUI, type Palette } from "./theme";
 export { colors, s, useUI } from "./theme";
@@ -292,44 +302,44 @@ export function Select<T extends string>({
     </>
   );
 }
-/** Text and background colors for a score: red unfamiliar, yellow learning, green familiar. */
-export function familiarityColors(colors: Palette, score: number | undefined) {
+/** Text and background colors for a recall level: red forgetting, yellow fading, green remembered, gray new. */
+export function recallColors(colors: Palette, level: RecallLevel) {
   return {
     neutral: { color: colors.muted, background: colors.subtle },
     red: { color: colors.red, background: colors.dangerBg },
     yellow: { color: colors.caution, background: colors.cautionBg },
     green: { color: colors.success, background: colors.successBg },
-  }[familiarityTone(score)];
+  }[recallTone(level)];
 }
+/** Colors for a set's tally (gray when it has no rated cards). */
+export const tallyColors = (colors: Palette, tally: RecallTally) => recallColors(colors, recallLevelOfAverage(tally.average));
 export function Progress({
-  averageScore,
+  tally,
   compact = false,
-  empty = false,
 }: {
-  averageScore: number;
+  tally: RecallTally;
   compact?: boolean;
-  /** A set with no cards: neutral color instead of "unfamiliar" red. */
-  empty?: boolean;
 }) {
   const { colors, s } = useUI();
-  const percent = Math.min(100, Math.max(0, Math.round(averageScore) || 0));
-  const tone = familiarityColors(colors, empty ? undefined : percent);
+  const percent = tally.average === undefined ? 0 : Math.min(100, Math.max(0, Math.round(tally.average)));
+  const tone = tallyColors(colors, tally);
+  const summary = recallSummary(tally);
   return (
     <View style={{ gap: 8 }}>
       {!compact && (
         <View style={[s.row, { justifyContent: "space-between" }]}>
-          <Text style={s.muted}>친숙도</Text>
-          <Text style={[s.label, { color: tone.color }]}>{percent}점</Text>
+          <Text style={s.muted}>평균 기억 확률</Text>
+          <Text style={[s.label, { color: tone.color }]}>{summary}</Text>
         </View>
       )}
       <View
         accessibilityRole="progressbar"
-        accessibilityLabel="친숙도"
+        accessibilityLabel="기억 확률"
         accessibilityValue={{
           min: 0,
           max: 100,
           now: percent,
-          text: `${percent}점`,
+          text: summary,
         }}
         style={{
           height: 6,
@@ -350,27 +360,19 @@ export function Progress({
     </View>
   );
 }
-const BADGE_LABELS = {
-  unrated: "새 카드",
-  unfamiliar: "낯섦",
-  learning: "익숙해지는 중",
-  familiar: "익숙함",
-} as const;
-/** A card's familiarity as a pill: the level name and, once rated, the score. */
-export function FamiliarityBadge({ score }: { score: number | undefined }) {
+/** A card's recall as a pill: `기억 확률 N%`, or `새 카드` before its first quiz answer. */
+export function RecallBadge({ card, now }: { card: MemoryCard; now: number }) {
   const { colors, s } = useUI();
-  const level = familiarityLevel(score);
-  const label = BADGE_LABELS[level];
-  const { color, background } = familiarityColors(colors, score);
+  const percent = recallPercent(card, now);
+  const label = percent === undefined ? RECALL_LEVEL_LABEL.new : `기억 확률 ${percent}%`;
+  const { color, background } = recallColors(colors, recallLevel(card, now));
   return (
     <View
       accessible
-      accessibilityLabel={level === "unrated" ? label : `${label} ${score}점`}
+      accessibilityLabel={label}
       style={{ alignSelf: "flex-start", paddingHorizontal: space.sm, paddingVertical: space.xxs, borderRadius: radius.pill, backgroundColor: background }}
     >
-      <Text style={[s.caption, { color, fontWeight: "600" }]}>
-        {level === "unrated" ? label : `${label} ${score}점`}
-      </Text>
+      <Text style={[s.caption, { color, fontWeight: "600" }]}>{label}</Text>
     </View>
   );
 }

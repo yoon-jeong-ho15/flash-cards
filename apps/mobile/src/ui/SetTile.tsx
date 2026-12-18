@@ -1,18 +1,18 @@
 import React, { useState } from 'react';
 import { Pressable } from 'react-native';
+import { recallSummary, type RecallTally } from '@flashcards/types';
 import type { CardSet } from '../core/types';
 import { useStore } from '../platform/runtime';
-import { tallyOf } from '../core/content';
 import { SetSummary } from './CollectionSurface';
-import { useSetTallies } from './useSetTallies';
 import { Button, Dialog } from './kit';
 import { SetInfoForm } from './SetInfoForm';
 import type { Navigation } from './navigation';
 
 /** Renders a tappable summary card for a set with its card and folder counts. */
-export function SetTile({ set: cardSet, nav }: { set: CardSet; nav: Navigation }) {
+export function SetTile({ set: cardSet, tally, nav }: { set: CardSet; tally: RecallTally; nav: Navigation }) {
   const { folders } = useStore();
-  const { total, average: averageScore } = tallyOf(useSetTallies(), cardSet.id);
+  const { total } = tally;
+  const summary = recallSummary(tally);
   const [menu, setMenu] = useState(false);
   const [editing, setEditing] = useState(false);
   const folderTitle =
@@ -22,7 +22,7 @@ export function SetTile({ set: cardSet, nav }: { set: CardSet; nav: Navigation }
     <>
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${cardSet.title} 세트 열기, 카드 ${total}장, 친숙도 ${averageScore}점`}
+      accessibilityLabel={`${cardSet.title} 세트 열기, 카드 ${total}장${summary ? `, ${summary}` : ''}`}
       onPress={() => nav.go({ type: 'set', setId: cardSet.id })}
       onLongPress={() => setMenu(true)}
       delayLongPress={400}
@@ -32,8 +32,7 @@ export function SetTile({ set: cardSet, nav }: { set: CardSet; nav: Navigation }
         <SetSummary
           pressed={pressed}
           title={cardSet.title}
-          count={total}
-          averageScore={averageScore}
+          tally={tally}
           detail={`카드 ${total}장 · ${folderTitle}`}
           description={cardSet.description}
         />

@@ -4,7 +4,7 @@ const path = require('node:path');
 const esbuild = require('esbuild');
 const { harness, item, tick, load } = require('./helpers.cjs');
 const { seedMockData, mockRootSet } = load('platform/mockData.ts');
-const { averageFamiliarity, familiarityLevel } = load('../../../packages/types/src/index.ts');
+const { recallLevelOfAverage, recallTally } = load('../../../packages/types/src/index.ts');
 
 const externals = ['expo', 'firebase/*', '@react-native-async-storage/async-storage', './runtime', '@react-native-google-signin/google-signin'];
 const sources = Object.fromEntries(['testAuth', 'firebase', 'auth'].map(name => [name, esbuild.buildSync({
@@ -61,9 +61,9 @@ test('mock login/logout preserve separate guest and test data without native log
   assert.equal(f.store.getState().sets.length, 16);
   assert.equal(f.store.getState().cards.length, 160);
   const testSet = await f.store.saveSet(undefined, { title: '테스트 계정 자료' }, [item()]);
-  await f.store.recordFamiliarity(f.store.getState().cards[0].id, { kind: 'list', hits: 1, total: 1 }, true);
-  const scored = f.store.getState().cards[0].familiarity;
-  assert.ok(scored > 0);
+  await f.store.recordReview(f.store.getState().cards[0].id, { kind: 'list', hits: 1, total: 1 });
+  const scored = f.store.getState().cards[0].memory;
+  assert.equal(scored.reps >= 1, true);
   await f.store.sync();
   f.store.setOnline(false); f.store.setOnline(true);
   await tick();
@@ -75,12 +75,12 @@ test('mock login/logout preserve separate guest and test data without native log
   await auth.login();
   assert.equal(f.store.getState().sets.length, 17);
   assert.ok(f.store.getState().sets.some(cardSet => cardSet.id === testSet));
-  assert.equal(f.store.getState().cards[0].familiarity, scored);
+  assert.deepEqual(f.store.getState().cards[0].memory, scored);
   assert.deepEqual(auth.calls, []);
 });
 
 
-test('mock dataset has six folders, two or three sets per folder, ten cards per set and varied familiarity scores', async () => {
+test('mock dataset has six folders, two or three sets per folder, ten cards per set and varied recall levels', async () => {
   const f = harness();
   const { mockUser } = evaluate('testAuth');
   await f.store.switchUser(mockUser);
@@ -102,10 +102,11 @@ test('mock dataset has six folders, two or three sets per folder, ten cards per 
     assert.equal(cards.length, 10);
     assert.equal(new Set(cards.map(card => card.termRichText)).size, 10);
     assert.ok(cards.every(card => card.termRichText && card.definitionRichText && card.userId === mockUser.uid));
-    assert.ok(cards.every(card => card.familiarity === undefined || (Number.isInteger(card.familiarity) && card.familiarity >= 0 && card.familiarity <= 100)));
-    progress.add(familiarityLevel(averageFamiliarity(cards)));
+    assert.ok(cards.every(card => card.familiarity === undefined && card.familiarityAt === undefined));
+    assert.ok(cards.every(card => card.memory === undefined || (card.memory.stability > 0 && card.memory.reps >= 1)));
+    progress.add(recallLevelOfAverage(recallTally(cards, Date.now()).average));
   }
-  assert.deepEqual([...progress].sort(), ['familiar', 'learning', 'unfamiliar']);
+  assert.deepEqual([...progress].sort(), ['forgetting', 'new', 'remembered'].concat('fading').sort());
   const edited = state.cards[0];
   await f.store.updateCard(edited.id, { termRichText: '<p>직접 수정한 카드</p>' });
   await f.store.deleteSet(state.sets[0].id);

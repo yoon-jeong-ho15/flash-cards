@@ -1,17 +1,20 @@
 import React, { useState } from 'react';
 import { FlatList, Pressable, View } from 'react-native';
-import { sortSets } from '../core/content';
+import { sortSets, tallyOf } from '../core/content';
 import { store, useStore } from '../platform/runtime';
 import { CollectionIcon, CollectionSurface } from './CollectionSurface';
 import { SetTile } from './SetTile';
 import { Icon } from './Icon';
 import { Button, Dialog, Empty, Select, attempt } from './kit';
 import { FolderForm } from './FolderForm';
-import { setSortOptions } from './libraryShared';
+import { confirmArchive, setSortOptions } from './libraryShared';
 import type { Navigation } from './navigation';
 import { useUI } from './theme';
 import { Text } from './Typography';
 import { useCollectionGrid } from './useCollectionGrid';
+import { useActiveLibrary } from './useActiveLibrary';
+import { useSetTallies } from './useSetTallies';
+import { useScreenNow } from './useScreenNow';
 
 /** Displays folders and unfiled sets in the library tab. */
 export function FolderLibrary({
@@ -23,7 +26,9 @@ export function FolderLibrary({
   onSets?: () => void;
 }) {
   const { colors, s } = useUI();
-  const { folders, sets, preferences } = useStore();
+  const { preferences } = useStore();
+  const { folders, sets } = useActiveLibrary();
+  const tallies = useSetTallies(useScreenNow());
   const [menuFolderId, setMenuFolderId] = useState<string | null>(null);
   const [editFolderId, setEditFolderId] = useState<string | null>(null);
   const menuFolder = folders.find((folder) => folder.id === menuFolderId);
@@ -110,7 +115,7 @@ export function FolderLibrary({
           <View style={collectionGrid.wrapStyle}>
             {unfiledSets.map((cardSet) => (
               <View key={cardSet.id} style={collectionGrid.itemStyle}>
-                <SetTile set={cardSet} nav={nav} />
+                <SetTile set={cardSet} tally={tallyOf(tallies, cardSet.id)} nav={nav} />
               </View>
             ))}
           </View>
@@ -170,6 +175,12 @@ export function FolderLibrary({
             setEditFolderId(menuFolder.id);
             setMenuFolderId(null);
           }}
+        />
+        <Button
+          title="폴더 아카이브"
+          icon="archive"
+          tone="secondary"
+          onPress={() => confirmArchive(menuFolder, () => setMenuFolderId(null))}
         />
       </Dialog>
     )}

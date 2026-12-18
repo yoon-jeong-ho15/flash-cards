@@ -11,16 +11,11 @@ import React, {
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import type { Card, CardInput } from "../core/types";
 import { folderCards, orderedCards, orderedFolderCards, plainText } from "../core/content";
-import { TODAY_BUNDLE_LABEL, averageFamiliarity, type TodayBundleKind } from "@flashcards/types";
-import { markAgain, reconcileSession, startSession, stepSession, todayCards } from "../core/study";
-
-export interface TodaySource {
-  bundle: TodayBundleKind;
-  ids: string[];
-}
+import { RECALL_LEVEL_LABEL, recallTally } from "@flashcards/types";
+import { markAgain, reconcileSession, startSession, stepSession } from "../core/study";
 import { offsetAfterTouch, type ScrollMetrics } from "../core/studyScroll";
 import { store, useStore } from "../platform/runtime";
-import { Button, NoticeDialog, Sheet, confirm, familiarityColors, showError, useBusyAction } from "./kit";
+import { Button, NoticeDialog, Sheet, confirm, showError, tallyColors, useBusyAction } from "./kit";
 import Svg, { Circle } from "react-native-svg";
 import { CardComposer, type ComposerHandle } from "./CardComposer";
 import { StudyFontSettingsModal } from "./DisplaySettings";
@@ -70,18 +65,12 @@ function EditCard({ card, onClose }: { card: Card; onClose: () => void }) {
 export function Study({
   setId,
   folderId,
-  today,
-  nextStep,
-  shuffle: shuffleOption = folderId !== undefined,
+  shuffle = folderId !== undefined,
   unfamiliarOnly,
   onExit,
 }: {
   setId?: string;
   folderId?: string;
-  /** Today's bundle: these cards in this order, across sets. Replaces setId/folderId. */
-  today?: TodaySource;
-  /** The bundle's next step, shown as the main action when studying is done. */
-  nextStep?: { label: string; onPress: () => void };
   shuffle?: boolean;
   unfamiliarOnly?: boolean;
   onExit: () => void;
@@ -89,19 +78,13 @@ export function Study({
   const { colors, s } = useUI();
   const study = useThemedStyles(createStyles);
   const { sets, cards, folders, preferences } = useStore();
-  const shuffle = today ? false : shuffleOption;
-  const todayKey = today?.ids.join("\n");
   const cardSet = sets.find((d) => d.id === setId);
-  const source = today
-    ? { title: TODAY_BUNDLE_LABEL[today.bundle] }
-    : folderId !== undefined ? folders.find((f) => f.id === folderId) : cardSet;
-  const backLabel = today ? "오늘로 돌아가기" : folderId !== undefined ? "폴더로 돌아가기" : "세트로 돌아가기";
-  const acrossSets = today !== undefined || folderId !== undefined;
+  const source = folderId !== undefined ? folders.find((f) => f.id === folderId) : cardSet;
+  const backLabel = folderId !== undefined ? "폴더로 돌아가기" : "세트로 돌아가기";
+  const acrossSets = folderId !== undefined;
   const own = useMemo(
     () =>
-      todayKey !== undefined
-        ? todayCards(cards, todayKey.split("\n"))
-        : folderId !== undefined
+      folderId !== undefined
         ? shuffle
           ? folderCards(cards, sets, folderId)
           : orderedFolderCards(
@@ -111,13 +94,13 @@ export function Study({
               preferences.folderSetSort,
             )
         : orderedCards(cards, setId ?? ""),
-    [cards, sets, setId, folderId, todayKey, shuffle, preferences.folderSetSort],
+    [cards, sets, setId, folderId, shuffle, preferences.folderSetSort],
   );
   const [session, setSession] = useState(() =>
     startSession(
       own,
       shuffle,
-      folderId === undefined && !today && Boolean(unfamiliarOnly),
+      folderId === undefined && Boolean(unfamiliarOnly),
     ),
   );
   const [editing, setEditing] = useState(false);
@@ -149,7 +132,10 @@ export function Study({
   const currentSet = sets.find((d) => d.id === current?.setId);
   const againCards = own.filter((c) => session.again.includes(c.id));
   const againCount = againCards.length;
-  const averageScore = averageFamiliarity(own);
+  const recall = recallTally(own, Date.now());
+  const rated = recall.average !== undefined;
+  const averagePercent = rated ? Math.min(100, Math.max(0, Math.round(recall.average!))) : 0;
+  const recallColor = tallyColors(colors, recall).color;
   if (!source)
     return (
       <NoticeDialog
@@ -172,9 +158,7 @@ export function Study({
   const restart = (againOnly: boolean) => {
     const latest = store.getState();
     const target =
-      today
-        ? todayCards(latest.cards, today.ids)
-        : folderId !== undefined
+      folderId !== undefined
         ? shuffle
           ? folderCards(latest.cards, latest.sets, folderId)
           : orderedFolderCards(
@@ -199,7 +183,7 @@ export function Study({
     return (
       <ScrollView contentContainerStyle={[s.page, { paddingTop: 40, gap: 24 }]}>
         <View style={{ alignItems: "center", gap: 18 }}>
-          <ResultRing percent={Math.min(100, Math.max(0, averageScore))} label={`${averageScore}점`} caption="친숙도" stroke={familiarityColors(colors, averageScore).color} />
+          <ResultRing percent={averagePercent} label={rated ? `${averagePercent}%` : RECALL_LEVEL_LABEL.new} caption="기억 확률" stroke={recallColor} />
           <View style={{ alignItems: "center", gap: 6 }}>
             <Text style={s.label}>
               {source.title} · {session.round}회차
@@ -216,8 +200,8 @@ export function Study({
         </View>
         <View style={[s.row, { flexWrap: "nowrap", gap: 10 }]}>
           <View style={study.stat}>
-            <Text style={s.muted}>친숙도</Text>
-            <Text style={[s.h2, { fontSize: 20, color: familiarityColors(colors, averageScore).color }]}>{averageScore}점</Text>
+            <Text style={s.muted}>기억 확률</Text>
+            <Text style={[s.h2, { fontSize: 20, color: recallColor }]}>{rated ? `${averagePercent}%` : `${RECALL_LEVEL_LABEL.new} ${recall.newCount}장`}</Text>
           </View>
           <View style={study.stat}>
             <Text style={s.muted}>다시 볼 카드</Text>
@@ -250,11 +234,9 @@ export function Study({
           </View>
         )}
         <View style={{ gap: 10 }}>
-          {nextStep && <Button title={nextStep.label} icon="play" onPress={nextStep.onPress} />}
           <Button
             title="다시 볼 카드만 다시 학습"
             icon="rotate"
-            tone={nextStep ? "secondary" : undefined}
             disabled={againCount === 0}
             onPress={() => restart(true)}
           />
@@ -354,7 +336,7 @@ export function Study({
         </View>
         <View style={[s.row, study.meta]}>
           <Text numberOfLines={1} style={[s.label, { flex: 1 }]}>
-            {source.title} · {today ? "오늘의 학습" : shuffle ? "랜덤" : "순서대로"} · {session.round}회차
+            {source.title} · {shuffle ? "랜덤" : "순서대로"} · {session.round}회차
           </Text>
           <Text numberOfLines={1} style={[s.label, { color: colors.warm, flexShrink: 0 }]}>다시 볼 카드 {againCount}장</Text>
         </View>

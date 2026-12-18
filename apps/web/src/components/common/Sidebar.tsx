@@ -2,6 +2,7 @@ import { countPending } from '../../store/syncQueue';
 import React, { useMemo, useState } from 'react';
 import { ViewMode } from '../../types';
 import { useFlashcardStore } from '../../store/useFlashcardStore';
+import { useActiveLibrary } from '../../hooks/useActiveLibrary';
 import { indexCards } from '../../store/cardSelectors';
 import {
   Layers,
@@ -52,9 +53,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onCreateSet,
   onCreateFolder,
 }) => {
-  const folders = useFlashcardStore((state) => state.folders);
-  const sets = useFlashcardStore((state) => state.sets);
-  const cards = useFlashcardStore((state) => state.cards);
+  const { folders, sets, cards } = useActiveLibrary();
   const user = useFlashcardStore((state) => state.user);
   const syncStatus = useFlashcardStore((state) => state.syncStatus);
   const pendingSync = useFlashcardStore((state) => state.pendingSync);

@@ -1,6 +1,6 @@
 import { StateCreator } from 'zustand';
 import { FlashcardStoreState, CardSlice } from '../types';
-import { applyFamiliarity, Card, CardSet, PROGRESS_FIELDS } from '../../types';
+import { Card, CardSet, effectiveMemory, gradeOf, PROGRESS_FIELDS, reviewMemory } from '../../types';
 
 const touchSet = (sets: CardSet[], id: string) => sets.map(item =>
   item.id === id ? { ...item, updatedAt: Date.now() } : item);
@@ -89,18 +89,21 @@ export const createCardSlice: StateCreator<FlashcardStoreState, [], [], CardSlic
     });
     return id;
   },
-  recordFamiliarity: async (id, event, hasListItems) => {
+  recordReview: async (id, event) => {
     // A card deleted elsewhere (for example during a quiz) is skipped without a write.
     if (!get().cards.some(card => card.id === id)) return;
+    const now = Date.now();
+    // familiarity/familiarityAt stay as they are: they are only the starting point for a card
+    // that has no memory yet.
     await get().applyChanges(state => ({
       cards: state.cards.map(card => card.id === id ? { ...card,
-        familiarity: applyFamiliarity(card.familiarity, event, hasListItems), familiarityAt: Date.now() } : card),
+        memory: reviewMemory(effectiveMemory(card), gradeOf(event), now) } : card),
     }), 'progress');
   },
   resetSetProgress: setId => get().applyChanges(state => ({
     cards: state.cards.map(card => {
       if (card.setId !== setId) return card;
-      const { familiarity, familiarityAt, ...rest } = card;
+      const { familiarity, familiarityAt, memory, ...rest } = card;
       return rest;
     }),
   }), 'progress'),

@@ -1,4 +1,4 @@
-import { familiarityFromLegacy, type RecordSyncWrites, type SyncWriteResult } from '@flashcards/types';
+import { familiarityFromLegacy, memoryFromStored, type RecordSyncWrites, type SyncWriteResult } from '@flashcards/types';
 import {
   collection,
   deleteField,
@@ -83,6 +83,12 @@ export function sortCardsByOrder(cards: Card[]): Card[] {
   });
 }
 
+// A malformed stored memory is dropped, so the card reads from its legacy score or as new.
+const withMemory = (value: unknown): Pick<Card, 'memory'> => {
+  const memory = memoryFromStored(value);
+  return memory ? { memory } : {};
+};
+
 function readCard(id: string, data: DocumentData, userId: string): Card {
   return {
     id: data.id || id,
@@ -95,6 +101,7 @@ function readCard(id: string, data: DocumentData, userId: string): Card {
     backImageUrl: data.backImageUrl || data.imageUrl || undefined,
     imageUrl: data.imageUrl || data.backImageUrl || undefined,
     ...familiarityFromLegacy(data),
+    ...withMemory(data.memory),
     ...(typeof data.contentVersion === 'string' && { contentVersion: data.contentVersion }),
   };
 }
@@ -132,14 +139,21 @@ export const flashcardService = {
         for (const item of snapshot[kind]) {
           if (!ids.has(item.id)) continue;
           if (kind === 'cards' && learnedOnlyIds.has(item.id)) {
-            const { familiarity, familiarityAt } = item as Card;
+            const { familiarity, familiarityAt, memory } = item as Card;
+            // A card with memory sends only that; a queued write from before the update still
+            // carries the legacy score fields.
+            // A card with no progress at all was reset: clear the server's memory too. Otherwise
+            // a stale legacy write must not touch (and so never wipes) newer server memory.
+            const reset = !memory && familiarity === undefined && familiarityAt === undefined;
+            const payload = memory ? { memory } : {
+              ...(reset && { memory: deleteField() }),
+              familiarity: familiarity ?? deleteField(),
+              familiarityAt: familiarityAt ?? deleteField(),
+              learned: deleteField(),
+            };
             individualWrites.push(async () => {
               const exists = await writeExisting(names.cards, item.id, userId, active,
-                () => updateDoc(doc(db!, names.cards, item.id), {
-                  familiarity: familiarity ?? deleteField(),
-                  familiarityAt: familiarityAt ?? deleteField(),
-                  learned: deleteField(),
-                }));
+                () => updateDoc(doc(db!, names.cards, item.id), payload));
               return { key: `cards:${item.id}`, outcome: exists ? 'written' : 'missing' };
             });
             continue;
@@ -154,13 +168,26 @@ export const flashcardService = {
           }
           for (const key of Object.keys(data)) if (data[key] === undefined) data[key] = null;
           if (kind === 'cards' && progressChangedIds.has(item.id)) {
-            // Never store a null score: an unrated card has no score fields, and learned is retired.
-            data.familiarity = (item as Card).familiarity ?? deleteField();
-            data.familiarityAt = (item as Card).familiarityAt ?? deleteField();
-            data.learned = deleteField();
+            if ((item as Card).memory) {
+              data.memory = (item as Card).memory;
+              delete data.familiarity;
+              delete data.familiarityAt;
+              delete data.learned;
+            } else {
+              // Never store a null score: an unrated card has no score fields, and learned is retired.
+              data.familiarity = (item as Card).familiarity ?? deleteField();
+              data.familiarityAt = (item as Card).familiarityAt ?? deleteField();
+              data.learned = deleteField();
+              // Reset (no progress at all) also clears the server's memory; a legacy-only card
+              // never touches it.
+              if ((item as Card).familiarity === undefined && (item as Card).familiarityAt === undefined) {
+                data.memory = deleteField();
+              } else delete data.memory;
+            }
           } else if (kind === 'cards') {
-            // This device did not change the score: leave the server's score (and a legacy
-            // learned flag it may still read as 75) untouched.
+            // This device did not change the progress: leave the server's memory, score (and a
+            // legacy learned flag it may still read as 75) untouched.
+            delete data.memory;
             delete data.familiarity;
             delete data.familiarityAt;
             delete data.learned;
@@ -260,6 +287,7 @@ export const flashcardService = {
             title: data.title || '',
             description: data.description || undefined,
             createdAt: Number(data.createdAt || 0),
+            archivedAt: typeof data.archivedAt === 'number' ? data.archivedAt : undefined,
           };
         })
         .sort((a, b) => b.createdAt - a.createdAt);
@@ -339,6 +367,7 @@ export const flashcardService = {
         title: folder.title,
         description: folder.description || null,
         createdAt: folder.createdAt,
+        archivedAt: folder.archivedAt ?? null,
       },
       { merge: true }
     );
@@ -359,6 +388,7 @@ export const flashcardService = {
           title: f.title,
           description: f.description || null,
           createdAt: f.createdAt,
+          archivedAt: f.archivedAt ?? null,
         },
         { merge: true }
       );

@@ -297,7 +297,7 @@ export const SetEditor: React.FC<SetEditorProps> = ({
                       className="field"
                     >
                       <option value="">미분류</option>
-                      {folders.map((f) => (
+                      {folders.filter((f) => !f.archivedAt || f.id === selectedFolderId).map((f) => (
                         <option key={f.id} value={f.id}>
                           {f.title}
                         </option>

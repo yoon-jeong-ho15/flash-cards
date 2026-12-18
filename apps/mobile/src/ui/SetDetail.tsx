@@ -5,16 +5,17 @@ import { Text } from './Typography';
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, Image, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { cardListItems, cardMatches, orderedCards, plainText, quizFrontKey } from "../core/content";
-import { averageFamiliarity, canBuildListQuiz, canBuildQuiz, canStudyUnfamiliarOnly, cardMatchesLevel, type QuizMode, type SetLevelFilter } from "@flashcards/types";
+import { RECALL_LEVEL_LABEL, canBuildListQuiz, canBuildQuiz, canStudyNotRememberedOnly, cardMatchesRecall, recallSummary, recallTally, type QuizMode, type RecallFilter } from "@flashcards/types";
 import { parseDocument } from 'htmlparser2';
 import { store, useStore } from "../platform/runtime";
-import { Attachment, Button, Chips, Empty, Dialog, FamiliarityBadge, Field, NoticeDialog, attempt, confirm, useImage } from "./kit";
+import { Attachment, Button, Chips, Empty, Dialog, Field, RecallBadge, NoticeDialog, attempt, confirm, useImage } from "./kit";
 import { Icon } from "./Icon";
 import { SetInfoForm } from "./SetInfoForm";
 import { CardOrderSheet } from "./CardOrderSheet";
 import { useCover } from "./cover";
 import type { Navigation } from "./navigation";
 import type { Card } from "../core/types";
+import { useScreenNow } from './useScreenNow';
 
 type DomNode = {
   type: string;
@@ -136,7 +137,7 @@ export function SetDetail({
   const grid = useCollectionGrid();
   const cardSet = sets.find((d) => d.id === setId);
   const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState<"all" | SetLevelFilter>("all");
+  const [filter, setFilter] = useState<"all" | RecallFilter>("all");
   const [editingInfo, setEditingInfo] = useState(false);
   const [actions, setActions] = useState(false);
   const [ordering, setOrdering] = useState(false);
@@ -145,8 +146,10 @@ export function SetDetail({
   const cover = useCover(setId);
   const openImage = useImage();
   const own = orderedCards(cards, setId);
-  const averageScore = averageFamiliarity(own);
-  const canUnfamiliarOnly = canStudyUnfamiliarOnly(own);
+  const now = useScreenNow();
+  const recall = recallTally(own, now);
+  const averagePercent = recall.average === undefined ? 0 : Math.round(recall.average);
+  const canUnfamiliarOnly = canStudyNotRememberedOnly(own, now);
   const quizModes = useMemo<Record<QuizMode, boolean>>(
     () => ({ choice: canBuildQuiz(own, quizFrontKey), list: canBuildListQuiz(own, cardListItems) }),
     [cards, setId],
@@ -162,7 +165,7 @@ export function SetDetail({
   };
   const visible = own.filter(
     (c) =>
-      (filter === "all" || cardMatchesLevel(c.familiarity, filter)) &&
+      (filter === "all" || cardMatchesRecall(c, filter, now)) &&
       cardMatches(c, query),
   );
   const listRef = useRef<FlatList<Card>>(null);
@@ -249,13 +252,13 @@ export function SetDetail({
               <View style={[s.row, { flexWrap: "nowrap", gap: 12 }]}>
                 <View
                   accessibilityRole="progressbar"
-                  accessibilityLabel="세트 친숙도"
-                  accessibilityValue={{ min: 0, max: 100, now: averageScore }}
+                  accessibilityLabel="세트 기억 확률"
+                  accessibilityValue={{ min: 0, max: 100, now: averagePercent }}
                   style={[styles.heroTrack, { backgroundColor: `${colors.ink}1F` }]}
                 >
                   <View
                     style={{
-                      width: `${averageScore}%`,
+                      width: `${averagePercent}%`,
                       height: "100%",
                       borderRadius: 99,
                       backgroundColor: colors.ink,
@@ -263,7 +266,7 @@ export function SetDetail({
                   />
                 </View>
                 <Text numberOfLines={1} style={[s.label, { color: colors.ink, flexShrink: 0 }]}>
-                  친숙도 {averageScore}점
+                  {recallSummary(recall)}
                 </Text>
               </View>
             </View>
@@ -311,9 +314,9 @@ export function SetDetail({
               value={filter}
               options={[
                 ["all", `전체 ${own.length}`],
-                ["unfamiliar", "낯섦"],
-                ["learning", "익숙해지는 중"],
-                ["familiar", "익숙함"],
+                ["forgetting", RECALL_LEVEL_LABEL.forgetting],
+                ["fading", RECALL_LEVEL_LABEL.fading],
+                ["remembered", RECALL_LEVEL_LABEL.remembered],
               ]}
               onChange={setFilter}
             />
@@ -391,7 +394,7 @@ export function SetDetail({
                 <CardPreview html={item.definitionRichText} onImage={openImage} />
                 <Attachment url={item.backImageUrl || item.imageUrl} />
               </View>
-              <FamiliarityBadge score={item.familiarity} />
+              <RecallBadge card={item} now={now} />
             </View>
           </View>
         )}

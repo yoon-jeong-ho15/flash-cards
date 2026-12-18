@@ -2,9 +2,10 @@ import { CollectionLayoutToggle } from '../common/CollectionLayoutToggle';
 import { useCollectionLayout } from '../../hooks/useCollectionLayout';
 import { useSetSortPreference } from '../../hooks/useSetSortPreference';
 import { indexCards } from '../../store/cardSelectors';
-import { averageFamiliarity } from '@flashcards/types';
+import { recallTally, tallyRecallBySet } from '@flashcards/types';
 import React, { useMemo } from 'react';
 import { useFlashcardStore } from '../../store/useFlashcardStore';
+import { useActiveLibrary } from '../../hooks/useActiveLibrary';
 import { FolderCard } from './FolderCard';
 import { SetCard } from '../set/SetCard';
 import { EmptyState } from '../common/EmptyState';
@@ -12,6 +13,7 @@ import { SortSelect } from '../common/SortSelect';
 import { Button } from '@/components/ui/button';
 import { ChevronRight, Plus } from 'lucide-react';
 import { sortSets } from '@flashcards/shared';
+import { useScreenNow } from '../../hooks/useScreenNow';
 
 interface AllFoldersViewProps {
   onNavigateFolder: (folderId: string) => void;
@@ -29,13 +31,14 @@ export const AllFoldersView: React.FC<AllFoldersViewProps> = ({
   onCreateSet,
   onNavigateAllSets,
 }) => {
-  const folders = useFlashcardStore((state) => state.folders);
-  const sets = useFlashcardStore((state) => state.sets);
-  const cards = useFlashcardStore((state) => state.cards);
+  const { folders, sets, cards } = useActiveLibrary();
   const { collectionClassName } = useCollectionLayout();
   const [folderSort, setFolderSort] = useSetSortPreference('flashcard_folder_sort');
   const [setSort] = useSetSortPreference('flashcard_all_sets_sort');
+  const now = useScreenNow();
   const cardIndex = useMemo(() => indexCards(cards).bySet, [cards]);
+  const tallies = useMemo(() => tallyRecallBySet(cards, now), [cards, now]);
+  const emptyTally = useMemo(() => recallTally([], now), [now]);
   const sortedFolders = useMemo(() => sortSets(folders, folderSort), [folders, folderSort]);
   const unfiledSets = useMemo(() => {
     const folderIds = new Set(folders.map((folder) => folder.id));
@@ -100,8 +103,7 @@ export const AllFoldersView: React.FC<AllFoldersViewProps> = ({
               <SetCard
                 key={cardSet.id}
                 set={cardSet}
-                cardsCount={own.length}
-                averageScore={averageFamiliarity(own)}
+                tally={tallies.get(cardSet.id) ?? emptyTally}
                 showFolderBadge={false}
                 onNavigateSet={onNavigateSet}
               />

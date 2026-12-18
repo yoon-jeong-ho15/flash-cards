@@ -13,5 +13,8 @@
   "devDependencies": {
     "@flashcards/tsconfig": "workspace:*",
     "typescript": "^5.7.3"
+  },
+  "dependencies": {
+    "ts-fsrs": "^6.0.1"
   }
 }

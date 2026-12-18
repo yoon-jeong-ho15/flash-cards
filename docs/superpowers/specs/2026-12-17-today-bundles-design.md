@@ -1,3 +1,5 @@
+> 2026-12-18 FSRS 복습 설계(2026-12-18-fsrs-review-design.md)로 대체됨.
+
 # 오늘의 학습 묶음 설계
 
 날짜: 2026-12-17 · 범위: 웹(`apps/web`), 모바일(`apps/mobile`), 공용(`packages/types`) · 선행: [카드 친숙도 점수 설계](2026-12-17-card-familiarity-design.md)

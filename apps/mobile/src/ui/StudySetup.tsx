@@ -12,6 +12,7 @@ import { useStore } from "../platform/runtime";
 import { Button, Empty, NoticeDialog } from "./kit";
 import { Icon } from "./Icon";
 import type { Navigation } from "./navigation";
+import { useScreenNow } from "./useScreenNow";
 
 export function StudyFolder({
   folderId,
@@ -23,7 +24,8 @@ export function StudyFolder({
   const { s } = useUI();
   const state = useStore();
   const grid = useCollectionGrid();
-  const tallies = useSetTallies();
+  const now = useScreenNow();
+  const tallies = useSetTallies(now);
   const [selectedSetId, setSelectedSetId] = useState<string | null>(null);
   const folder = state.folders.find((item) => item.id === folderId);
   const sets = sortSets(
@@ -92,7 +94,8 @@ export function StudyFolder({
           />
         }
         renderItem={({ item }) => {
-          const { total, average: averageScore } = tallyOf(tallies, item.id);
+          const tally = tallyOf(tallies, item.id);
+          const { total } = tally;
           return (
             <View style={grid.itemStyle}>
               <Pressable
@@ -104,7 +107,7 @@ export function StudyFolder({
                 onPress={() => setSelectedSetId(item.id)}
               >
                 {({ pressed }) => (
-                  <SetSummary hideDetails pressed={pressed} title={item.title} count={total} averageScore={averageScore} />
+                  <SetSummary hideDetails pressed={pressed} title={item.title} tally={tally} />
                 )}
               </Pressable>
             </View>

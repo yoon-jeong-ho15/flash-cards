@@ -6,10 +6,11 @@ const { DELETE_FIELD, firestoreFixture, registerLearnedSyncTests, seedData } = r
 const { registerSetDeleteTests } = require('../../../tests/set-delete-sync-regressions.cjs');
 const { registerAccountPullTests } = require('../../../tests/account-pull-regressions.cjs');
 
-function fixture({ legacy = false, cachedImage = false, existingSet = false, legacySet = false } = {}) {
+function fixture({ legacy = false, cachedImage = false, existingSet = false, legacySet = false,
+  snapshot: custom, server: customServer } = {}) {
   const data = seedData(existingSet);
-  const server = firestoreFixture(data);
-  const snapshot = { ...seed.snapshot(), ...data };
+  const server = customServer ?? firestoreFixture(data);
+  const snapshot = custom ?? { ...seed.snapshot(), ...data };
   if (legacy) {
     snapshot.cards[2].termRichText = '<p>legacy queued edit</p>';
     snapshot.pendingSync = { ...snapshot.pendingSync, cardIds: ['c3'] };
@@ -58,7 +59,7 @@ function fixture({ legacy = false, cachedImage = false, existingSet = false, leg
       const deleted = pendingSync[deletes].includes(id);
       if (deleted || pendingSync[upserts].includes(id)) return { state: pendingSync.writeStates?.[token], deleted };
     },
-    rate: (id, correct) => h.store.getState().recordFamiliarity(id, { kind: 'choice', correct }, true),
+    rate: (id, correct) => h.store.getState().recordReview(id, { kind: 'choice', correct }),
     resetProgress: setId => h.store.getState().resetSetProgress(setId),
     edit: (id, termRichText) => h.store.getState().updateCard(id, { termRichText }),
     editInSet: (id, termRichText) => {
@@ -84,7 +85,7 @@ function fixture({ legacy = false, cachedImage = false, existingSet = false, leg
   };
 }
 
-registerLearnedSyncTests(fixture);
+registerLearnedSyncTests(fixture, { memory: true });
 registerAccountPullTests(fixture);
 registerSetDeleteTests(fixture);
 
@@ -104,14 +105,94 @@ test('resetting progress deletes the stored score instead of writing null', asyn
   const h = fixture();
   await h.rate('c1', true);
   await h.connect();
-  assert.equal(h.server.cards.get('c1').familiarity, 16);
+  assert.equal(h.server.cards.get('c1').memory.reps, 1);
   await h.resetProgress('s1');
   await h.flush();
   const writes = h.server.writes.filter(write => write.id === 'c1');
   assert.deepEqual(writes.map(write => write.kind), ['update', 'update']);
-  assert.deepEqual(writes[1].data, { familiarity: DELETE_FIELD, familiarityAt: DELETE_FIELD, learned: DELETE_FIELD });
+  assert.deepEqual(writes[1].data, { memory: DELETE_FIELD, familiarity: DELETE_FIELD, familiarityAt: DELETE_FIELD, learned: DELETE_FIELD });
   for (const field of ['familiarity', 'familiarityAt', 'learned']) assert.equal(field in h.server.cards.get('c1'), false, field);
   assert.equal(h.status(), 'synced');
+});
+
+test('reset progress deletes server memory', async () => {
+  const h = fixture();
+  await h.rate('c1', true);
+  await h.connect();
+  assert.equal(h.server.cards.get('c1').memory.reps, 1);
+  await h.resetProgress('s1');
+  await h.flush();
+  const writes = h.server.writes.filter(write => write.id === 'c1');
+  assert.deepEqual(writes[1].data, { memory: DELETE_FIELD, familiarity: DELETE_FIELD,
+    familiarityAt: DELETE_FIELD, learned: DELETE_FIELD });
+  assert.equal('memory' in h.server.cards.get('c1'), false);
+});
+
+test('reset with a content edit deletes server memory', async () => {
+  const h = fixture();
+  await h.rate('c1', true);
+  await h.connect();
+  assert.equal(h.server.cards.get('c1').memory.reps, 1);
+  await h.resetProgress('s1');
+  await h.edit('c1', '<p>edited after reset</p>');
+  await h.flush();
+  const last = h.server.writes.filter(write => write.id === 'c1').at(-1);
+  assert.equal(last.kind, 'set');
+  assert.equal(last.data.memory, DELETE_FIELD);
+  assert.equal(last.data.familiarity, DELETE_FIELD);
+  assert.equal('memory' in h.server.cards.get('c1'), false);
+  assert.equal(h.server.cards.get('c1').termRichText, '<p>edited after reset</p>');
+});
+
+test('progress write sends memory only', async () => {
+  const h = fixture();
+  await h.rate('c1', true);
+  await h.connect();
+  const [write] = h.server.writes.filter(item => item.id === 'c1');
+  assert.equal(write.kind, 'update');
+  assert.deepEqual(Object.keys(write.data), ['memory']);
+  assert.deepEqual(write.data.memory, h.cards().find(card => card.id === 'c1').memory);
+  assert.equal(write.data.memory.reps, 1);
+});
+
+test('queued legacy progress still sends familiarity', async () => {
+  // Queued before the update: a card with a score and no memory, written progress-only.
+  const data = seedData();
+  const server = firestoreFixture(data);
+  const snapshot = { ...seed.snapshot(), ...data };
+  snapshot.cards[0] = { ...snapshot.cards[0], familiarity: 40, familiarityAt: 5 };
+  delete snapshot.cards[0].learned;
+  snapshot.pendingSync = { ...snapshot.pendingSync, cardIds: ['c1'], learnedOnlyCardIds: ['c1'],
+    writeStates: { 'cards:c1': 'existing' } };
+  snapshot.pendingVersions = { 'cards:c1': 1 };
+  snapshot.mutationRevision = 1;
+  const h = fixture({ snapshot, server });
+  await h.connect();
+  const writes = h.server.writes.filter(write => write.id === 'c1');
+  assert.deepEqual(writes.map(write => write.kind), ['update']);
+  assert.deepEqual(writes[0].data, { familiarity: 40, familiarityAt: 5, learned: DELETE_FIELD });
+  assert.equal('memory' in writes[0].data, false);
+  assert.equal(h.status(), 'synced');
+  assert.equal(h.pending('c1'), false);
+});
+
+test('content write keeps remote memory', async () => {
+  const h = fixture();
+  const remote = { stability: 30, difficulty: 4, due: 9e12, lastReview: 7, reps: 5, lapses: 1 };
+  h.server.cards.set('c1', { ...h.server.cards.get('c1'), memory: remote });
+  h.server.cards.set('c2', { ...h.server.cards.get('c2'), memory: remote });
+  await h.edit('c1', '<p>typo fixed</p>');
+  await h.rate('c2', true);
+  await h.edit('c2', '<p>typo fixed too</p>');
+  await h.flush();
+  const unchanged = h.server.writes.filter(write => write.id === 'c1');
+  assert.deepEqual(unchanged.map(write => write.kind), ['set']);
+  assert.equal('memory' in unchanged[0].data, false);
+  assert.deepEqual(h.server.cards.get('c1').memory, remote);
+  // A card this device answered does carry its memory.
+  const answered = h.server.writes.filter(write => write.id === 'c2' && write.kind === 'set');
+  assert.equal(answered.length, 1);
+  assert.equal(answered[0].data.memory.reps, 1);
 });
 
 test('pending count includes each write or delete once across queue versions', () => {
@@ -120,4 +201,29 @@ test('pending count includes each write or delete once across queue versions', (
   const legacy = { ...seed.snapshot().pendingSync, cardIds: ['c1'], deletedSetIds: ['s2'] };
   assert.equal(countPending(legacy), 2);
   assert.equal(countPending({ ...legacy, learnedOnlyCardIds: ['c1'], writeStates: { 'cards:c1': 'existing' } }), 2);
+});
+
+test('a legacy-only card from the server is not queued after load', async () => {
+  const h = fixture();
+  h.server.cards.set('c1', { ...h.server.cards.get('c1'), familiarity: 80, familiarityAt: 1 });
+  await h.connect();
+  const card = h.cards().find(item => item.id === 'c1');
+  assert.equal(card.familiarity, 80);
+  assert.equal('memory' in card, false);
+  assert.equal(h.pending('c1'), false);
+  assert.deepEqual(h.server.writes, []);
+});
+
+test('a broken memory from the server is dropped and the card falls back to its legacy score', async () => {
+  const h = fixture();
+  h.server.cards.set('c1', { ...h.server.cards.get('c1'), familiarity: 60, familiarityAt: 2,
+    memory: { stability: -4, difficulty: 5, due: 1, lastReview: 1, reps: 1, lapses: 0 } });
+  h.server.cards.set('c2', { ...h.server.cards.get('c2'), memory: { stability: 2 } });
+  await h.connect();
+  assert.equal(h.status(), 'synced');
+  const [c1, c2] = h.cards();
+  assert.equal('memory' in c1, false);
+  assert.equal(c1.familiarity, 60);
+  assert.equal('memory' in c2, false);
+  assert.equal(h.pending('c1'), false);
 });

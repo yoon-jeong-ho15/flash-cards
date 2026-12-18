@@ -23,9 +23,8 @@ test('all screen URLs round-trip IDs, focused cards and study options', () => {
     { type: 'study', setId: 's1', onlyDifficult: true, shuffle: true },
     { type: 'quiz', setId: 'set 한글' },
     { type: 'quiz', setId: 's1', mode: 'list' },
-    { type: 'today-study', bundle: 'weak' },
-    { type: 'today-quiz', bundle: 'stale' },
-    { type: 'today-quiz', bundle: 'polish', mode: 'list' },
+    { type: 'today-quiz', bundle: 'choice' },
+    { type: 'today-quiz', bundle: 'list' },
   ];
   for (const view of views) {
     const url = new URL(h.viewUrl(view), 'https://example.test');
@@ -39,8 +38,12 @@ test('all screen URLs round-trip IDs, focused cards and study options', () => {
 
 test('unknown today bundles are not found', () => {
   const h = harness();
-  assert.equal(h.resolveView('/today/other/study'), null);
-  assert.equal(h.resolveView('/today/weak/quiz').type, 'today-quiz');
+  assert.equal(h.resolveView('/today/other/quiz'), null);
+  assert.equal(h.resolveView('/today/weak/quiz'), null);
+  assert.equal(h.resolveView('/today/choice/study'), null);
+  assert.equal(h.resolveView('/today/weak/study'), null);
+  assert.equal(h.resolveView('/today/choice/quiz').type, 'today-quiz');
+  assert.equal(h.resolveView('/today/list/quiz').bundle, 'list');
 });
 
 test('deep link stays intact throughout auth restoration and delayed cloud load', async () => {

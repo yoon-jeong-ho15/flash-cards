@@ -1,13 +1,13 @@
 import type { Card } from './types';
-import { familiarityLevel } from '@flashcards/types';
+import { recallLevel } from '@flashcards/types';
 import { shuffled } from './content';
 
 export interface StudySession { ids: string[]; index: number; flipped: boolean; round: number; finished: boolean; shuffle: boolean; again: string[] }
-/** unfamiliarOnly keeps cards not yet at the familiar level (all cards when none qualify); onlyIds restricts to those cards. */
-export function startSession(cards: Card[], shuffle = false, unfamiliarOnly = false, round = 1, onlyIds?: string[]): StudySession {
+/** unfamiliarOnly keeps cards not at the remembered level, new cards included (all cards when none qualify); onlyIds restricts to those cards. */
+export function startSession(cards: Card[], shuffle = false, unfamiliarOnly = false, round = 1, onlyIds?: string[], now = Date.now()): StudySession {
   let pool = onlyIds ? cards.filter(c => onlyIds.includes(c.id)) : cards;
   if (unfamiliarOnly) {
-    const unfamiliar = pool.filter(c => familiarityLevel(c.familiarity) !== 'familiar');
+    const unfamiliar = pool.filter(c => recallLevel(c, now) !== 'remembered');
     if (unfamiliar.length) pool = unfamiliar;
   }
   const target = pool.map(c => c.id);
@@ -30,9 +30,4 @@ export function reconcileSession(session: StudySession, cards: Card[]): StudySes
 export function stepSession(session: StudySession, delta: -1 | 1): StudySession {
   if (delta === 1 && session.index >= session.ids.length - 1) return { ...session, finished: true };
   return { ...session, index: Math.max(0, session.index + delta), flipped: false };
-}
-/** Today's bundle in its picked order, without cards deleted since the pick. */
-export function todayCards(cards: Card[], ids: string[]): Card[] {
-  const byId = new Map(cards.map(c => [c.id, c]));
-  return ids.map(id => byId.get(id)).filter((c): c is Card => Boolean(c));
 }

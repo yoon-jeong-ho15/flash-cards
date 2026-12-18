@@ -1,4 +1,4 @@
-import { familiarityFromLegacy, type RecordSyncWrites, type SyncWriteResult } from '@flashcards/types';
+import { familiarityFromLegacy, memoryFromStored, type RecordSyncWrites, type SyncWriteResult } from '@flashcards/types';
 import { digest, CryptoDigestAlgorithm, randomUUID } from 'expo-crypto';
 import { bounded, cardDataImages, replaceCardImage } from '@flashcards/shared';
 import { collection, deleteDoc, deleteField, doc, documentId, getDocsFromServer, query, updateDoc, where, writeBatch, type DocumentData } from 'firebase/firestore';
@@ -73,11 +73,16 @@ async function uploadEmbeddedImages(card: Card, uid: string, active: () => boole
   }
   return output;
 }
+// A malformed stored memory is dropped, so the card reads from its legacy score or as new.
+const withMemory = (value: unknown): Pick<Card, 'memory'> => {
+  const memory = memoryFromStored(value);
+  return memory ? { memory } : {};
+};
 function readCard(id: string, data: DocumentData, uid: string): Card {
   return {
     id, userId: uid, setId: data.setId || data.deckId || '', order: data.order == null ? undefined : Number(data.order),
     termRichText: data.termRichText || '', definitionRichText: data.definitionRichText || '',
-    ...familiarityFromLegacy(data), frontImageUrl: data.frontImageUrl || undefined,
+    ...familiarityFromLegacy(data), ...withMemory(data.memory), frontImageUrl: data.frontImageUrl || undefined,
     backImageUrl: data.backImageUrl || data.imageUrl || undefined,
     imageUrl: data.backImageUrl || data.imageUrl || undefined,
     ...(typeof data.contentVersion === 'string' && { contentVersion: data.contentVersion }),
@@ -107,13 +112,19 @@ export const cloud: Transport = {
       if (kind !== 'cards' || !operation.learnedOnly) return true;
       const card = snapshot.cards.find(card => card.id === id);
       if (!card) throw new Error('동기화할 자료를 찾을 수 없습니다.');
+      // A card with memory sends only that; a queued write from before the update still carries
+      // the legacy score fields. A card with no progress at all was reset: clear the server's
+      // memory too. Otherwise a stale legacy write must not touch (and so never wipes) newer memory.
+      const reset = !card.memory && card.familiarity === undefined && card.familiarityAt === undefined;
+      const payload = card.memory ? { memory: card.memory } : {
+        ...(reset && { memory: deleteField() }),
+        familiarity: card.familiarity ?? deleteField(),
+        familiarityAt: card.familiarityAt ?? deleteField(),
+        learned: deleteField(),
+      };
       individualWrites.push(async () => {
         const exists = await writeExisting(names.cards, id, uid, canWrite,
-          () => updateDoc(doc(db!, names.cards, id), {
-            familiarity: card.familiarity ?? deleteField(),
-            familiarityAt: card.familiarityAt ?? deleteField(),
-            learned: deleteField(),
-          }));
+          () => updateDoc(doc(db!, names.cards, id), payload));
         return { key: `cards:${id}`, outcome: exists ? 'written' : 'missing' };
       });
       return false;
@@ -132,17 +143,30 @@ export const cloud: Transport = {
           if (!item) throw new Error('동기화할 자료를 찾을 수 없습니다.');
           const normalized = operation.kind === 'cards' ? await uploadEmbeddedImages(item as Card, uid, active, cache, onImage) : item;
           const data: Record<string, unknown> = { ...normalized, userId: uid };
-          for (const key of operation.kind === 'cards' ? ['frontImageUrl', 'backImageUrl', 'imageUrl'] : ['description']) data[key] ??= null;
+          for (const key of operation.kind === 'cards' ? ['frontImageUrl', 'backImageUrl', 'imageUrl'] : operation.kind === 'folders' ? ['description', 'archivedAt'] : ['description']) data[key] ??= null;
           for (const key of Object.keys(data)) if (data[key] === undefined) data[key] = null;
           if (operation.kind === 'cards') {
             if (operation.progressChanged) {
-              // Never store a null score: an unrated card has no score fields, and learned is retired.
-              data.familiarity = (item as Card).familiarity ?? deleteField();
-              data.familiarityAt = (item as Card).familiarityAt ?? deleteField();
-              data.learned = deleteField();
+              if ((item as Card).memory) {
+                data.memory = (item as Card).memory;
+                delete data.familiarity;
+                delete data.familiarityAt;
+                delete data.learned;
+              } else {
+                // Never store a null score: an unrated card has no score fields, and learned is retired.
+                data.familiarity = (item as Card).familiarity ?? deleteField();
+                data.familiarityAt = (item as Card).familiarityAt ?? deleteField();
+                data.learned = deleteField();
+                // Reset (no progress at all) also clears the server's memory; a legacy-only card
+                // never touches it.
+                if ((item as Card).familiarity === undefined && (item as Card).familiarityAt === undefined) {
+                  data.memory = deleteField();
+                } else delete data.memory;
+              }
             } else {
-              // This device did not change the score: leave the server's score (and a legacy
-              // learned flag it may still read as 75) untouched.
+              // This device did not change the progress: leave the server's memory, score (and a
+              // legacy learned flag it may still read as 75) untouched.
+              delete data.memory;
               delete data.familiarity;
               delete data.familiarityAt;
               delete data.learned;
@@ -216,7 +240,7 @@ export const cloud: Transport = {
     const snapshots = await bounded(Promise.all(kinds.map(kind =>
       getDocsFromServer(query(collection(db!, names[kind]), where('userId', '==', uid))),
     )));
-    const folders = snapshots[0].docs.map(d => { const v = d.data(); return { id: d.id, userId: uid, title: v.title || '', description: v.description || '', color: v.color || undefined, icon: v.icon || undefined, createdAt: Number(v.createdAt || 0) }; });
+    const folders = snapshots[0].docs.map(d => { const v = d.data(); return { id: d.id, userId: uid, title: v.title || '', description: v.description || '', color: v.color || undefined, icon: v.icon || undefined, createdAt: Number(v.createdAt || 0), archivedAt: typeof v.archivedAt === 'number' ? v.archivedAt : undefined }; });
     const sets = snapshots[1].docs.map(d => { const v = d.data(); return { id: d.id, userId: uid, title: v.title || '', description: v.description || '', folderId: v.folderId || null, createdAt: Number(v.createdAt || 0), updatedAt: Number(v.updatedAt || 0) }; });
     const ids = new Set(sets.map(item => item.id));
     const cards = snapshots[2].docs.map(d => readCard(d.id, d.data(), uid)).filter(c => ids.has(c.setId));

@@ -1,35 +1,30 @@
 import React from 'react';
-import { Check, History, Play, RotateCcw, Sparkles, Target, Trophy, type LucideIcon } from 'lucide-react';
+import { Check, ListChecks, ListTodo, Play, RotateCcw, type LucideIcon } from 'lucide-react';
 import {
-  TODAY_BUNDLES,
-  TODAY_BUNDLE_LABEL,
-  TODAY_BUNDLE_METHOD,
+  REVIEW_BUNDLES,
+  REVIEW_BUNDLE_LABEL,
+  effectiveMemory,
   liveBundleIds,
-  type TodayBundleKind,
+  type ReviewBundleKind,
   type ViewMode,
 } from '@flashcards/types';
 import { useTodayPicks } from '../../hooks/useTodayPicks';
-import { useFlashcardStore } from '../../store/useFlashcardStore';
+import { useActiveLibrary } from '../../hooks/useActiveLibrary';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 
-const LOOK: Record<TodayBundleKind, { icon: LucideIcon; tint: string }> = {
-  weak: { icon: Target, tint: 'bg-destructive-soft text-destructive' },
-  stale: { icon: History, tint: 'bg-caution-soft text-caution' },
-  new: { icon: Sparkles, tint: 'bg-accent text-primary' },
-  polish: { icon: Trophy, tint: 'bg-success-soft text-success' },
+const LOOK: Record<ReviewBundleKind, { icon: LucideIcon; tint: string }> = {
+  choice: { icon: ListTodo, tint: 'bg-accent text-primary' },
+  list: { icon: ListChecks, tint: 'bg-success-soft text-success' },
 };
 
-/** Where a bundle starts: weak and new cards are studied first, stale cards are quizzed, polish uses the list quiz. */
-export const todayStart = (bundle: TodayBundleKind): ViewMode =>
-  bundle === 'weak' || bundle === 'new'
-    ? { type: 'today-study', bundle }
-    : { type: 'today-quiz', bundle, mode: bundle === 'polish' ? 'list' : undefined };
+/** Both review bundles start straight in a quiz: 4지선다 for `choice`, 리스트 고르기 for `list`. */
+export const todayStart = (bundle: ReviewBundleKind): ViewMode => ({ type: 'today-quiz', bundle });
 
-/** Today's bundles on the today tab; nothing when every bundle is empty. */
+/** Today's review bundles on the today tab. */
 export const TodayBundles: React.FC<{ onStart: (view: ViewMode) => void }> = ({ onStart }) => {
   const { picks } = useTodayPicks();
-  const cards = useFlashcardStore((state) => state.cards);
+  const { cards } = useActiveLibrary();
 
   if (!picks)
     return (
@@ -37,13 +32,26 @@ export const TodayBundles: React.FC<{ onStart: (view: ViewMode) => void }> = ({ 
         {[0, 1].map((i) => <Skeleton key={i} className="h-[132px] rounded-card" />)}
       </div>
     );
-  const bundles = TODAY_BUNDLES.map((kind) => ({ kind, count: liveBundleIds(picks, kind, cards).length })).filter(
+  const bundles = REVIEW_BUNDLES.map((kind) => ({ kind, count: liveBundleIds(picks, kind, cards).length })).filter(
     (bundle) => bundle.count > 0
   );
-  if (!bundles.length) return null;
+
+  if (!bundles.length)
+    return (
+      <section aria-label="오늘 복습할 카드" className="flex flex-col gap-3">
+        <h2 className="text-h2">오늘 복습할 카드</h2>
+        <p className="surface p-4 text-[14px] leading-6 text-muted-foreground">
+          {cards.some((card) => effectiveMemory(card) !== undefined)
+            ? '오늘 복습을 모두 마쳤어요'
+            : '세트에서 퀴즈를 풀면 복습 일정이 생겨요'}
+        </p>
+      </section>
+    );
 
   return (
-    <section aria-label="오늘의 카드 묶음" className="grid gap-3 sm:grid-cols-2">
+    <section aria-label="오늘 복습할 카드" className="flex flex-col gap-3">
+      <h2 className="text-h2">오늘 복습할 카드</h2>
+      <div className="grid gap-3 sm:grid-cols-2">
       {bundles.map(({ kind, count }) => {
         const done = picks.done.includes(kind);
         const { icon: Icon, tint } = LOOK[kind];
@@ -54,9 +62,9 @@ export const TodayBundles: React.FC<{ onStart: (view: ViewMode) => void }> = ({ 
                 <Icon className="h-5 w-5" aria-hidden="true" />
               </span>
               <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <h2 className="text-[15px] font-bold leading-[22px]">{TODAY_BUNDLE_LABEL[kind]}</h2>
+                <h3 className="text-[15px] font-bold leading-[22px]">{REVIEW_BUNDLE_LABEL[kind]}</h3>
                 <p className="text-[13px] leading-5 text-muted-foreground">
-                  {count}장 · {TODAY_BUNDLE_METHOD[kind]}
+                  {count}장
                 </p>
               </div>
               {done && (
@@ -69,7 +77,7 @@ export const TodayBundles: React.FC<{ onStart: (view: ViewMode) => void }> = ({ 
             <button
               type="button"
               onClick={() => onStart(todayStart(kind))}
-              aria-label={`${TODAY_BUNDLE_LABEL[kind]} ${done ? '다시 하기' : '시작'}`}
+              aria-label={`${REVIEW_BUNDLE_LABEL[kind]} ${done ? '다시 하기' : '시작'}`}
               className={cn(
                 'flex min-h-11 items-center justify-center gap-1.5 rounded-control text-[15px] font-bold transition-[opacity,transform] active:scale-[0.98]',
                 done ? 'bg-muted text-foreground hover:opacity-80' : 'bg-primary text-primary-foreground hover:opacity-90'
@@ -81,6 +89,7 @@ export const TodayBundles: React.FC<{ onStart: (view: ViewMode) => void }> = ({ 
           </div>
         );
       })}
+      </div>
     </section>
   );
 };

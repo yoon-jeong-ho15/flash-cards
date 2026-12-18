@@ -4,16 +4,18 @@ import { useSetSortPreference } from '../../hooks/useSetSortPreference';
 import { indexCards } from '../../store/cardSelectors';
 import React, { useState, useMemo, useDeferredValue } from 'react';
 import { useFlashcardStore } from '../../store/useFlashcardStore';
+import { useActiveLibrary } from '../../hooks/useActiveLibrary';
 import { SetCard } from './SetCard';
 import { EmptyState } from '../common/EmptyState';
 import { SortSelect } from '../common/SortSelect';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Plus, Search } from 'lucide-react';
-import { averageFamiliarity, matchesSetLevel, type SetLevelFilter } from '@flashcards/types';
+import { RECALL_LEVEL_LABEL, recallTally, setMatchesRecall, tallyRecallBySet, type RecallFilter } from '@flashcards/types';
 import { plainText, sortSets } from '@flashcards/shared';
+import { useScreenNow } from '../../hooks/useScreenNow';
 
-type StatusFilter = 'all' | 'root' | SetLevelFilter;
+type StatusFilter = 'all' | 'root' | RecallFilter;
 
 interface AllSetsViewProps {
   onNavigateSet: (setId: string) => void;
@@ -23,13 +25,14 @@ interface AllSetsViewProps {
 /** The mobile set library: search, status chips, sort, then the sets. */
 export const AllSetsView: React.FC<AllSetsViewProps> = ({ onNavigateSet, onCreateSet }) => {
   const { collectionClassName } = useCollectionLayout();
-  const sets = useFlashcardStore((state) => state.sets);
-  const folders = useFlashcardStore((state) => state.folders);
-  const cards = useFlashcardStore((state) => state.cards);
+  const { sets, folders, cards } = useActiveLibrary();
   const [searchQuery, setSearchQuery] = useState('');
   const deferredQuery = useDeferredValue(searchQuery);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
+  const now = useScreenNow();
   const cardIndex = useMemo(() => indexCards(cards).bySet, [cards]);
+  const tallies = useMemo(() => tallyRecallBySet(cards, now), [cards, now]);
+  const emptyTally = useMemo(() => recallTally([], now), [now]);
   const [sortBy, handleSortChange] = useSetSortPreference('flashcard_all_sets_sort');
   const clearFilters = () => {
     setSearchQuery('');
@@ -43,7 +46,7 @@ export const AllSetsView: React.FC<AllSetsViewProps> = ({ onNavigateSet, onCreat
       sets.filter((cardSet) => {
         const own = cardIndex.get(cardSet.id) || [];
         if (statusFilter === 'root' && cardSet.folderId && folderIds.has(cardSet.folderId)) return false;
-        if ((statusFilter === 'unfamiliar' || statusFilter === 'learning' || statusFilter === 'familiar') && !matchesSetLevel(own, statusFilter)) return false;
+        if ((statusFilter === 'forgetting' || statusFilter === 'fading' || statusFilter === 'remembered') && !setMatchesRecall(own, statusFilter, now)) return false;
         if (!q) return true;
         return (
           cardSet.title.toLowerCase().includes(q) ||
@@ -57,7 +60,7 @@ export const AllSetsView: React.FC<AllSetsViewProps> = ({ onNavigateSet, onCreat
       }),
       sortBy
     );
-  }, [sets, folders, cardIndex, deferredQuery, statusFilter, sortBy]);
+  }, [sets, folders, cardIndex, deferredQuery, statusFilter, sortBy, now]);
 
   return (
     <div className="page-container flex flex-col gap-3">
@@ -75,9 +78,9 @@ export const AllSetsView: React.FC<AllSetsViewProps> = ({ onNavigateSet, onCreat
             [
               ['all', '전체'],
               ['root', '미분류'],
-              ['unfamiliar', '낯섦'],
-              ['learning', '익숙해지는 중'],
-              ['familiar', '익숙함'],
+              ['forgetting', RECALL_LEVEL_LABEL.forgetting],
+              ['fading', RECALL_LEVEL_LABEL.fading],
+              ['remembered', RECALL_LEVEL_LABEL.remembered],
             ] as const
           ).map(([value, label]) => (
             <button
@@ -127,8 +130,7 @@ export const AllSetsView: React.FC<AllSetsViewProps> = ({ onNavigateSet, onCreat
               <SetCard
                 key={cardSet.id}
                 set={cardSet}
-                cardsCount={own.length}
-                averageScore={averageFamiliarity(own)}
+                tally={tallies.get(cardSet.id) ?? emptyTally}
                 parentFolderTitle={folders.find((folder) => folder.id === cardSet.folderId)?.title}
                 onNavigateSet={onNavigateSet}
               />

@@ -8,7 +8,7 @@ import { ImageWithSkeleton } from '../common/ImageWithSkeleton';
 import { EmptyState } from '../common/EmptyState';
 import { Button } from '@/components/ui/button';
 import { ResultRing } from './StudyComplete';
-import { cardListItems, quizFrontKey } from '../../utils/search';
+import { quizFrontKey } from '../../utils/search';
 import { plainText } from '@flashcards/shared';
 import { cn } from '@/lib/utils';
 
@@ -28,7 +28,7 @@ export const QuizView: React.FC<QuizViewProps> = ({ setId, today, onExit, onFini
   const [index, setIndex] = useState(0);
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [round, setRound] = useState(1);
-  const recordFamiliarity = useFlashcardStore((state) => state.recordFamiliarity);
+  const recordReview = useFlashcardStore((state) => state.recordReview);
   // Cards already scored while this screen is open, across retry rounds and restarts.
   const scored = useRef(new Set<string>());
 
@@ -50,11 +50,10 @@ export const QuizView: React.FC<QuizViewProps> = ({ setId, today, onExit, onFini
   const choose = (choiceId: string) => {
     if (!question || chosen) return;
     setAnswers((previous) => ({ ...previous, [question.cardId]: choiceId }));
-    // Only a card's first answer on this screen counts toward familiarity.
+    // Only a card's first answer on this screen counts toward the card's memory.
     if (claimFirstAnswer(scored.current, question.cardId)) {
-      const card = byId.get(question.cardId);
-      void recordFamiliarity(question.cardId, { kind: 'choice', correct: choiceId === question.cardId }, !!card && cardListItems(card).length > 0).catch(
-        (error) => console.error('Failed to record card familiarity', error)
+      void recordReview(question.cardId, { kind: 'choice', correct: choiceId === question.cardId }).catch(
+        (error) => console.error('Failed to record card review', error)
       );
     }
   };

@@ -48,6 +48,8 @@ export const iconNames = {
   zoomIn: "zoom-in",
   zoomOut: "zoom-out",
   restore: "history",
+  archive: "archive",
+  unarchive: "archive-restore",
   star: "star",
   heart: "heart",
   briefcase: "briefcase",

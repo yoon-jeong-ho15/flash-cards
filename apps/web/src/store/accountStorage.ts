@@ -1,6 +1,6 @@
 import { AccountData, EMPTY_PENDING_SYNC, FlashcardStoreState, PendingSync } from './types';
 import { collections } from './syncQueue';
-import { familiarityFromLegacy, type Card } from '../types';
+import { familiarityFromLegacy, memoryFromStored, type Card } from '../types';
 
 export interface AccountSnapshot extends AccountData {
   pendingSync: PendingSync;
@@ -15,8 +15,10 @@ export const emptyAccount = (): AccountSnapshot => ({ folders: [], sets: [], car
 // Stored cards may predate familiarity: a legacy learned flag without a score reads as 75.
 // The legacy flag is dropped from the in-memory card.
 const readCards = (cards: Card[]): Card[] => cards.map(stored => {
-  const { familiarity, familiarityAt, learned, ...card } = stored as Card & { learned?: boolean };
-  return { ...card, ...familiarityFromLegacy({ familiarity, familiarityAt, learned }) };
+  const { familiarity, familiarityAt, learned, memory: storedMemory, ...card } = stored as Card & { learned?: boolean };
+  // A malformed stored memory is dropped; the legacy score (if any) then stands in for it.
+  const memory = memoryFromStored(storedMemory);
+  return { ...card, ...familiarityFromLegacy({ familiarity, familiarityAt, learned }), ...(memory && { memory }) };
 });
 
 const readCache = new Map<string, { raw: string; snapshot: AccountSnapshot }>();

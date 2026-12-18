@@ -13,8 +13,10 @@ import { ActionMenu } from '../common/ActionMenu';
 import { SortSelect } from '../common/SortSelect';
 import { Input } from '@/components/ui/input';
 import { plainText, sortSets } from '@flashcards/shared';
-import { Edit3, Folder, Play, Plus, Search, Trash2 } from 'lucide-react';
-import { averageFamiliarity, matchesSetLevel, type SetLevelFilter } from '@flashcards/types';
+import { Archive, ArchiveRestore, Edit3, Folder, Play, Plus, Search, Trash2 } from 'lucide-react';
+import { showConfirm } from '../../lib/dialog';
+import { RECALL_LEVEL_LABEL, recallTally, setMatchesRecall, tallyRecallBySet, type RecallFilter } from '@flashcards/types';
+import { useScreenNow } from '../../hooks/useScreenNow';
 
 interface FolderDetailViewProps {
   folderId: string;
@@ -36,9 +38,13 @@ export const FolderDetailView: React.FC<FolderDetailViewProps> = ({
   const sets = useFlashcardStore((state) => state.sets);
   const cards = useFlashcardStore((state) => state.cards);
   const deleteFolder = useFlashcardStore((state) => state.deleteFolder);
+  const setFolderArchived = useFlashcardStore((state) => state.setFolderArchived);
   const [query, setQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'all' | SetLevelFilter>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | RecallFilter>('all');
+  const now = useScreenNow();
   const cardIndex = useMemo(() => indexCards(cards).bySet, [cards]);
+  const tallies = useMemo(() => tallyRecallBySet(cards, now), [cards, now]);
+  const emptyTally = useMemo(() => recallTally([], now), [now]);
   const [showEditModal, setShowEditModal] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
 
@@ -58,7 +64,7 @@ export const FolderDetailView: React.FC<FolderDetailViewProps> = ({
     const q = query.trim().toLocaleLowerCase('ko-KR');
     const list = folderSets.filter((cardSet) => {
       const own = cardIndex.get(cardSet.id) || [];
-      if (statusFilter !== 'all' && !matchesSetLevel(own, statusFilter)) return false;
+      if (statusFilter !== 'all' && !setMatchesRecall(own, statusFilter, now)) return false;
       return (
         !q ||
         `${cardSet.title} ${cardSet.description || ''}`.toLocaleLowerCase('ko-KR').includes(q) ||
@@ -70,7 +76,7 @@ export const FolderDetailView: React.FC<FolderDetailViewProps> = ({
       );
     });
     return sortSets(list, sortBy);
-  }, [folderSets, sortBy, query, cardIndex, statusFilter]);
+  }, [folderSets, sortBy, query, cardIndex, statusFilter, now]);
 
   if (!folder) {
     return (
@@ -83,6 +89,20 @@ export const FolderDetailView: React.FC<FolderDetailViewProps> = ({
       </div>
     );
   }
+
+  const handleArchive = async () => {
+    if (folder.archivedAt) {
+      try { await setFolderArchived(folder.id, false); } catch { /* The global storage alert reports the failure. */ }
+      return;
+    }
+    const confirmed = await showConfirm(
+      '폴더와 안의 세트가 라이브러리와 오늘의 학습에서 사라져요. 자료는 그대로 남고, 마이페이지에서 언제든 되살릴 수 있어요.',
+      { title: `'${folder.title}' 폴더를 아카이브할까요?`, confirmText: '아카이브' }
+    );
+    if (!confirmed) return;
+    try { await setFolderArchived(folder.id, true); } catch { return; }
+    onBack();
+  };
 
   const handleDelete = async () => {
     try { await deleteFolder(folder.id, false); } catch { return; }
@@ -125,6 +145,11 @@ export const FolderDetailView: React.FC<FolderDetailViewProps> = ({
               onSelect: () => setShowEditModal(true),
             },
             {
+              label: folder.archivedAt ? '아카이브 해제' : '폴더 아카이브',
+              icon: folder.archivedAt ? <ArchiveRestore className="h-4 w-4" /> : <Archive className="h-4 w-4" />,
+              onSelect: () => void handleArchive(),
+            },
+            {
               label: '폴더 삭제',
               icon: <Trash2 className="h-4 w-4" />,
               onSelect: () => setShowDeleteConfirm(true),
@@ -145,9 +170,9 @@ export const FolderDetailView: React.FC<FolderDetailViewProps> = ({
           {(
             [
               ['all', '전체'],
-              ['unfamiliar', '낯섦'],
-              ['learning', '익숙해지는 중'],
-              ['familiar', '익숙함'],
+              ['forgetting', RECALL_LEVEL_LABEL.forgetting],
+              ['fading', RECALL_LEVEL_LABEL.fading],
+              ['remembered', RECALL_LEVEL_LABEL.remembered],
             ] as const
           ).map(([value, label]) => (
             <button
@@ -203,8 +228,7 @@ export const FolderDetailView: React.FC<FolderDetailViewProps> = ({
               <SetCard
                 key={cardSet.id}
                 set={cardSet}
-                cardsCount={own.length}
-                averageScore={averageFamiliarity(own)}
+                tally={tallies.get(cardSet.id) ?? emptyTally}
                 showFolderBadge={false}
                 onNavigateSet={onNavigateSet}
               />

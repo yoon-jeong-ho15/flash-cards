@@ -1,15 +1,17 @@
 import { countPending } from '../../store/syncQueue';
-import { averageFamiliarity, familiarityLevel } from '@flashcards/types';
+import { RECALL_LEVEL_LABEL, recallTally } from '@flashcards/types';
 import { useMemo, useState } from 'react';
 import { ArrowDownToLine, Check, RefreshCw, UserRound } from 'lucide-react';
 import { useFlashcardStore } from '../../store/useFlashcardStore';
 import { downloadLearningData } from '../../services/learningDataExport';
 import { Progress } from '../ui/progress';
-import { familiarityClasses } from '../common/FamiliarityBadge';
+import { tallyClasses } from '../common/FamiliarityBadge';
 import { Button } from '../ui/button';
 import { useTheme, type ThemePreference } from '@/lib/theme';
 import { cn } from '@/lib/utils';
 import { showConfirm } from '../../lib/dialog';
+import { ArchivedFolders } from './ArchivedFolders';
+import { useScreenNow } from '../../hooks/useScreenNow';
 
 const syncLabels = {
   pending: '삭제 확인 대기 중',
@@ -41,8 +43,9 @@ export function AccountView() {
   const [isPending, setIsPending] = useState(false);
   const [logoutError, setLogoutError] = useState(false);
   const [exportStatus, setExportStatus] = useState<'idle' | 'started' | 'error'>('idle');
-  const familiar = useMemo(() => cards.filter((card) => familiarityLevel(card.familiarity) === 'familiar').length, [cards]);
-  const averageScore = useMemo(() => averageFamiliarity(cards), [cards]);
+  const now = useScreenNow();
+  const recall = useMemo(() => recallTally(cards, now), [cards, now]);
+  const averagePercent = recall.average === undefined ? 0 : Math.round(recall.average);
   const pendingCount = countPending(pendingSync);
 
   const handleAccountAction = async () => {
@@ -130,7 +133,7 @@ export function AccountView() {
                 [
                   [sets.length, '학습 세트', 'text-foreground'],
                   [cards.length, '전체 카드', 'text-foreground'],
-                  [familiar, '익숙한 카드', 'text-success'],
+                  [recall.remembered, `${RECALL_LEVEL_LABEL.remembered} 카드`, 'text-success'],
                 ] as const
               ).map(([value, label, color]) => (
                 <div key={label} className="flex flex-col-reverse items-center gap-1.5">
@@ -144,14 +147,20 @@ export function AccountView() {
             <div className="flex flex-col gap-2">
               <div className="flex justify-between text-[13px]">
                 <span className="text-muted-foreground">
-                  평균 친숙도
+                  평균 기억 확률
                 </span>
-                <span className={cn('text-xs font-semibold', familiarityClasses(averageScore).text)}>{averageScore}점</span>
+                <span className={cn('text-xs font-semibold', tallyClasses(recall).text)}>
+                  {recall.average === undefined ? '' : `${averagePercent}%`}
+                  {recall.average !== undefined && recall.newCount > 0 ? ' · ' : ''}
+                  {recall.newCount > 0 ? `${RECALL_LEVEL_LABEL.new} ${recall.newCount}장` : ''}
+                </span>
               </div>
-              <Progress value={averageScore} indicatorClassName={familiarityClasses(averageScore).bar} aria-label="평균 친숙도" />
+              <Progress value={averagePercent} indicatorClassName={tallyClasses(recall).bar} aria-label="평균 기억 확률" />
             </div>
           </div>
         </section>
+
+        <ArchivedFolders />
 
         <section aria-labelledby="account-sync" className="mt-2 flex flex-col gap-2.5">
           <h2 id="account-sync" className="text-h2">저장 및 동기화</h2>

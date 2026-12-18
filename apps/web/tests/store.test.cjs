@@ -31,11 +31,11 @@ test('offline set replacement queues removed cards and progress reset', async ()
   await h.store.getState().saveSetWithCards(id, { title: 'set' }, [first]);
   assert.ok(h.store.getState().pendingSync.deletedCardIds.includes(second.id));
   assert.ok(!h.store.getState().pendingSync.cardIds.includes(second.id));
-  await h.store.getState().recordFamiliarity(first.id, correctChoice, true);
-  assert.equal(h.store.getState().cards[0].familiarity, 16);
+  await h.store.getState().recordReview(first.id, correctChoice);
+  assert.equal(h.store.getState().cards[0].memory.reps, 1);
   await h.store.getState().resetSetProgress(id);
   const reset = h.store.getState().cards[0];
-  for (const field of ['familiarity', 'familiarityAt', 'learned']) assert.equal(field in reset, false, field);
+  for (const field of ['memory', 'familiarity', 'familiarityAt', 'learned']) assert.equal(field in reset, false, field);
   assert.ok(h.store.getState().pendingSync.cardIds.includes(first.id));
   assert.ok(h.store.getState().pendingSync.learnedOnlyCardIds.includes(first.id));
   // A reset card must not read back as a legacy learned card after a restart.
@@ -44,7 +44,7 @@ test('offline set replacement queues removed cards and progress reset', async ()
   assert.equal(reloaded.store.getState().cards.find(card => card.id === first.id).familiarity, undefined);
 });
 
-test('recordFamiliarity scores the card, stamps the time, and queues a progress-only write', async () => {
+test('recordReview stores memory and queues a progress write', async () => {
   const h = createHarness();
   h.navigator.onLine = false;
   const snapshot = seed.snapshot();
@@ -52,31 +52,66 @@ test('recordFamiliarity scores the card, stamps the time, and queues a progress-
   h.storage.set('flashcards_account_v1:user:a', JSON.stringify(snapshot));
   h.store.getState().setUser({ uid: 'a' });
   const before = Date.now();
-  await h.store.getState().recordFamiliarity('c1', correctChoice, false);
+  await h.store.getState().recordReview('c1', correctChoice);
   let card = h.store.getState().cards.find(item => item.id === 'c1');
-  assert.equal(card.familiarity, 20);
-  assert.ok(card.familiarityAt >= before && card.familiarityAt <= Date.now());
-  await h.store.getState().recordFamiliarity('c1', { kind: 'choice', correct: false }, false);
+  assert.equal(card.memory.reps, 1);
+  assert.ok(card.memory.lastReview >= before && card.memory.lastReview <= Date.now());
+  assert.equal(card.familiarity, undefined);
+  assert.equal(card.familiarityAt, undefined);
+  await h.store.getState().recordReview('c1', { kind: 'choice', correct: false });
   card = h.store.getState().cards.find(item => item.id === 'c1');
-  assert.equal(card.familiarity, 12);
+  assert.equal(card.memory.reps, 2);
+  assert.equal(card.memory.lapses, 1);
   assert.deepEqual([...h.store.getState().pendingSync.cardIds], ['c1']);
   assert.deepEqual([...h.store.getState().pendingSync.learnedOnlyCardIds], ['c1']);
-  assert.equal(h.store.getState().cards.find(item => item.id === 'c2').familiarity, undefined);
+  assert.equal(h.store.getState().cards.find(item => item.id === 'c2').memory, undefined);
 });
 
-test('familiarityAt is the last answer time: it moves even when the score stays the same', async () => {
+test('recordReview starts from the legacy score and leaves it on the card', async () => {
   const h = createHarness();
   h.navigator.onLine = false;
   const snapshot = seed.snapshot();
   snapshot.cards = snapshot.cards.map(({ learned, ...card }) =>
-    card.id === 'c1' ? { ...card, familiarity: 0, familiarityAt: 1 } : card);
+    card.id === 'c1' ? { ...card, familiarity: 80, familiarityAt: 1 } : card);
   h.storage.set('flashcards_account_v1:user:a', JSON.stringify(snapshot));
   h.store.getState().setUser({ uid: 'a' });
-  await h.store.getState().recordFamiliarity('c1', { kind: 'choice', correct: false }, false);
+  await h.store.getState().recordReview('c1', correctChoice);
   const card = h.store.getState().cards.find(item => item.id === 'c1');
-  assert.equal(card.familiarity, 0, 'a wrong answer at 0 stays at 0');
-  assert.ok(card.familiarityAt > 1, 'but the answer time is stamped');
-  assert.ok(h.store.getState().pendingSync.cardIds.includes('c1'), 'and synced');
+  assert.equal(card.familiarity, 80);
+  assert.equal(card.familiarityAt, 1);
+  assert.equal(card.memory.reps, 2, 'the legacy start state counts as one earlier review');
+  assert.ok(card.memory.stability > 21);
+});
+
+test('a legacy-only card is not queued after load', async () => {
+  const h = createHarness();
+  h.navigator.onLine = false;
+  const snapshot = seed.snapshot();
+  snapshot.cards = snapshot.cards.map(({ learned, ...card }) =>
+    card.id === 'c1' ? { ...card, familiarity: 80, familiarityAt: 1 } : card);
+  h.storage.set('flashcards_account_v1:user:a', JSON.stringify(snapshot));
+  h.store.getState().setUser({ uid: 'a' });
+  const card = h.store.getState().cards.find(item => item.id === 'c1');
+  assert.equal(card.familiarity, 80);
+  assert.equal('memory' in card, false);
+  assert.deepEqual([...h.store.getState().pendingSync.cardIds], []);
+  assert.deepEqual([...(h.store.getState().pendingSync.learnedOnlyCardIds ?? [])], []);
+});
+
+test('stored memory is validated on load: a broken memory is dropped', async () => {
+  const h = createHarness();
+  h.navigator.onLine = false;
+  const good = { stability: 3, difficulty: 5, due: 9, lastReview: 1, reps: 2, lapses: 0 };
+  const snapshot = seed.snapshot();
+  snapshot.cards = snapshot.cards.map(({ learned, ...card }) => card.id === 'c1' ? { ...card, memory: good }
+    : card.id === 'c2' ? { ...card, familiarity: 50, familiarityAt: 1, memory: { stability: -1, difficulty: 5 } } : card);
+  h.storage.set('flashcards_account_v1:user:a', JSON.stringify(snapshot));
+  h.store.getState().setUser({ uid: 'a' });
+  const cards = h.store.getState().cards;
+  assert.deepEqual({ ...cards.find(item => item.id === 'c1').memory }, good);
+  const broken = cards.find(item => item.id === 'c2');
+  assert.equal('memory' in broken, false);
+  assert.equal(broken.familiarity, 50);
 });
 
 test('updateCard with only progress fields queues a progress-only write', async () => {
@@ -96,9 +131,9 @@ test("saveSet keeps a card's familiarity when its text changes", async () => {
   h.navigator.onLine = false;
   h.storage.set('flashcards_account_v1:user:a', JSON.stringify(seed.snapshot()));
   h.store.getState().setUser({ uid: 'a' });
-  await h.store.getState().recordFamiliarity('c1', correctChoice, true);
+  await h.store.getState().recordReview('c1', correctChoice);
   const rated = h.store.getState().cards.find(card => card.id === 'c1');
-  assert.ok(Number.isInteger(rated.familiarityAt));
+  assert.equal(rated.memory.reps, 1);
   const base = { set: h.store.getState().sets[0], cards: h.store.getState().cards };
   // The editor form holds card text only; scores are never part of an edit.
   const items = h.store.getState().cards.map(({ id, order, termRichText, definitionRichText }) =>
@@ -106,8 +141,7 @@ test("saveSet keeps a card's familiarity when its text changes", async () => {
   await h.store.getState().saveSetWithCards('s1', { title: 'set' }, items, base);
   const saved = h.store.getState().cards.find(card => card.id === 'c1');
   assert.equal(saved.termRichText, 'edited text');
-  assert.equal(saved.familiarity, rated.familiarity);
-  assert.equal(saved.familiarityAt, rated.familiarityAt);
+  assert.deepEqual({ ...saved.memory }, { ...rated.memory });
   assert.ok(!h.store.getState().pendingSync.learnedOnlyCardIds?.includes('c1'));
 });
 
@@ -141,6 +175,23 @@ test('folder deletion queues set detachment and cascading deletes', async () => 
   assert.equal(h.store.getState().cards.length, 0);
   assert.ok(h.store.getState().pendingSync.deletedSetIds.includes(setId));
   assert.equal(h.store.getState().pendingSync.cardIds.length, 0);
+});
+
+test('archiving a folder keeps its sets and cards and queues the folder; restoring clears the mark', async () => {
+  const h = createHarness();
+  h.store.getState().setUser({ uid: 'a' });
+  const folderId = await h.store.getState().addFolder('folder');
+  const setId = await h.store.getState().addSet({ title: 'set', folderId }, [seed.card]);
+  await h.store.getState().flushPendingSync();
+  h.navigator.onLine = false;
+  await h.store.getState().setFolderArchived(folderId, true);
+  assert.equal(typeof h.store.getState().folders[0].archivedAt, 'number');
+  assert.equal(h.store.getState().sets[0].id, setId);
+  assert.equal(h.store.getState().sets[0].folderId, folderId);
+  assert.equal(h.store.getState().cards.length, 1);
+  assert.ok(h.store.getState().pendingSync.folderIds.includes(folderId));
+  await h.store.getState().setFolderArchived(folderId, false);
+  assert.equal('archivedAt' in h.store.getState().folders[0], false);
 });
 
 test('an edit during a write is sent again, with one writer at a time', async () => {
