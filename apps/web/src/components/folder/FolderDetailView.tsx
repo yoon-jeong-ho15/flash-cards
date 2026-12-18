@@ -15,7 +15,8 @@ import { Input } from '@/components/ui/input';
 import { plainText, sortSets } from '@flashcards/shared';
 import { Archive, ArchiveRestore, Edit3, Folder, Play, Plus, Search, Trash2 } from 'lucide-react';
 import { showConfirm } from '../../lib/dialog';
-import { RECALL_LEVEL_LABEL, recallTally, setMatchesRecall, type RecallFilter } from '@flashcards/types';
+import { RECALL_LEVEL_LABEL, recallTally, setMatchesRecall, tallyRecallBySet, type RecallFilter } from '@flashcards/types';
+import { useScreenNow } from '../../hooks/useScreenNow';
 
 interface FolderDetailViewProps {
   folderId: string;
@@ -40,8 +41,10 @@ export const FolderDetailView: React.FC<FolderDetailViewProps> = ({
   const setFolderArchived = useFlashcardStore((state) => state.setFolderArchived);
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | RecallFilter>('all');
-  const now = Date.now();
+  const now = useScreenNow();
   const cardIndex = useMemo(() => indexCards(cards).bySet, [cards]);
+  const tallies = useMemo(() => tallyRecallBySet(cards, now), [cards, now]);
+  const emptyTally = useMemo(() => recallTally([], now), [now]);
   const [showEditModal, setShowEditModal] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
 
@@ -225,7 +228,7 @@ export const FolderDetailView: React.FC<FolderDetailViewProps> = ({
               <SetCard
                 key={cardSet.id}
                 set={cardSet}
-                tally={recallTally(own, now)}
+                tally={tallies.get(cardSet.id) ?? emptyTally}
                 showFolderBadge={false}
                 onNavigateSet={onNavigateSet}
               />

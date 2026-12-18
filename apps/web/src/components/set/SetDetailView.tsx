@@ -38,6 +38,7 @@ import {
 import { cn } from '@/lib/utils';
 import { coverColor } from '@/lib/learning';
 import { canBuildListQuiz, canBuildQuiz, type QuizMode } from '../../types';
+import { useScreenNow } from '../../hooks/useScreenNow';
 
 interface SetDetailViewProps {
   setId: string;
@@ -76,7 +77,7 @@ export const SetDetailView: React.FC<SetDetailViewProps> = ({
   const query = useDeferredValue(searchQuery);
   const cardSet = sets.find((item) => item.id === setId);
   const folder = folders.find((item) => item.id === cardSet?.folderId);
-  const now = Date.now();
+  const now = useScreenNow();
   const recall = recallTally(setCards, now);
   const averagePercent = recall.average === undefined ? 0 : Math.round(recall.average);
   const summary = recallSummary(recall);

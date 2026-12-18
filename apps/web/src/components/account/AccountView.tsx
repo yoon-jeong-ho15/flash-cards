@@ -11,6 +11,7 @@ import { useTheme, type ThemePreference } from '@/lib/theme';
 import { cn } from '@/lib/utils';
 import { showConfirm } from '../../lib/dialog';
 import { ArchivedFolders } from './ArchivedFolders';
+import { useScreenNow } from '../../hooks/useScreenNow';
 
 const syncLabels = {
   pending: '삭제 확인 대기 중',
@@ -42,7 +43,7 @@ export function AccountView() {
   const [isPending, setIsPending] = useState(false);
   const [logoutError, setLogoutError] = useState(false);
   const [exportStatus, setExportStatus] = useState<'idle' | 'started' | 'error'>('idle');
-  const now = Date.now();
+  const now = useScreenNow();
   const recall = useMemo(() => recallTally(cards, now), [cards, now]);
   const averagePercent = recall.average === undefined ? 0 : Math.round(recall.average);
   const pendingCount = countPending(pendingSync);

@@ -12,6 +12,7 @@ import { showAlert } from '../../lib/dialog';
 import { tallyClasses } from '../common/FamiliarityBadge';
 import { TodayBundles } from './TodayBundles';
 import type { ViewMode } from '@flashcards/types';
+import { useScreenNow } from '../../hooks/useScreenNow';
 
 interface DashboardViewProps {
   lastStudiedSetId: string | null;
@@ -51,7 +52,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const user = useFlashcardStore((state) => state.user);
   const addSet = useFlashcardStore((state) => state.addSet);
   const [creatingSample, setCreatingSample] = useState(false);
-  const now = Date.now();
+  const now = useScreenNow();
   const tallies = useMemo(() => tallyRecallBySet(cards, now), [cards, now]);
   const recentSets = useMemo(() => sortSets(sets, 'date-desc'), [sets]);
   const { set: current, resumed } = continueSet(sets, tallies, lastStudiedSetId);

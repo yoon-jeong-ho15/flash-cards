@@ -207,3 +207,35 @@ test('isReviewPicks accepts only the current bundle kinds', () => {
   assert.equal(isReviewPicks({ day: '2027-01-10', bundles: { choice: [1], list: [] }, done: [] }), false);
   assert.equal(isReviewPicks(undefined), false);
 });
+
+test('refreshReviewPicks does not refill a bundle whose picked card was deleted', () => {
+  const day = localDay(RNOW);
+  const saved = { day, bundles: { choice: ['gone'], list: [] }, done: [] };
+  const cards = [rcard('b', mem(RNOW - DAY))];
+  assert.equal(refreshReviewPicks(saved, cards, has, RNOW), saved);
+});
+
+test('useScreenNow keeps one value across renders and moves on when the page is visible again', () => {
+  const renderer = hookRenderer();
+  const h = createHarness({}, new Map(), { react: renderer.react });
+  const listeners = [];
+  const doc = {
+    visibilityState: 'visible',
+    addEventListener: (type, fn) => listeners.push({ type, fn }),
+    removeEventListener: (type, fn) => { const i = listeners.findIndex((l) => l.type === type && l.fn === fn); if (i >= 0) listeners.splice(i, 1); },
+  };
+  h.context.document = doc;
+  const { useScreenNow } = h.load(path.join(h.root, 'hooks/useScreenNow.ts'));
+  const first = renderer.render(() => useScreenNow());
+  const wait = Date.now() + 5;
+  while (Date.now() < wait);
+  assert.equal(renderer.render(() => useScreenNow()), first);
+  doc.visibilityState = 'hidden';
+  listeners.forEach((l) => l.fn());
+  assert.equal(renderer.render(() => useScreenNow()), first);
+  doc.visibilityState = 'visible';
+  listeners.forEach((l) => l.fn());
+  assert.ok(renderer.render(() => useScreenNow()) > first);
+  renderer.cleanup();
+  assert.equal(listeners.length, 0);
+});
