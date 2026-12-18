@@ -35,7 +35,7 @@ export interface Card {
   frontImageUrl?: string;     // 앞면 첨부 이미지 (URL 또는 Base64)
   backImageUrl?: string;      // 뒷면 첨부 이미지 (URL 또는 Base64)
   imageUrl?: string;          // 기존 첨부 이미지 (하위 호환용 뒷면 이미지)
-  familiarity?: number;       // 친숙도 점수 0-100 (없으면 미평가)
+  familiarity?: number;       // 옛 점수 0-100. 새로 쓰지 않고, memory가 없을 때 시작 상태로만 읽는다.
   familiarityAt?: number;     // 퀴즈에서 마지막으로 답한 시각(ms). 점수가 그대로여도 답하면 갱신된다.
   memory?: CardMemory;        // FSRS 기억 상태. 없으면 새 카드(옛 점수만 있으면 effectiveMemory가 시작 상태로 바꾼다).
   /** Opaque version of the last confirmed cloud content. Legacy cards omit it. */
@@ -441,12 +441,8 @@ export function isListAnswerCorrect(question: ListQuizQuestion, picked: number[]
 export const reconcileListQuiz = (questions: ListQuizQuestion[], existingIds: Set<string>) =>
   questions.filter((q) => existingIds.has(q.cardId));
 
-// ---- 카드 친숙도 점수 ----
+// ---- 옛 점수 (읽기·이전용만 남김) ----
 
-export const FAMILIARITY_LEARNING = 40;
-export const FAMILIARITY_FAMILIAR = 75;
-/** Highest score four-choice answers alone can reach on a card that lists items. */
-export const CHOICE_QUIZ_CEILING = 80;
 /** Score given to a legacy `learned: true` card that has no score. */
 export const LEGACY_LEARNED_FAMILIARITY = 75;
 
@@ -454,112 +450,8 @@ export type FamiliarityEvent =
   | { kind: 'choice'; correct: boolean }
   | { kind: 'list'; hits: number; total: number };
 
-export type FamiliarityLevel = 'unrated' | 'unfamiliar' | 'learning' | 'familiar';
-
-/** New score after one quiz answer. Unrated counts as 0; always an integer within 0-100. */
-export function applyFamiliarity(
-  score: number | undefined,
-  event: FamiliarityEvent,
-  hasListItems: boolean,
-): number {
-  const s = score ?? 0;
-  let gain: number | undefined;
-  let ceiling = 100;
-  let loss = 0;
-  if (event.kind === 'list') {
-    if (event.total > 0 && event.hits >= event.total) {
-      gain = 0.35;
-    } else {
-      loss = 0.2 * (1 - (event.total > 0 ? event.hits / event.total : 0));
-    }
-  } else if (event.correct) {
-    gain = 0.2;
-    ceiling = hasListItems ? CHOICE_QUIZ_CEILING : 100;
-  } else {
-    loss = 0.4;
-  }
-  if (gain !== undefined) {
-    if (s >= ceiling) return s;
-    const next = Math.round(s + gain * (ceiling - s));
-    return Math.min(ceiling, Math.max(s + 1, next));
-  }
-  if (s <= 0) return 0;
-  return Math.max(0, Math.min(s - 1, Math.round(s - loss * s)));
-}
-
-/** Stage of a score; undefined means never rated. */
-export function familiarityLevel(score: number | undefined): FamiliarityLevel {
-  if (score === undefined) return 'unrated';
-  if (score < FAMILIARITY_LEARNING) return 'unfamiliar';
-  if (score < FAMILIARITY_FAMILIAR) return 'learning';
-  return 'familiar';
-}
-
-/** Rounded mean score of the cards, unrated ones counting as 0. Empty gives 0. */
-export function averageFamiliarity(cards: Pick<Card, 'familiarity'>[]): number {
-  if (cards.length === 0) return 0;
-  return Math.round(cards.reduce((sum, c) => sum + (c.familiarity ?? 0), 0) / cards.length);
-}
-
-/** Per-set card count, familiar-card count and rounded average score. */
-export type SetTally = { total: number; familiar: number; average: number };
-
-export const EMPTY_SET_TALLY: SetTally = { total: 0, familiar: 0, average: 0 };
-
-/** Tallies cards by set id; a set with no cards has no entry (use EMPTY_SET_TALLY). */
-export function tallyBySet(cards: Pick<Card, 'setId' | 'familiarity'>[]): Map<string, SetTally> {
-  const sums = new Map<string, { total: number; familiar: number; sum: number }>();
-  for (const card of cards) {
-    const entry = sums.get(card.setId) ?? { total: 0, familiar: 0, sum: 0 };
-    entry.total++;
-    entry.sum += card.familiarity ?? 0;
-    if (familiarityLevel(card.familiarity) === 'familiar') entry.familiar++;
-    sums.set(card.setId, entry);
-  }
-  const result = new Map<string, SetTally>();
-  for (const [id, { total, familiar, sum }] of sums) result.set(id, { total, familiar, average: Math.round(sum / total) });
-  return result;
-}
-
-/** Color role for a score: red unfamiliar, yellow learning, green familiar, neutral unrated. */
+/** Color role of a recall level: red forgetting, yellow fading, green remembered, neutral new. */
 export type FamiliarityTone = 'neutral' | 'red' | 'yellow' | 'green';
-
-export function familiarityTone(score: number | undefined): FamiliarityTone {
-  const level = familiarityLevel(score);
-  if (level === 'unfamiliar') return 'red';
-  if (level === 'learning') return 'yellow';
-  if (level === 'familiar') return 'green';
-  return 'neutral';
-}
-
-/** The level filters offered for sets and cards. */
-export type SetLevelFilter = 'unfamiliar' | 'learning' | 'familiar';
-
-/** True when one card's score is in the level; unrated cards count as unfamiliar. */
-export function cardMatchesLevel(score: number | undefined, filter: SetLevelFilter): boolean {
-  const level = familiarityLevel(score);
-  return filter === 'unfamiliar' ? level === 'unfamiliar' || level === 'unrated' : level === filter;
-}
-
-/** True when a set's average level matches the filter; a set with no cards matches no level. */
-export function matchesSetLevel(cards: Pick<Card, 'familiarity'>[], filter: SetLevelFilter): boolean {
-  if (!cards.length) return false;
-  return cardMatchesLevel(averageFamiliarity(cards), filter);
-}
-
-/** Cards not yet at the familiar level, unrated ones included. */
-export function unfamiliarCount(cards: Pick<Card, 'familiarity'>[]): number {
-  return cards.filter((card) => familiarityLevel(card.familiarity) !== 'familiar').length;
-}
-
-/**
- * "익숙하지 않은 카드만 학습" only changes anything when the set has both familiar and
- * not-yet-familiar cards; otherwise it would study all cards or none.
- */
-export function canStudyUnfamiliarOnly(cards: Pick<Card, 'familiarity'>[]): boolean {
-  const unfamiliar = unfamiliarCount(cards);
-  return unfamiliar > 0 && unfamiliar < cards.length;
-}
 
 /** Reads stored progress, falling back to the legacy `learned` flag. Invalid values are dropped. */
 export function familiarityFromLegacy(data: {
