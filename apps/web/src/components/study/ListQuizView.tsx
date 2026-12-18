@@ -41,7 +41,7 @@ export const ListQuizView: React.FC<ListQuizViewProps> = ({ setId, today, onExit
   // Submitted picks per card; a question is answered once it has an entry here.
   const [answers, setAnswers] = useState<Record<string, number[]>>({});
   const [round, setRound] = useState(1);
-  const recordFamiliarity = useFlashcardStore((state) => state.recordFamiliarity);
+  const recordReview = useFlashcardStore((state) => state.recordReview);
   // Cards already scored while this screen is open, across retry rounds and restarts.
   const scored = useRef(new Set<string>());
 
@@ -72,10 +72,10 @@ export const ListQuizView: React.FC<ListQuizViewProps> = ({ setId, today, onExit
   const submit = () => {
     if (!question || submitted || picked.length !== need) return;
     setAnswers((previous) => ({ ...previous, [question.cardId]: picked }));
-    // Only a card's first answer on this screen counts toward familiarity.
+    // Only a card's first answer on this screen counts toward the card's memory.
     if (claimFirstAnswer(scored.current, question.cardId)) {
-      void recordFamiliarity(question.cardId, listQuizEvent(question, picked), true).catch((error) =>
-        console.error('Failed to record card familiarity', error)
+      void recordReview(question.cardId, listQuizEvent(question, picked)).catch((error) =>
+        console.error('Failed to record card review', error)
       );
     }
   };

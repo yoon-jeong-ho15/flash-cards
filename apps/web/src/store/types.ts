@@ -120,8 +120,8 @@ export interface CardSlice {
     }>,
     base?: SetEditBase
   ) => Promise<string>;
-  /** Applies one quiz answer to the card's score. A missing card is left alone. */
-  recordFamiliarity: (id: string, event: FamiliarityEvent, hasListItems: boolean) => Promise<void>;
+  /** Applies one quiz answer to the card's FSRS memory. A missing card is left alone. */
+  recordReview: (id: string, event: FamiliarityEvent) => Promise<void>;
   resetSetProgress: (setId: string) => Promise<void>;
 }
 
