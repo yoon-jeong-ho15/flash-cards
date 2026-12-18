@@ -142,7 +142,11 @@ export const flashcardService = {
             const { familiarity, familiarityAt, memory } = item as Card;
             // A card with memory sends only that; a queued write from before the update still
             // carries the legacy score fields.
+            // A card with no progress at all was reset: clear the server's memory too. Otherwise
+            // a stale legacy write must not touch (and so never wipes) newer server memory.
+            const reset = !memory && familiarity === undefined && familiarityAt === undefined;
             const payload = memory ? { memory } : {
+              ...(reset && { memory: deleteField() }),
               familiarity: familiarity ?? deleteField(),
               familiarityAt: familiarityAt ?? deleteField(),
               learned: deleteField(),

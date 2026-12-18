@@ -110,9 +110,22 @@ test('resetting progress deletes the stored score instead of writing null', asyn
   await h.flush();
   const writes = h.server.writes.filter(write => write.id === 'c1');
   assert.deepEqual(writes.map(write => write.kind), ['update', 'update']);
-  assert.deepEqual(writes[1].data, { familiarity: DELETE_FIELD, familiarityAt: DELETE_FIELD, learned: DELETE_FIELD });
+  assert.deepEqual(writes[1].data, { memory: DELETE_FIELD, familiarity: DELETE_FIELD, familiarityAt: DELETE_FIELD, learned: DELETE_FIELD });
   for (const field of ['familiarity', 'familiarityAt', 'learned']) assert.equal(field in h.server.cards.get('c1'), false, field);
   assert.equal(h.status(), 'synced');
+});
+
+test('reset progress deletes server memory', async () => {
+  const h = fixture();
+  await h.rate('c1', true);
+  await h.connect();
+  assert.equal(h.server.cards.get('c1').memory.reps, 1);
+  await h.resetProgress('s1');
+  await h.flush();
+  const writes = h.server.writes.filter(write => write.id === 'c1');
+  assert.deepEqual(writes[1].data, { memory: DELETE_FIELD, familiarity: DELETE_FIELD,
+    familiarityAt: DELETE_FIELD, learned: DELETE_FIELD });
+  assert.equal('memory' in h.server.cards.get('c1'), false);
 });
 
 test('progress write sends memory only', async () => {
@@ -142,6 +155,7 @@ test('queued legacy progress still sends familiarity', async () => {
   const writes = h.server.writes.filter(write => write.id === 'c1');
   assert.deepEqual(writes.map(write => write.kind), ['update']);
   assert.deepEqual(writes[0].data, { familiarity: 40, familiarityAt: 5, learned: DELETE_FIELD });
+  assert.equal('memory' in writes[0].data, false);
   assert.equal(h.status(), 'synced');
   assert.equal(h.pending('c1'), false);
 });
