@@ -11,6 +11,12 @@ const {
   recallProbability,
   reviewMemory,
   sameProgress,
+  recallLevel,
+  recallOf,
+  recallTone,
+  recallTally,
+  canStudyNotRememberedOnly,
+  setMatchesRecall,
 } = require(path.resolve(__dirname, '../../../packages/types/src/index.ts'));
 
 const DAY = 86400000;
@@ -86,4 +92,34 @@ test('memory is a progress field', () => {
   assert.ok(PROGRESS_FIELDS.includes('memory'));
   assert.equal(sameProgress({ id: 'c', memory: m }, { id: 'c', memory: { ...m } }), true);
   assert.equal(sameProgress({ id: 'c', memory: m }, { id: 'c', memory: { ...m, reps: 2 } }), false);
+});
+
+const fresh = (stabilityDays, ageDays) => ({ memory: { stability: stabilityDays, difficulty: 5, due: T, lastReview: T - ageDays * DAY, reps: 1, lapses: 0 } });
+test('levels split at 90% and 75%', () => {
+  assert.equal(recallLevel({}, T), 'new');
+  assert.equal(recallLevel(fresh(10, 0), T), 'remembered');
+  const r = (c) => recallOf(c, T);
+  const fading = fresh(1, 3), forgetting = fresh(1, 30);
+  assert.ok(r(fading) < 0.9 && r(fading) >= 0.75); assert.equal(recallLevel(fading, T), 'fading');
+  assert.ok(r(forgetting) < 0.75); assert.equal(recallLevel(forgetting, T), 'forgetting');
+  assert.equal(recallTone('new'), 'neutral'); assert.equal(recallTone('fading'), 'yellow');
+});
+test('a legacy-only card shows recall, not new', () => {
+  assert.notEqual(recallLevel({ familiarity: 80, familiarityAt: T - DAY }, T), 'new');
+});
+test('tally leaves new cards out of the average', () => {
+  const t = recallTally([fresh(10, 0), {}, {}], T);
+  assert.equal(t.total, 3); assert.equal(t.newCount, 2); assert.equal(t.remembered, 1);
+  assert.ok(t.average > 99);
+  assert.equal(recallTally([{}], T).average, undefined);
+});
+test('not-remembered-only needs both kinds', () => {
+  assert.equal(canStudyNotRememberedOnly([fresh(10, 0), {}], T), true);
+  assert.equal(canStudyNotRememberedOnly([{}, {}], T), false);
+  assert.equal(canStudyNotRememberedOnly([fresh(10, 0)], T), false);
+});
+test('set filter matches by level and never an empty set', () => {
+  assert.equal(setMatchesRecall([], 'remembered', T), false);
+  assert.equal(setMatchesRecall([fresh(10, 0)], 'remembered', T), true);
+  assert.equal(setMatchesRecall([{}], 'remembered', T), false);
 });
