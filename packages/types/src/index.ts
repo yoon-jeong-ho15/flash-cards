@@ -860,6 +860,13 @@ export interface TodayPicks {
   done: TodayBundleKind[];
 }
 
+/** The shape shared by today's picks of any bundle kind. */
+export interface BundlePicks<K extends string> {
+  day: string;
+  bundles: Record<K, string[]>;
+  done: K[];
+}
+
 export const isTodayBundleKind = (value: unknown): value is TodayBundleKind =>
   typeof value === 'string' && (TODAY_BUNDLES as readonly string[]).includes(value);
 
@@ -945,13 +952,13 @@ export function refreshTodayPicks(
 }
 
 /** Marks a bundle finished, but only for the day the session started on. */
-export function markTodayDone(picks: TodayPicks, kind: TodayBundleKind, day: string): TodayPicks {
+export function markTodayDone<K extends string, P extends BundlePicks<K>>(picks: P, kind: K, day: string): P {
   if (picks.day !== day || picks.done.includes(kind)) return picks;
   return { ...picks, done: [...picks.done, kind] };
 }
 
 /** A bundle's card ids in study order, without cards deleted since they were picked. */
-export function liveBundleIds(picks: TodayPicks, kind: TodayBundleKind, cards: Pick<Card, 'id'>[]): string[] {
+export function liveBundleIds<K extends string>(picks: BundlePicks<K>, kind: K, cards: Pick<Card, 'id'>[]): string[] {
   const existing = new Set(cards.map((card) => card.id));
   return picks.bundles[kind].filter((id) => existing.has(id));
 }
@@ -973,13 +980,90 @@ export interface TodaySessionIds {
  * The cards and day a bundle screen runs on: those carried from the bundle's study step when given
  * (so a quiz after midnight still asks the cards just studied), else today's pick. Deleted cards drop out.
  */
-export function startTodaySession(
-  picks: TodayPicks,
-  kind: TodayBundleKind,
+export function startTodaySession<K extends string>(
+  picks: BundlePicks<K>,
+  kind: K,
   cards: Pick<Card, 'id'>[],
   carried?: TodaySessionIds
 ): TodaySessionIds {
   if (!carried) return { day: picks.day, ids: liveBundleIds(picks, kind, cards) };
   const existing = new Set(cards.map((card) => card.id));
   return { day: carried.day, ids: carried.ids.filter((id) => existing.has(id)) };
+}
+
+// ---- 오늘 복습할 카드 (FSRS due) ----
+
+export type ReviewBundleKind = 'choice' | 'list';
+
+/** Display order on the today tab. */
+export const REVIEW_BUNDLES: readonly ReviewBundleKind[] = ['choice', 'list'];
+export const REVIEW_BUNDLE_LABEL: Record<ReviewBundleKind, string> = {
+  choice: '4지선다 복습',
+  list: '리스트 고르기 복습',
+};
+/** A due card this stable (days) with list items is reviewed by picking from a list. */
+export const LIST_REVIEW_MIN_STABILITY = 21;
+
+export interface ReviewPicks extends BundlePicks<ReviewBundleKind> {
+  /** Device-local 'YYYY-MM-DD' the bundles were picked for. */
+  day: string;
+  /** Card ids per bundle, ordered by due date. */
+  bundles: Record<ReviewBundleKind, string[]>;
+  /** Bundles finished today. */
+  done: ReviewBundleKind[];
+}
+
+export const isReviewBundleKind = (value: unknown): value is ReviewBundleKind =>
+  typeof value === 'string' && (REVIEW_BUNDLES as readonly string[]).includes(value);
+
+/**
+ * Picks the cards due before the end of today (next device-local midnight), earliest due first.
+ * Cards without memory are not reviewed; legacy-score cards count through their starting memory.
+ * `only` limits which bundles are filled; `exclude` removes cards from every bundle.
+ */
+export function pickReviewBundles(
+  cards: Card[],
+  hasListItems: (card: Card) => boolean,
+  now: number,
+  only: readonly ReviewBundleKind[] = REVIEW_BUNDLES,
+  exclude: Set<string> = new Set()
+): Record<ReviewBundleKind, string[]> {
+  const today = new Date(now);
+  const endOfToday = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1).getTime();
+  const due: { card: Card; memory: CardMemory }[] = [];
+  for (const card of cards) {
+    if (exclude.has(card.id)) continue;
+    const memory = effectiveMemory(card);
+    if (memory && memory.due < endOfToday) due.push({ card, memory });
+  }
+  due.sort((a, b) => a.memory.due - b.memory.due || byId(a.card, b.card));
+  const result: Record<ReviewBundleKind, string[]> = { choice: [], list: [] };
+  for (const { card, memory } of due) {
+    const kind: ReviewBundleKind =
+      memory.stability >= LIST_REVIEW_MIN_STABILITY && hasListItems(card) ? 'list' : 'choice';
+    if (only.includes(kind)) result[kind].push(card.id);
+  }
+  return result;
+}
+
+/**
+ * Today's review picks: fresh on a new day; on the same day only empty, unfinished bundles are filled.
+ * Returns `saved` itself when nothing changes, so callers can skip saving.
+ */
+export function refreshReviewPicks(
+  saved: ReviewPicks | undefined,
+  cards: Card[],
+  hasListItems: (card: Card) => boolean,
+  now: number
+): ReviewPicks {
+  const day = localDay(now);
+  if (!saved || saved.day !== day) return { day, bundles: pickReviewBundles(cards, hasListItems, now), done: [] };
+  const empty = REVIEW_BUNDLES.filter((kind) => saved.bundles[kind].length === 0 && !saved.done.includes(kind));
+  if (!empty.length) return saved;
+  const exclude = new Set(REVIEW_BUNDLES.flatMap((kind) => saved.bundles[kind]));
+  const filled = pickReviewBundles(cards, hasListItems, now, empty, exclude);
+  if (empty.every((kind) => filled[kind].length === 0)) return saved;
+  const bundles = { ...saved.bundles };
+  for (const kind of empty) bundles[kind] = filled[kind];
+  return { ...saved, bundles };
 }

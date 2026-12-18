@@ -7,6 +7,8 @@ const {
   localDay,
   markTodayDone,
   pickTodayBundles,
+  pickReviewBundles,
+  refreshReviewPicks,
   refreshTodayPicks,
 } = require(path.resolve(__dirname, '../../../packages/types/src/index.ts'));
 
@@ -211,4 +213,75 @@ test('a bundle quiz continues the study step it came from, even after midnight',
   assert.deepEqual(startTodaySession(today, 'weak', cards), { day: today.day, ids: ['a', 'b'] });
   const carried = { day: '2026-12-16', ids: ['b', 'gone'] };
   assert.deepEqual(startTodaySession(today, 'weak', cards, carried), { day: '2026-12-16', ids: ['b'] });
+});
+
+// ---- review bundles (FSRS due dates) ----
+const RNOW = new Date(2027, 0, 10, 12).getTime();
+const END = new Date(2027, 0, 11).getTime();
+const mem = (due, stability = 5) => ({ stability, difficulty: 5, due, lastReview: RNOW - 10 * DAY, reps: 2, lapses: 0 });
+const rcard = (id, memory, extra = {}) => ({ id, setId: 's1', termRichText: id, definitionRichText: id, memory, ...extra });
+
+test('today picks cards due before tomorrow', () => {
+  const cards = [
+    rcard('a', mem(END - 60000)),
+    rcard('b', mem(END)),
+    rcard('c', mem(RNOW - 3 * DAY)),
+    rcard('n', undefined),
+  ];
+  const picks = pickReviewBundles(cards, has, RNOW);
+  assert.deepEqual(picks.choice, ['c', 'a']);
+  assert.deepEqual(picks.list, []);
+});
+
+test('stable cards with list items go to list review', () => {
+  const due = RNOW - DAY;
+  const cards = [
+    rcard('s21L', mem(due, 21)),
+    rcard('s20L', mem(due, 20.9)),
+    rcard('s21', mem(due, 21), { noList: true }),
+  ];
+  const picks = pickReviewBundles(cards, has, RNOW);
+  assert.deepEqual(picks.list, ['s21L']);
+  assert.deepEqual(picks.choice, ['s20L', 's21']);
+});
+
+test('review bundles sort by due, then id, and never share a card', () => {
+  const cards = [
+    rcard('b', mem(RNOW - DAY)),
+    rcard('a', mem(RNOW - DAY)),
+    rcard('z', mem(RNOW - 5 * DAY)),
+    rcard('L', mem(RNOW - 2 * DAY, 30)),
+  ];
+  const picks = pickReviewBundles(cards, has, RNOW);
+  assert.deepEqual(picks.choice, ['z', 'a', 'b']);
+  assert.deepEqual(picks.list, ['L']);
+  assert.deepEqual(picks.choice.filter((id) => picks.list.includes(id)), []);
+});
+
+test('legacy-only cards are due from their seeded date', () => {
+  const cards = [
+    { id: 'L', setId: 's1', familiarity: 30, familiarityAt: RNOW - 2 * DAY },
+    { id: 'M', setId: 's1', familiarity: 80, familiarityAt: RNOW - 2 * DAY },
+  ];
+  const picks = pickReviewBundles(cards, has, RNOW);
+  assert.deepEqual(picks.choice, ['L']);
+  assert.deepEqual(picks.list, []);
+});
+
+test('refreshReviewPicks keeps the day and fills only empty bundles', () => {
+  const day = localDay(RNOW);
+  const cards = [rcard('a', mem(RNOW - DAY)), rcard('b', mem(RNOW - DAY)), rcard('S', mem(RNOW - DAY, 30))];
+  const saved = { day, bundles: { choice: ['a'], list: [] }, done: [] };
+  const next = refreshReviewPicks(saved, cards, has, RNOW);
+  assert.deepEqual(next.bundles.choice, ['a']);
+  assert.deepEqual(next.bundles.list, ['S']);
+
+  const doneSaved = { day, bundles: { choice: ['a'], list: [] }, done: ['list'] };
+  assert.equal(refreshReviewPicks(doneSaved, cards, has, RNOW), doneSaved);
+
+  const stale = { day: '2027-01-09', bundles: { choice: ['zzz'], list: [] }, done: ['choice'] };
+  const fresh = refreshReviewPicks(stale, cards, has, RNOW);
+  assert.equal(fresh.day, day);
+  assert.deepEqual(fresh.bundles, { choice: ['a', 'b'], list: ['S'] });
+  assert.deepEqual(fresh.done, []);
 });
