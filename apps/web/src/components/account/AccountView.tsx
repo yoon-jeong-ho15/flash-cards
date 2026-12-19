@@ -5,7 +5,7 @@ import { ArrowDownToLine, Check, RefreshCw, UserRound } from 'lucide-react';
 import { useFlashcardStore } from '../../store/useFlashcardStore';
 import { downloadLearningData } from '../../services/learningDataExport';
 import { Progress } from '../ui/progress';
-import { tallyClasses } from '../common/FamiliarityBadge';
+import { tallyClasses } from '../common/RecallBadge';
 import { Button } from '../ui/button';
 import { useTheme, type ThemePreference } from '@/lib/theme';
 import { cn } from '@/lib/utils';

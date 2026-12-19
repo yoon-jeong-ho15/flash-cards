@@ -49,6 +49,7 @@ function createHarness(service = {}, storage = new Map(), overrides = {}) {
       if (workspace) return load(path.resolve(__dirname, '../../../packages', workspace[1], 'src/index.ts'));
       if (!id.startsWith('.')) return (file.startsWith(root) ? webRequire : createRequire(file))(id);
       let target = path.resolve(path.dirname(file),id);
+      if (target.endsWith('.ts')) return load(target);
       for (const suffix of ['.ts','.tsx','/index.ts']) if (fs.existsSync(target+suffix)) return load(target+suffix);
       throw Error(`Cannot resolve ${id} from ${file}`);
     };

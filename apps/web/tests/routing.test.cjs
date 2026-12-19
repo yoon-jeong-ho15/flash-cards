@@ -20,7 +20,7 @@ test('all screen URLs round-trip IDs, focused cards and study options', () => {
     { type: 'folder-study', folderId: 'folder-1' },
     { type: 'edit-set', folderId: 'folder & 한글' },
     { type: 'edit-set', setId: 's1', focusCardId: 'c?&1' },
-    { type: 'study', setId: 's1', onlyDifficult: true, shuffle: true },
+    { type: 'study', setId: 's1', notRememberedOnly: true, shuffle: true },
     { type: 'quiz', setId: 'set 한글' },
     { type: 'quiz', setId: 's1', mode: 'list' },
     { type: 'today-quiz', bundle: 'choice' },

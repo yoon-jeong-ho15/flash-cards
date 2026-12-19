@@ -180,14 +180,14 @@ function StudyOptionsScreen({ route }: NativeStackScreenProps<StackParams, 'stud
 const studyOrigins = ['study-options', 'study-folder', 'set'];
 function StudyScreen({ route, navigation }: NativeStackScreenProps<StackParams, 'study'>) {
   const { colors } = useUI();
-  const { setId, shuffle, onlyDifficult } = route.params;
+  const { setId, shuffle, notRememberedOnly } = route.params;
   const exit = () => {
     const { routes, index } = navigation.getState();
     if (studyOrigins.includes(routes[index - 1]?.name)) navigation.goBack();
     else navigation.dispatch(StackActions.replace('set', { type: 'set', setId }));
   };
   return <Frame edges={['top', 'bottom', 'left', 'right']} background={colors.studyBg} immersive>
-    <Study setId={setId} shuffle={shuffle} unfamiliarOnly={onlyDifficult} onExit={exit} />
+    <Study setId={setId} shuffle={shuffle} notRememberedOnly={notRememberedOnly} onExit={exit} />
   </Frame>;
 }
 function QuizScreen({ route, navigation }: NativeStackScreenProps<StackParams, 'quiz'>) {

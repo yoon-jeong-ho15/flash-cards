@@ -213,7 +213,7 @@ test('empty folders wait for cards and changing the folder initializes a fresh s
   }
 });
 
-test('set study starts with all cards, or only non-familiar ones when onlyDifficult', async () => {
+test('set study starts with all cards, or only non-familiar ones when notRememberedOnly', async () => {
   const h = folderSession();
   try {
     let session = h.render({ setId: 's1' });
@@ -222,10 +222,10 @@ test('set study starts with all cards, or only non-familiar ones when onlyDiffic
     h.cleanup();
     const h2 = folderSession();
     try {
-      session = h2.render({ setId: 's1', onlyDifficult: true });
+      session = h2.render({ setId: 's1', notRememberedOnly: true });
       assert.deepEqual(ids(session.sessionCards), ['c2']);
       session.handleRestartAll();
-      assert.deepEqual(ids(h2.render({ setId: 's1', onlyDifficult: true }).sessionCards), ['c1', 'c2']);
+      assert.deepEqual(ids(h2.render({ setId: 's1', notRememberedOnly: true }).sessionCards), ['c1', 'c2']);
     } finally {
       h2.cleanup();
     }
@@ -234,13 +234,13 @@ test('set study starts with all cards, or only non-familiar ones when onlyDiffic
   }
 });
 
-test('onlyDifficult falls back to every card when all are familiar', async () => {
+test('notRememberedOnly falls back to every card when all are familiar', async () => {
   const h = folderSession();
   try {
     h.store.setState({
       cards: h.store.getState().cards.map((card) => ({ ...card, familiarity: 90 })),
     });
-    const session = h.render({ setId: 's1', onlyDifficult: true });
+    const session = h.render({ setId: 's1', notRememberedOnly: true });
     assert.deepEqual(ids(session.sessionCards), ['c1', 'c2']);
   } finally {
     h.cleanup();

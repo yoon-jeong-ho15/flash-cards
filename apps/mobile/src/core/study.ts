@@ -1,14 +1,13 @@
 import type { Card } from './types';
-import { recallLevel } from '@flashcards/types';
-import { shuffled } from './content';
+import { recallLevel, shuffled } from '@flashcards/types';
 
 export interface StudySession { ids: string[]; index: number; flipped: boolean; round: number; finished: boolean; shuffle: boolean; again: string[] }
-/** unfamiliarOnly keeps cards not at the remembered level, new cards included (all cards when none qualify); onlyIds restricts to those cards. */
-export function startSession(cards: Card[], shuffle = false, unfamiliarOnly = false, round = 1, onlyIds?: string[], now = Date.now()): StudySession {
+/** notRememberedOnly keeps cards not at the remembered level, new cards included (all cards when none qualify); onlyIds restricts to those cards. */
+export function startSession(cards: Card[], shuffle = false, notRememberedOnly = false, round = 1, onlyIds?: string[], now = Date.now()): StudySession {
   let pool = onlyIds ? cards.filter(c => onlyIds.includes(c.id)) : cards;
-  if (unfamiliarOnly) {
-    const unfamiliar = pool.filter(c => recallLevel(c, now) !== 'remembered');
-    if (unfamiliar.length) pool = unfamiliar;
+  if (notRememberedOnly) {
+    const notRemembered = pool.filter(c => recallLevel(c, now) !== 'remembered');
+    if (notRemembered.length) pool = notRemembered;
   }
   const target = pool.map(c => c.id);
   return { ids: shuffle ? shuffled(target) : target, index: 0, flipped: false, round, finished: !target.length, shuffle, again: [] };

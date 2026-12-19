@@ -1,6 +1,6 @@
 import { AccountData, PendingSync, EMPTY_PENDING_SYNC } from './types';
 import {
-  decideMissingCardSync, PROGRESS_FIELDS, sameProgress, shouldPromoteCardToLearnedOnly, type SyncWriteResult,
+  decideMissingCardSync, hasProgress, PROGRESS_FIELDS, sameProgress, shouldPromoteCardToLearnedOnly, type SyncWriteResult,
 } from '@flashcards/types';
 import type { AccountSnapshot } from './accountStorage';
 import type { Card } from '../types';
@@ -12,7 +12,6 @@ export const collections = [
 ] as const;
 
 const isProgressField = (key: string) => (PROGRESS_FIELDS as readonly string[]).includes(key);
-const hasScore = (card: Card) => card.familiarity !== undefined || card.familiarityAt !== undefined || card.memory !== undefined;
 
 export function enqueueChanges(before: AccountData, after: AccountData, pending: PendingSync,
   versions: Record<string, number>, revision: number, cardChange?: 'progress') {
@@ -38,7 +37,7 @@ export function enqueueChanges(before: AccountData, after: AccountData, pending:
         const sameContent = oldCard && (Object.keys({ ...oldCard, ...card }) as (keyof Card)[])
           .every(key => isProgressField(key) || Object.is(oldCard[key], card[key]));
         if (sameContent && sameProgress(oldCard, card) && cardChange !== 'progress') continue;
-        if (oldCard ? cardChange === 'progress' || !sameProgress(oldCard, card) : hasScore(card)) {
+        if (oldCard ? cardChange === 'progress' || !sameProgress(oldCard, card) : hasProgress(card)) {
           progressChanged.add(item.id);
         }
         if (sameContent && (!updated.has(item.id) || learnedOnly.has(item.id))) {
@@ -224,7 +223,7 @@ export function applyWriteResults(latest: AccountSnapshot, sent: AccountSnapshot
             const copyId = `card-${crypto.randomUUID()}`;
             const original = cards.find(card => card.id === id);
             // The copy is a new document: it carries the local score.
-            if (original && hasScore(original)) progressChanged.add(copyId);
+            if (original && hasProgress(original)) progressChanged.add(copyId);
             cards = cards.map(card => card.id === id ? { ...card, id: copyId, contentVersion: undefined } : card);
             pending.cardIds = pending.cardIds.map(value => value === id ? copyId : value);
             versions[`cards:${copyId}`] = versions[key];

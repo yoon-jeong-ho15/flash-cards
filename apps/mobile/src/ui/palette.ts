@@ -78,3 +78,15 @@ export const darkColors: typeof lightColors = {
   highlightInk: "#F4D48D",
 };
 export type Palette = typeof lightColors;
+
+/** The two color blocks of the today tab: iris for reviews, apricot for new cards. Mirrors `--hero` and `--fresh` on the web. */
+export const todayTones = {
+  light: {
+    review: { bg: "#4F46E5", ink: "#FFFFFF", muted: "#E0DEFF", track: "#3A32B8", bar: "#FFFFFF", button: "#FFFFFF", onButton: "#17171C", shape1: "#6259EA", shape2: "#7F77F0", shape3: "#FDE3CF" },
+    fresh: { bg: "#FDE3CF", ink: "#17171C", muted: "#6B4A35", track: "#F3C6A5", bar: "#17171C", button: "#17171C", onButton: "#FFFFFF", shape1: "#F8CDAE", shape2: "#F2A877", shape3: "#FDE3CF" },
+  },
+  dark: {
+    review: { bg: "#2F2A63", ink: "#F2F2F5", muted: "#BDB9E6", track: "#4F4877", bar: "#ABA4FF", button: "#F2F2F5", onButton: "#2F2A63", shape1: "#3A3478", shape2: "#4B4498", shape3: "#D99A70" },
+    fresh: { bg: "#3D2A1F", ink: "#F2F2F5", muted: "#D0B5A3", track: "#5E4231", bar: "#F2A877", button: "#F2A877", onButton: "#2B1A10", shape1: "#4E3526", shape2: "#7A5238", shape3: "#3D2A1F" },
+  },
+};

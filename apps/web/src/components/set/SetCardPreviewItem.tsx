@@ -2,7 +2,7 @@ import React, { memo } from 'react';
 import { Card as CardType } from '../../types';
 import { RichTextViewer } from '../editor/RichTextViewer';
 import { Pencil } from 'lucide-react';
-import { RecallBadge } from '../common/FamiliarityBadge';
+import { RecallBadge } from '../common/RecallBadge';
 import { ImageWithSkeleton } from '../common/ImageWithSkeleton';
 import { cn } from '@/lib/utils';
 

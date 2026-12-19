@@ -21,8 +21,7 @@ import { ConfirmModal } from '../common/ConfirmModal';
 import { ActionMenu } from '../common/ActionMenu';
 import { StudyOrderModal } from '../study/StudyOrderModal';
 import { QuizModeModal } from '../study/QuizModeModal';
-import { cardListItems, quizFrontKey } from '../../utils/search';
-import { plainText } from '@flashcards/shared';
+import { availableQuizModes, plainText } from '@flashcards/shared';
 import {
   ChevronRight,
   Folder,
@@ -37,14 +36,14 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { coverColor } from '@/lib/learning';
-import { canBuildListQuiz, canBuildQuiz, type QuizMode } from '../../types';
+import type { QuizMode } from '../../types';
 import { useScreenNow } from '../../hooks/useScreenNow';
 
 interface SetDetailViewProps {
   setId: string;
   /** Opened from a search result: scroll to this card and briefly highlight it. */
   focusCardId?: string;
-  onStartStudy: (id: string, shuffle: boolean, onlyDifficult: boolean) => void;
+  onStartStudy: (id: string, shuffle: boolean, notRememberedOnly: boolean) => void;
   /** A test: 'choice' shows the back and picks the front among four; 'list' shows the front and picks its back's items. */
   onStartQuiz: (id: string, mode: QuizMode) => void;
   onEditSet: (id: string, focusCardId?: string) => void;
@@ -96,10 +95,7 @@ export const SetDetailView: React.FC<SetDetailViewProps> = ({
     () => new Map(setCards.map((card, index) => [card.id, index])),
     [setCards]
   );
-  const quizModes = useMemo<Record<QuizMode, boolean>>(
-    () => ({ choice: canBuildQuiz(setCards, quizFrontKey), list: canBuildListQuiz(setCards, cardListItems) }),
-    [setCards]
-  );
+  const quizModes = useMemo(() => availableQuizModes(setCards), [setCards]);
   const [highlightId, setHighlightId] = useState(focusCardId);
   const hasCards = setCards.length > 0;
   useEffect(() => {

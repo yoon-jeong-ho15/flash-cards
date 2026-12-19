@@ -1,7 +1,7 @@
 import { selectSetCards, selectFolderCards } from '../store/cardSelectors';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Card, CardSet, Folder } from '../types';
-import { recallLevel } from '@flashcards/types';
+import { recallLevel, shuffled } from '@flashcards/types';
 import { useFlashcardStore } from '../store/useFlashcardStore';
 import { sortCardsByOrder } from '../services/flashcardService';
 import { useStudyShortcuts } from './useStudyShortcuts';
@@ -9,23 +9,12 @@ import { useStudyShortcuts } from './useStudyShortcuts';
 interface UseStudySessionOptions {
   setId?: string;
   folderId?: string;
-  onlyDifficult?: boolean;
+  notRememberedOnly?: boolean;
   shuffle?: boolean;
   onExit: () => void;
 }
 
 export type StudyActionType = 'again' | null;
-
-function shuffleCards<T>(array: T[]): T[] {
-  const result = [...array];
-  for (let i = result.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    const temp = result[i];
-    result[i] = result[j];
-    result[j] = temp;
-  }
-  return result;
-}
 
 export interface StudySessionState {
   set: CardSet | undefined;
@@ -54,7 +43,7 @@ export interface StudySessionState {
   handleNext: () => void;
   handleAgain: () => void;
   initSession: (
-    onlyDifficultCards?: boolean,
+    onlyNotRemembered?: boolean,
     shouldShuffle?: boolean,
     resetRound?: boolean
   ) => void;
@@ -73,7 +62,7 @@ export interface StudySessionState {
 export const useStudySession = ({
   setId,
   folderId,
-  onlyDifficult = false,
+  notRememberedOnly = false,
   shuffle = folderId !== undefined,
   onExit,
 }: UseStudySessionOptions): StudySessionState => {
@@ -136,7 +125,7 @@ export const useStudySession = ({
   const applySession = useCallback(
     (targetCards: Card[], shouldShuffle: boolean, resetRound: boolean) => {
       setSessionCardIds(
-        (shouldShuffle ? shuffleCards(targetCards) : targetCards).map((card) => card.id)
+        (shouldShuffle ? shuffled(targetCards) : targetCards).map((card) => card.id)
       );
       setAgainIds([]);
       setCurrentIndex(0);
@@ -156,31 +145,31 @@ export const useStudySession = ({
 
   // 세트 학습의 onlyDifficult는 '잘 기억함'이 아닌 카드만 고르고, 없으면 전체로 시작합니다. 폴더 학습은 항상 전체입니다.
   const initSession = useCallback(
-    (onlyDifficultCards = onlyDifficult, shouldShuffle = shuffle, resetRound = false) => {
+    (onlyNotRemembered = notRememberedOnly, shouldShuffle = shuffle, resetRound = false) => {
       const storeCards = sortCardsByOrder(selectSourceCards(useFlashcardStore.getState()));
       const now = Date.now();
       let targetCards = storeCards;
-      if (onlyDifficultCards && folderId === undefined) {
-        const difficult = storeCards.filter(
+      if (onlyNotRemembered && folderId === undefined) {
+        const notRemembered = storeCards.filter(
           (card) => recallLevel(card, now) !== 'remembered'
         );
-        if (difficult.length > 0) targetCards = difficult;
+        if (notRemembered.length > 0) targetCards = notRemembered;
       }
       applySession(targetCards, shouldShuffle, resetRound);
     },
-    [folderId, onlyDifficult, selectSourceCards, shuffle, applySession]
+    [folderId, notRememberedOnly, selectSourceCards, shuffle, applySession]
   );
 
   // 세션 진입 시 (또는 세트/모드 변경 시) 1회만 초기화하여 학습 중 store 변경으로 인한 리셋 방지
   const lastInitParamsRef = useRef<string>('');
 
   useEffect(() => {
-    const currentParamKey = JSON.stringify([setId, folderId, shuffle, onlyDifficult]);
+    const currentParamKey = JSON.stringify([setId, folderId, shuffle, notRememberedOnly]);
     if (setCards.length > 0 && lastInitParamsRef.current !== currentParamKey) {
       lastInitParamsRef.current = currentParamKey;
-      initSession(onlyDifficult, shuffle, true);
+      initSession(notRememberedOnly, shuffle, true);
     }
-  }, [setId, folderId, shuffle, onlyDifficult, setCards.length, initSession]);
+  }, [setId, folderId, shuffle, notRememberedOnly, setCards.length, initSession]);
 
   useEffect(() => {
     setCurrentIndex((index) => Math.min(index, Math.max(0, sessionCards.length - 1)));

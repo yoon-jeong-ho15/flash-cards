@@ -3,7 +3,7 @@ import { CardSet } from '../../types';
 import { Progress } from '@/components/ui/progress';
 import { CollectionIcon } from '../common/Cover';
 import { recallSummary, type RecallTally } from '@flashcards/types';
-import { tallyClasses } from '../common/FamiliarityBadge';
+import { tallyClasses } from '../common/RecallBadge';
 
 interface SetCardProps {
   set: CardSet;

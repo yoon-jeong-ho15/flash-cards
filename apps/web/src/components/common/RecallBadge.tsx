@@ -6,14 +6,14 @@ import {
   recallLevel,
   recallPercent,
   recallTone,
-  type FamiliarityTone,
+  type RecallTone,
   type MemoryCard,
   type RecallLevel,
 } from '@flashcards/types';
 import { cn } from '@/lib/utils';
 
 /** Tailwind classes per color role: red forgetting, yellow fading, green remembered, gray new. */
-const TONES: Record<FamiliarityTone, { text: string; soft: string; bar: string; stroke: string }> = {
+const TONES: Record<RecallTone, { text: string; soft: string; bar: string; stroke: string }> = {
   neutral: { text: 'text-muted-foreground', soft: 'bg-muted', bar: 'bg-muted-foreground', stroke: 'rgb(var(--muted-foreground))' },
   red: { text: 'text-destructive', soft: 'bg-destructive-soft', bar: 'bg-destructive', stroke: 'rgb(var(--destructive))' },
   yellow: { text: 'text-caution', soft: 'bg-caution-soft', bar: 'bg-caution', stroke: 'rgb(var(--caution))' },

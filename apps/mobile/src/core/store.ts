@@ -1,6 +1,6 @@
 import {
-  decideMissingCardSync, effectiveMemory, familiarityFromLegacy, gradeOf, memoryFromStored, PROGRESS_FIELDS, reviewMemory, sameProgress,
-  shouldPromoteCardToLearnedOnly, type FamiliarityEvent, type RecordSyncWrites,
+  decideMissingCardSync, effectiveMemory, gradeOf, hasProgress, PROGRESS_FIELDS, reviewMemory, sameProgress,
+  shouldPromoteCardToLearnedOnly, upgradeStoredCard, type QuizAnswer, type RecordSyncWrites,
 } from '@flashcards/types';
 import { accountKey, emptySnapshot, type Card, type CardInput, type Data, type SetInput, type Draft, type Kind,
   type Operation, type Preferences, type Snapshot, type State, type Storage, type Transport, type UserProfile } from './types';
@@ -24,15 +24,7 @@ const withSetId = (card: Card & { deckId?: string }): Card => {
   return { ...rest, setId: rest.setId ?? deckId ?? '' };
 };
 const isProgressField = (key: string) => (PROGRESS_FIELDS as readonly string[]).includes(key);
-const hasScore = (card: Card) => card.familiarity !== undefined || card.familiarityAt !== undefined || card.memory !== undefined;
-// Stored cards may predate familiarity: a legacy learned flag without a score reads as 75.
-// The legacy flag is dropped from the in-memory card, and a malformed stored memory is dropped
-// so the legacy score (if any) stands in for it.
-const readStoredCard = (stored: Card & { deckId?: string }): Card => {
-  const { familiarity, familiarityAt, learned, memory: storedMemory, ...card } = withSetId(stored) as Card & { learned?: boolean };
-  const memory = memoryFromStored(storedMemory);
-  return { ...card, ...familiarityFromLegacy({ familiarity, familiarityAt, learned }), ...(memory && { memory }) };
-};
+const readStoredCard = (stored: Card & { deckId?: string }): Card => upgradeStoredCard(withSetId(stored));
 /** Reads a stored snapshot, upgrading data saved before decks were renamed to sets. */
 export function parseSnapshot(raw: string): Snapshot {
   const { decks, preferences: legacyPreferences = {}, ...rest } = JSON.parse(raw) as LegacySnapshot;
@@ -137,7 +129,7 @@ export class FlashcardStore {
               }
             } else {
               operation.contentRevision = revision;
-              if (queued?.progressChanged || hasScore(item as Card)) operation.progressChanged = true;
+              if (queued?.progressChanged || hasProgress(item as Card)) operation.progressChanged = true;
             }
           }
           outbox[key] = operation;
@@ -256,11 +248,11 @@ export class FlashcardStore {
    * they only give a card with no memory its starting point. A card deleted elsewhere (for example
    * during a quiz) is skipped without a write.
    */
-  recordReview = (id: string, event: FamiliarityEvent): Promise<void> => {
+  recordReview = (id: string, answer: QuizAnswer): Promise<void> => {
     if (!this.state.cards.some(c => c.id === id)) return Promise.resolve();
     const now = Date.now();
     return this.mutate(s => s.cards.some(c => c.id === id) ? { data: { ...s, cards: s.cards.map(c => c.id === id ? { ...c,
-      memory: reviewMemory(effectiveMemory(c), gradeOf(event), now) } : c) }, result: undefined }
+      memory: reviewMemory(effectiveMemory(c), gradeOf(answer), now) } : c) }, result: undefined }
       : { data: s, result: undefined }, 'progress');
   };
   /** Clears every score and memory in the set, so a reset card cannot reload as 75. */
@@ -385,7 +377,7 @@ export class FlashcardStore {
                     cards = cards.map(card => card.id === operation.id ? { ...card, id, contentVersion: undefined } : card);
                     // The copy is a new document: it carries the local score.
                     outbox[`cards:${id}`] = { ...current, id, contentRevision: current.revision, writeState: 'unsent',
-                      ...(original && hasScore(original) ? { progressChanged: true as const } : {}) };
+                      ...(original && hasProgress(original) ? { progressChanged: true as const } : {}) };
                   }
                   delete outbox[key];
                 } else if (current.revision === operation.revision) delete outbox[key];

@@ -26,10 +26,52 @@ interface Bundle {
 
 const QUIZ_NAME: Record<TodayBundleKind, string> = { choice: '4지선다', list: '리스트 고르기', new: '4지선다' };
 
+/** The two color blocks of the today tab: iris for reviews, apricot for new cards. */
+const TONES = {
+  hero: {
+    panel: 'bg-hero text-hero-foreground',
+    muted: 'text-hero-muted',
+    track: 'bg-hero-track',
+    bar: 'bg-hero-bar',
+    button: 'bg-hero-button text-hero-button-foreground focus-visible:outline-hero-foreground',
+    again: 'bg-hero-track text-hero-foreground focus-visible:outline-hero-foreground',
+  },
+  fresh: {
+    panel: 'bg-fresh text-fresh-foreground',
+    muted: 'text-fresh-muted',
+    track: 'bg-fresh-track',
+    bar: 'bg-fresh-bar',
+    button: 'bg-fresh-button text-fresh-button-foreground focus-visible:outline-fresh-foreground',
+    again: 'bg-fresh-track text-fresh-foreground focus-visible:outline-fresh-foreground',
+  },
+} as const;
+type Tone = keyof typeof TONES;
+
+/** Decorative circles in the panel's top right corner. */
+const PanelShapes: React.FC<{ tone: Tone }> = ({ tone }) => (
+  <svg
+    viewBox="0 0 100 100"
+    aria-hidden="true"
+    className="pointer-events-none absolute right-0 top-0 w-44 sm:w-64 xl:w-80"
+  >
+    {tone === 'hero' ? (
+      <>
+        <circle cx="75" cy="25" r="60" className="fill-hero-shape-1" />
+        <circle cx="75" cy="25" r="36" className="fill-hero-shape-2" />
+        <circle cx="75" cy="25" r="15" className="fill-hero-shape-3" />
+      </>
+    ) : (
+      <>
+        <circle cx="100" cy="0" r="90" className="fill-fresh-shape-1" />
+        <circle cx="100" cy="0" r="50" className="fill-fresh-shape-2" />
+      </>
+    )}
+  </svg>
+);
+
 interface TodayPanelProps {
   title: string;
-  /** The dark panel is the day's main task. */
-  dark?: boolean;
+  tone: Tone;
   bundles: Bundle[];
   /** Shown instead of the count when there is nothing to do. */
   empty: string;
@@ -37,23 +79,24 @@ interface TodayPanelProps {
 }
 
 /** One of the two halves of the today tab: how many cards are left, and a button per quiz. */
-const TodayPanel: React.FC<TodayPanelProps> = ({ title, dark = false, bundles, empty, onStart }) => {
+const TodayPanel: React.FC<TodayPanelProps> = ({ title, tone, bundles, empty, onStart }) => {
   const total = bundles.reduce((sum, bundle) => sum + bundle.total, 0);
   const left = bundles.reduce((sum, bundle) => sum + bundle.left, 0);
   const done = total > 0 && bundles.every((bundle) => bundle.done);
-  const muted = dark ? 'text-hero-muted' : 'text-muted-foreground';
+  const { panel, muted, track, bar, button, again } = TONES[tone];
   return (
     <section
       aria-label={title}
       className={cn(
-        'flex flex-col gap-4 rounded-sheet p-5 sm:gap-6 sm:p-8',
-        dark ? 'bg-hero text-hero-foreground' : 'surface'
+        'relative isolate flex flex-col gap-4 overflow-hidden rounded-sheet p-5 sm:gap-6 sm:p-8',
+        panel
       )}
     >
-      <h2 className="text-xl font-bold tracking-[-0.4px] sm:text-2xl">{title}</h2>
-      <div className="flex flex-1 flex-col gap-2 lg:pt-4">
+      <PanelShapes tone={tone} />
+      <h2 className="relative text-xl font-bold tracking-[-0.4px] sm:text-2xl">{title}</h2>
+      <div className="relative flex flex-1 flex-col gap-2 lg:pt-4">
         {total === 0 ? (
-          <p className={cn('text-lg leading-7', muted)}>{empty}</p>
+          <p className={cn('max-w-[50%] break-keep text-lg leading-7', muted)}>{empty}</p>
         ) : done ? (
           <>
             <p className="flex items-center gap-3 text-4xl font-bold tracking-[-1px] sm:text-5xl">
@@ -81,16 +124,16 @@ const TodayPanel: React.FC<TodayPanelProps> = ({ title, dark = false, bundles, e
           aria-valuemin={0}
           aria-valuemax={total}
           aria-valuenow={total - left}
-          className={cn('h-2 shrink-0 overflow-hidden rounded-full', dark ? 'bg-hero-track' : 'bg-muted')}
+          className={cn('relative h-2 shrink-0 overflow-hidden rounded-full', track)}
         >
           <div
-            className={cn('h-full rounded-full', dark ? 'bg-hero-bar' : 'bg-primary')}
+            className={cn('h-full rounded-full', bar)}
             style={{ width: `${((total - left) / total) * 100}%` }}
           />
         </div>
       )}
       {bundles.length > 0 && (
-        <div className="flex flex-col gap-2.5">
+        <div className="relative flex flex-col gap-2.5">
           {bundles.map(({ kind, ...bundle }) => {
             const action = bundle.done ? '다시 하기' : bundle.left < bundle.total ? '이어서 하기' : '시작';
             const Icon = bundle.done ? RotateCcw : Play;
@@ -102,9 +145,7 @@ const TodayPanel: React.FC<TodayPanelProps> = ({ title, dark = false, bundles, e
                 aria-label={`${TODAY_BUNDLE_LABEL[kind]} ${action}`}
                 className={cn(
                   'flex min-h-14 items-center sm:min-h-[60px] gap-3 rounded-2xl px-5 text-left text-[17px] font-bold transition-[opacity,transform] hover:opacity-90 active:scale-[0.98]',
-                  dark
-                    ? bundle.done ? 'bg-hero-track text-hero-foreground' : 'bg-hero-foreground text-hero'
-                    : bundle.done ? 'bg-muted text-foreground' : 'bg-primary text-primary-foreground'
+                  bundle.done ? again : button
                 )}
               >
                 <span className="min-w-0 flex-1 truncate">
@@ -142,7 +183,7 @@ export const TodayBundles: React.FC<{ onStart: (view: ViewMode) => void }> = ({ 
     <div className={grid}>
       <TodayPanel
         title="오늘의 복습"
-        dark
+        tone="hero"
         bundles={REVIEW_BUNDLES.map(bundle).filter(hasCards)}
         empty={
           cards.some((card) => effectiveMemory(card) !== undefined)
@@ -153,6 +194,7 @@ export const TodayBundles: React.FC<{ onStart: (view: ViewMode) => void }> = ({ 
       />
       <TodayPanel
         title="오늘의 새 카드"
+        tone="fresh"
         bundles={[bundle('new')].filter(hasCards)}
         empty="모든 카드를 한 번씩 풀었어요"
         onStart={onStart}

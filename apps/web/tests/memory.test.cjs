@@ -21,7 +21,9 @@ const {
   recallSummary,
   claimFirstAnswer,
   familiarityFromLegacy,
-  listQuizEvent,
+  upgradeStoredCard,
+  listQuizAnswer,
+  progressWriteFields,
 } = require(path.resolve(__dirname, '../../../packages/types/src/index.ts'));
 
 const DAY = 86400000;
@@ -137,9 +139,9 @@ test('familiarityFromLegacy reads stored progress and maps the old learned flag'
   assert.deepEqual(familiarityFromLegacy({ familiarity: 130 }), {});
 });
 
-test('listQuizEvent counts correct picks against the answer count', () => {
+test('listQuizAnswer counts correct picks against the answer count', () => {
   const q = { cardId: 'c', choices: [{ text: 'a', correct: true }, { text: 'b', correct: true }, { text: 'x', correct: false }] };
-  assert.deepEqual(listQuizEvent(q, [0, 2]), { kind: 'list', hits: 1, total: 2 });
+  assert.deepEqual(listQuizAnswer(q, [0, 2]), { kind: 'list', hits: 1, total: 2 });
 });
 
 test('claimFirstAnswer scores a card only on its first answer while the quiz screen is open', () => {
@@ -166,4 +168,21 @@ test('recallLevelOfAverage and recallSummary describe a set tally', () => {
   assert.equal(recallSummary({ ...base, newCount: 2, average: 82.6 }), '기억 확률 83% · 새 카드 2장');
   assert.equal(recallSummary({ ...base, newCount: 3, average: undefined }), '새 카드 3장');
   assert.equal(recallSummary({ total: 0, remembered: 0, newCount: 0, average: undefined }), '');
+});
+
+test('progressWriteFields sends the memory alone, a legacy score without the memory, and clears all on reset', () => {
+  const remove = () => 'REMOVE';
+  const m = { stability: 1, difficulty: 5, due: 2, lastReview: 1, reps: 1, lapses: 0 };
+  const fields = (card) => progressWriteFields(card, remove);
+  assert.deepEqual(fields({ memory: m, familiarity: 40, familiarityAt: 7 }), { memory: m });
+  assert.deepEqual(fields({ familiarity: 40 }), { familiarity: 40, familiarityAt: 'REMOVE', learned: 'REMOVE' });
+  assert.deepEqual(fields({}), { memory: 'REMOVE', familiarity: 'REMOVE', familiarityAt: 'REMOVE', learned: 'REMOVE' });
+});
+
+test('upgradeStoredCard keeps a valid memory, drops a malformed one for the legacy score, and removes the learned flag', () => {
+  const memory = { stability: 3, difficulty: 5, due: 2, lastReview: 1, reps: 1, lapses: 0 };
+  assert.deepEqual(upgradeStoredCard({ id: 'a', termRichText: 't', memory, familiarity: 40, learned: true }),
+    { id: 'a', termRichText: 't', familiarity: 40, memory });
+  assert.deepEqual(upgradeStoredCard({ id: 'a', memory: { stability: 0 }, learned: true }), { id: 'a', familiarity: 75 });
+  assert.deepEqual(upgradeStoredCard({ id: 'a', learned: false }), { id: 'a' });
 });

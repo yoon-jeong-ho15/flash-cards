@@ -61,3 +61,31 @@ test('readCard maps learned:true to 75 and null familiarity to unrated',async()=
   assert.equal(cards.scored.familiarityAt,7);
   for(const item of Object.values(cards))assert.equal('learned' in item,false);
 });
+
+test('restoring an archived folder clears archivedAt on the server',async()=>{
+  const folder={id:'f1',userId:'a',title:'folder',createdAt:1,archivedAt:5};
+  const server={flashcard_folders:{f1:folder},flashcard_sets:{},flashcard_cards:{}};
+  const firestore={
+    collection:(_db,name)=>name,query:name=>name,where:()=>{},doc:(_db,name,id)=>({name,id}),
+    getDocsFromServer:async name=>({docs:Object.values(server[name]).map(item=>({id:item.id,data:()=>item}))}),
+    deleteField:()=>DELETE_FIELD,
+    // Merge writes keep every server field that is not sent.
+    writeBatch:()=>{const writes=[];return{set:(ref,data)=>writes.push([ref,data]),
+      commit:async()=>{for(const [ref,data] of writes)server[ref.name][ref.id]={...server[ref.name][ref.id],...data};}};},
+  };
+  const storage=new Map([['flashcards_account_v1:user:a',
+    JSON.stringify({...seed.snapshot(),folders:[folder],sets:[],cards:[]})]]);
+  const h=createHarness({},storage,{
+    [path.resolve(__dirname,'../src/services/flashcardService.ts')]:null,
+    [path.resolve(__dirname,'../src/lib/firebase.ts')]:{db:{},auth:{currentUser:{uid:'a'}},isFirebaseConfigured:true},
+    'firebase/firestore':firestore,
+  });
+  h.navigator.onLine=false;
+  h.store.getState().setUser({uid:'a'});
+  await h.store.getState().setFolderArchived('f1',false);
+  h.navigator.onLine=true;
+  await h.store.getState().initCloudSync();
+  assert.equal(h.store.getState().syncStatus,'synced');
+  assert.equal(server.flashcard_folders.f1.archivedAt,null);
+  assert.equal(h.store.getState().folders[0].archivedAt,undefined);
+});

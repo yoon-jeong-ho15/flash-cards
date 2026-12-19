@@ -1,4 +1,4 @@
-import { Card, CardSet, FamiliarityEvent, Folder, UserProfile } from '../types';
+import { Card, CardSet, QuizAnswer, Folder, UserProfile } from '../types';
 
 export type SyncStatus = 'pending' | 'synced' | 'syncing' | 'offline' | 'error';
 export type WriteState = 'unsent' | 'attempted' | 'existing';
@@ -121,7 +121,7 @@ export interface CardSlice {
     base?: SetEditBase
   ) => Promise<string>;
   /** Applies one quiz answer to the card's FSRS memory. A missing card is left alone. */
-  recordReview: (id: string, event: FamiliarityEvent) => Promise<void>;
+  recordReview: (id: string, answer: QuizAnswer) => Promise<void>;
   resetSetProgress: (setId: string) => Promise<void>;
 }
 

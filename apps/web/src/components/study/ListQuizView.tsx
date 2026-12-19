@@ -1,24 +1,15 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, Check, Layers, RotateCcw, X } from 'lucide-react';
-import {
-  buildListQuiz,
-  canBuildListQuiz,
-  claimFirstAnswer,
-  isListAnswerCorrect,
-  listAnswerCount,
-  listQuizEvent,
-  reconcileListQuiz,
-  type ListQuizQuestion,
-} from '../../types';
-import { useFinishedOnce, useQuizSource, type TodaySource } from '../../hooks/useQuizSource';
-import { useFlashcardStore } from '../../store/useFlashcardStore';
+import React, { useEffect, useState } from 'react';
+import { ArrowRight, Check, Layers, X } from 'lucide-react';
+import { isListAnswerCorrect, listAnswerCount } from '../../types';
+import { useQuizSource, type TodaySource } from '../../hooks/useQuizSource';
+import { useQuizSession } from '../../hooks/useQuizSession';
 import { RichTextViewer } from '../editor/RichTextViewer';
 import { ImageWithSkeleton } from '../common/ImageWithSkeleton';
 import { EmptyState } from '../common/EmptyState';
 import { Button } from '@/components/ui/button';
-import { ResultRing } from './StudyComplete';
-import { cardListItems, quizFrontKey } from '../../utils/search';
-import { plainText } from '@flashcards/shared';
+import { QuizHeader } from './QuizHeader';
+import { QuizResult } from './QuizResult';
+import { listQuiz, plainText } from '@flashcards/shared';
 import { cn } from '@/lib/utils';
 
 interface ListQuizViewProps {
@@ -32,38 +23,32 @@ interface ListQuizViewProps {
   onFinished?: () => void;
 }
 
-const source = { items: cardListItems, frontKey: quizFrontKey };
-
 /** "Pick every item" test: the card's front and how many items its back lists; pick them all among about fifteen. */
 export const ListQuizView: React.FC<ListQuizViewProps> = ({ setId, folderId, today, onExit, onFinished }) => {
-  const { title, cards, onlyIds: askIds, backLabel } = useQuizSource(setId, today, folderId);
-  const [questions, setQuestions] = useState<ListQuizQuestion[]>(() => buildListQuiz(cards, source, { onlyIds: askIds }));
-  const [index, setIndex] = useState(0);
+  const { title, cards, onlyIds, backLabel } = useQuizSource(setId, today, folderId);
+  const {
+    byId,
+    questions,
+    index,
+    round,
+    finished,
+    question,
+    answer: submitted,
+    answers,
+    correctCount,
+    wrong,
+    submit: submitAnswer,
+    next: advance,
+    retryWrong,
+    restartAll,
+  } = useQuizSession(listQuiz, { cards, onlyIds, onFinished });
+  // Picks for the question on screen, before they are submitted.
   const [picked, setPicked] = useState<number[]>([]);
-  // Submitted picks per card; a question is answered once it has an entry here.
-  const [answers, setAnswers] = useState<Record<string, number[]>>({});
-  const [round, setRound] = useState(1);
-  const recordReview = useFlashcardStore((state) => state.recordReview);
-  // Cards already scored while this screen is open, across retry rounds and restarts.
-  const scored = useRef(new Set<string>());
-
-  const byId = useMemo(() => new Map(cards.map((card) => [card.id, card])), [cards]);
-  // Cards deleted elsewhere (another tab or device) drop out instead of leaving a broken question.
-  const live = useMemo(() => reconcileListQuiz(questions, new Set(byId.keys())), [questions, byId]);
-  const finished = index >= live.length;
-  const question = finished ? undefined : live[index];
   const need = question ? listAnswerCount(question) : 0;
-  const submitted = question ? answers[question.cardId] : undefined;
-  const isRight = (q: ListQuizQuestion) => answers[q.cardId] !== undefined && isListAnswerCorrect(q, answers[q.cardId]);
-  const correctCount = live.filter(isRight).length;
-  const wrong = live.filter((q) => answers[q.cardId] !== undefined && !isRight(q));
 
-  const restart = (onlyIds?: string[]) => {
-    setQuestions(buildListQuiz(cards, source, { onlyIds: onlyIds ?? askIds }));
-    setAnswers({});
+  const again = (start: () => void) => {
     setPicked([]);
-    setIndex(0);
-    setRound((value) => (onlyIds ? value + 1 : 1));
+    start();
   };
   const toggle = (choice: number) => {
     if (!question || submitted) return;
@@ -73,18 +58,12 @@ export const ListQuizView: React.FC<ListQuizViewProps> = ({ setId, folderId, tod
   };
   const submit = () => {
     if (!question || submitted || picked.length !== need) return;
-    setAnswers((previous) => ({ ...previous, [question.cardId]: picked }));
-    // Only a card's first answer on this screen counts toward the card's memory.
-    if (claimFirstAnswer(scored.current, question.cardId)) {
-      void recordReview(question.cardId, listQuizEvent(question, picked)).catch((error) =>
-        console.error('Failed to record card review', error)
-      );
-    }
+    submitAnswer(picked);
   };
   const next = () => {
     if (!submitted) return;
     setPicked([]);
-    setIndex((value) => value + 1);
+    advance();
   };
 
   useEffect(() => {
@@ -105,15 +84,13 @@ export const ListQuizView: React.FC<ListQuizViewProps> = ({ setId, folderId, tod
     return () => window.removeEventListener('keydown', onKey);
   });
 
-  useFinishedOnce(finished && live.length > 0, onFinished);
-
   if (title === undefined)
     return (
       <div className="page-container">
         <EmptyState title="테스트할 자료를 찾을 수 없어요" action={<Button onClick={onExit}>돌아가기</Button>} />
       </div>
     );
-  if (!canBuildListQuiz(cards, cardListItems) || !live.length)
+  if (!listQuiz.canBuild(cards) || !questions.length)
     return (
       <div className="mx-auto max-w-lg px-5 py-16">
         <EmptyState
@@ -125,135 +102,78 @@ export const ListQuizView: React.FC<ListQuizViewProps> = ({ setId, folderId, tod
       </div>
     );
 
-  if (finished) {
-    const total = live.length;
-    const percent = total ? Math.round((correctCount / total) * 100) : 0;
+  if (finished)
     return (
-      <div className="mx-auto flex w-full max-w-[560px] flex-col gap-6 px-5 pb-10 pt-10 sm:pt-16">
-        <div className="flex flex-col items-center gap-[18px]">
-          <ResultRing percent={percent} label={`${correctCount}/${total}`} caption="정답" />
-          <div className="flex flex-col items-center gap-1.5 text-center">
-            <p className="text-label">
-              {title} · 테스트 {round}회차
-            </p>
-            <h1 className="page-title">{wrong.length ? '테스트를 마쳤어요' : '모두 맞혔어요!'}</h1>
-            <p className="text-[13px] leading-5 text-muted-foreground">
-              {wrong.length ? `${total}문제 중 ${correctCount}문제의 항목을 모두 골랐어요.` : '모든 문제의 항목을 빠짐없이 골랐어요.'}
-            </p>
-          </div>
-        </div>
-        <div className="grid grid-cols-2 gap-2.5">
-          <div className="flex flex-col gap-0.5 rounded-card bg-card p-3.5">
-            <span className="text-[13px] leading-5 text-muted-foreground">맞힌 문제</span>
-            <span className="text-xl font-bold tabular-nums text-success">{correctCount}개</span>
-          </div>
-          <div className="flex flex-col gap-0.5 rounded-card bg-card p-3.5">
-            <span className="text-[13px] leading-5 text-muted-foreground">틀린 문제</span>
-            <span className="text-xl font-bold tabular-nums text-warm">{wrong.length}개</span>
-          </div>
-        </div>
-        {wrong.length > 0 && (
-          <section className="flex flex-col gap-2.5">
-            <h2 className="text-h2">틀린 문제</h2>
-            <ul className="overflow-hidden rounded-card bg-card">
-              {wrong.map((q, i) => {
-                const card = byId.get(q.cardId)!;
-                const mine = new Set(answers[q.cardId]);
-                const hits = q.choices.filter((c, at) => c.correct && mine.has(at)).length;
-                return (
-                  <li key={q.cardId} className={cn('flex flex-col gap-1.5 px-4 py-3', i > 0 && 'border-t border-border')}>
-                    <p className="flex items-baseline gap-2">
-                      <span className="min-w-0 break-words text-[15px] font-semibold leading-[22px]">
-                        {plainText(card.termRichText) || '이미지 카드'}
+      <QuizResult
+        title={title}
+        round={round}
+        total={questions.length}
+        correctCount={correctCount}
+        wrongCount={wrong.length}
+        summary={wrong.length ? `${questions.length}문제 중 ${correctCount}문제의 항목을 모두 골랐어요.` : '모든 문제의 항목을 빠짐없이 골랐어요.'}
+        backLabel={backLabel}
+        onRetryWrong={() => again(retryWrong)}
+        onRestartAll={() => again(restartAll)}
+        onExit={onExit}
+      >
+        {wrong.map((q, i) => {
+          const card = byId.get(q.cardId)!;
+          const mine = new Set(answers[q.cardId]);
+          const hits = q.choices.filter((c, at) => c.correct && mine.has(at)).length;
+          return (
+            <li key={q.cardId} className={cn('flex flex-col gap-1.5 px-4 py-3', i > 0 && 'border-t border-border')}>
+              <p className="flex items-baseline gap-2">
+                <span className="min-w-0 break-words text-[15px] font-semibold leading-[22px]">
+                  {plainText(card.termRichText) || '이미지 카드'}
+                </span>
+                <span className="shrink-0 text-xs font-semibold tabular-nums text-muted-foreground">
+                  {listAnswerCount(q)}개 중 {hits}개 맞힘
+                </span>
+              </p>
+              <ul className="flex flex-col gap-1">
+                {q.choices.map((choice, at) =>
+                  choice.correct ? (
+                    <li
+                      key={at}
+                      className={cn('flex items-start gap-1.5 text-[13px] leading-5', mine.has(at) ? 'text-success' : 'text-warm')}
+                    >
+                      <Check className="mt-[2px] h-4 w-4 shrink-0" strokeWidth={3} />
+                      <span className="min-w-0 break-words">
+                        {choice.text}
+                        {!mine.has(at) && <span className="ml-1.5 text-xs font-semibold">놓침</span>}
                       </span>
-                      <span className="shrink-0 text-xs font-semibold tabular-nums text-muted-foreground">
-                        {listAnswerCount(q)}개 중 {hits}개 맞힘
-                      </span>
-                    </p>
-                    <ul className="flex flex-col gap-1">
-                      {q.choices.map((choice, at) =>
-                        choice.correct ? (
-                          <li
-                            key={at}
-                            className={cn('flex items-start gap-1.5 text-[13px] leading-5', mine.has(at) ? 'text-success' : 'text-warm')}
-                          >
-                            <Check className="mt-[2px] h-4 w-4 shrink-0" strokeWidth={3} />
-                            <span className="min-w-0 break-words">
-                              {choice.text}
-                              {!mine.has(at) && <span className="ml-1.5 text-xs font-semibold">놓침</span>}
-                            </span>
-                          </li>
-                        ) : mine.has(at) ? (
-                          <li key={at} className="flex items-start gap-1.5 text-[13px] leading-5 text-destructive">
-                            <X className="mt-[2px] h-4 w-4 shrink-0" strokeWidth={3} />
-                            <span className="min-w-0 break-words">내 답: {choice.text}</span>
-                          </li>
-                        ) : null
-                      )}
-                    </ul>
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
-        )}
-        <div className="flex flex-col gap-2.5">
-          <Button
-            onClick={() => restart(wrong.map((q) => q.cardId))}
-            disabled={!wrong.length}
-            leftIcon={<RotateCcw className="h-[18px] w-[18px]" />}
-          >
-            틀린 문제 다시 풀기
-          </Button>
-          <Button variant="secondary" className="bg-card hover:bg-accent" onClick={() => restart()}>
-            전체 다시 풀기
-          </Button>
-          <Button variant="secondary" className="bg-card hover:bg-accent" onClick={onExit}>
-            {backLabel}
-          </Button>
-        </div>
-      </div>
+                    </li>
+                  ) : mine.has(at) ? (
+                    <li key={at} className="flex items-start gap-1.5 text-[13px] leading-5 text-destructive">
+                      <X className="mt-[2px] h-4 w-4 shrink-0" strokeWidth={3} />
+                      <span className="min-w-0 break-words">내 답: {choice.text}</span>
+                    </li>
+                  ) : null
+                )}
+              </ul>
+            </li>
+          );
+        })}
+      </QuizResult>
     );
-  }
 
   const card = byId.get(question!.cardId)!;
-  const isLast = index === live.length - 1;
-  const position = ((index + (submitted ? 1 : 0)) / live.length) * 100;
+  const isLast = index === questions.length - 1;
   const mine = new Set(submitted ?? picked);
   const right = submitted ? isListAnswerCorrect(question!, submitted) : false;
   const full = picked.length >= need;
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-[760px] flex-col">
-      <header className="flex items-center gap-3 px-3 py-2">
-        <button
-          type="button"
-          onClick={onExit}
-          title="테스트 나가기 (Esc)"
-          aria-label="테스트 나가기"
-          className="flex h-11 w-11 items-center justify-center rounded-full text-foreground transition-colors hover:bg-card"
-        >
-          <X className="h-[22px] w-[22px]" />
-        </button>
-        <div
-          role="progressbar"
-          aria-label="테스트 진행"
-          aria-valuemin={0}
-          aria-valuemax={live.length}
-          aria-valuenow={index + 1}
-          className="h-1.5 flex-1 overflow-hidden rounded-full bg-track"
-        >
-          <div className="h-full rounded-full bg-primary transition-[width] duration-300" style={{ width: `${position}%` }} />
-        </div>
-        <span aria-live="polite" className="shrink-0 rounded-[10px] bg-accent px-2.5 py-[7px] text-[11px] font-bold tabular-nums text-primary">
-          문제 {index + 1}/{live.length}
-        </span>
-      </header>
-      <div className="flex items-center gap-2 px-5">
-        <h1 className="text-label min-w-0 flex-1 truncate">
-          {title} · 항목 모두 고르기 · {round}회차
-        </h1>
-        <span className="text-label text-success">정답 {correctCount}개</span>
-      </div>
+      <QuizHeader
+        title={title}
+        mode="항목 모두 고르기"
+        round={round}
+        index={index}
+        total={questions.length}
+        answered={submitted !== undefined}
+        correctCount={correctCount}
+        onExit={onExit}
+      />
       <div className="flex flex-1 flex-col gap-4 px-5 pb-[max(14px,env(safe-area-inset-bottom))] pt-5">
         <section
           aria-label="문제"

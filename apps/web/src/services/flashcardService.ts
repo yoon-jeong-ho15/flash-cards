@@ -1,4 +1,6 @@
-import { familiarityFromLegacy, memoryFromStored, type RecordSyncWrites, type SyncWriteResult } from '@flashcards/types';
+import {
+  PROGRESS_FIELDS, progressFromStored, progressWriteFields, type RecordSyncWrites, type SyncWriteResult,
+} from '@flashcards/types';
 import {
   collection,
   deleteField,
@@ -6,7 +8,6 @@ import {
   doc,
   documentId,
   getDocsFromServer,
-  setDoc,
   updateDoc,
   deleteDoc,
   writeBatch,
@@ -31,10 +32,6 @@ async function commitWrite(write: () => Promise<void>, active: () => boolean): P
   await bounded(work);
 }
 
-function commitBatch(batch: WriteBatch, active: () => boolean = () => true) {
-  return commitWrite(() => batch.commit(), active);
-}
-
 async function writeExisting(name: string, id: string, userId: string, active: () => boolean, write: () => Promise<void>) {
   try {
     await write();
@@ -54,22 +51,6 @@ async function writeExisting(name: string, id: string, userId: string, active: (
 }
 
 /**
- * Firestore의 WriteBatch 500개 제한을 안전하게 처리하기 위한 청크 커밋 헬퍼
- */
-async function commitInBatches(
-  operations: Array<(batch: WriteBatch) => void>
-): Promise<void> {
-  if (!db || operations.length === 0) return;
-  const CHUNK_SIZE = 400;
-  for (let i = 0; i < operations.length; i += CHUNK_SIZE) {
-    const chunk = operations.slice(i, i + CHUNK_SIZE);
-    const batch = writeBatch(db);
-    chunk.forEach((op) => op(batch));
-    await commitBatch(batch);
-  }
-}
-
-/**
  * 카드를 order 속성(오름차순)으로 정렬하고, 없는 경우 ID(생성시간) 오름차순으로 정렬합니다.
  */
 export function sortCardsByOrder(cards: Card[]): Card[] {
@@ -83,12 +64,6 @@ export function sortCardsByOrder(cards: Card[]): Card[] {
   });
 }
 
-// A malformed stored memory is dropped, so the card reads from its legacy score or as new.
-const withMemory = (value: unknown): Pick<Card, 'memory'> => {
-  const memory = memoryFromStored(value);
-  return memory ? { memory } : {};
-};
-
 function readCard(id: string, data: DocumentData, userId: string): Card {
   return {
     id: data.id || id,
@@ -100,8 +75,7 @@ function readCard(id: string, data: DocumentData, userId: string): Card {
     frontImageUrl: data.frontImageUrl || undefined,
     backImageUrl: data.backImageUrl || data.imageUrl || undefined,
     imageUrl: data.imageUrl || data.backImageUrl || undefined,
-    ...familiarityFromLegacy(data),
-    ...withMemory(data.memory),
+    ...progressFromStored(data),
     ...(typeof data.contentVersion === 'string' && { contentVersion: data.contentVersion }),
   };
 }
@@ -139,18 +113,7 @@ export const flashcardService = {
         for (const item of snapshot[kind]) {
           if (!ids.has(item.id)) continue;
           if (kind === 'cards' && learnedOnlyIds.has(item.id)) {
-            const { familiarity, familiarityAt, memory } = item as Card;
-            // A card with memory sends only that; a queued write from before the update still
-            // carries the legacy score fields.
-            // A card with no progress at all was reset: clear the server's memory too. Otherwise
-            // a stale legacy write must not touch (and so never wipes) newer server memory.
-            const reset = !memory && familiarity === undefined && familiarityAt === undefined;
-            const payload = memory ? { memory } : {
-              ...(reset && { memory: deleteField() }),
-              familiarity: familiarity ?? deleteField(),
-              familiarityAt: familiarityAt ?? deleteField(),
-              learned: deleteField(),
-            };
+            const payload = progressWriteFields(item as Card, deleteField);
             individualWrites.push(async () => {
               const exists = await writeExisting(names.cards, item.id, userId, active,
                 () => updateDoc(doc(db!, names.cards, item.id), payload));
@@ -163,34 +126,19 @@ export const flashcardService = {
           }
           const data: Record<string, unknown> = { ...item, userId };
           // Explicit nulls clear optional fields in merge writes.
-          for (const key of kind === 'cards' ? ['frontImageUrl', 'backImageUrl', 'imageUrl'] : ['description']) {
+          const optionalFields = {
+            folders: ['description', 'archivedAt'],
+            sets: ['description'],
+            cards: ['frontImageUrl', 'backImageUrl', 'imageUrl'],
+          };
+          for (const key of optionalFields[kind]) {
             data[key] ??= null;
           }
           for (const key of Object.keys(data)) if (data[key] === undefined) data[key] = null;
-          if (kind === 'cards' && progressChangedIds.has(item.id)) {
-            if ((item as Card).memory) {
-              data.memory = (item as Card).memory;
-              delete data.familiarity;
-              delete data.familiarityAt;
-              delete data.learned;
-            } else {
-              // Never store a null score: an unrated card has no score fields, and learned is retired.
-              data.familiarity = (item as Card).familiarity ?? deleteField();
-              data.familiarityAt = (item as Card).familiarityAt ?? deleteField();
-              data.learned = deleteField();
-              // Reset (no progress at all) also clears the server's memory; a legacy-only card
-              // never touches it.
-              if ((item as Card).familiarity === undefined && (item as Card).familiarityAt === undefined) {
-                data.memory = deleteField();
-              } else delete data.memory;
-            }
-          } else if (kind === 'cards') {
-            // This device did not change the progress: leave the server's memory, score (and a
-            // legacy learned flag it may still read as 75) untouched.
-            delete data.memory;
-            delete data.familiarity;
-            delete data.familiarityAt;
-            delete data.learned;
+          if (kind === 'cards') {
+            // Progress this device did not change is left out, so the server keeps its own.
+            for (const key of PROGRESS_FIELDS) delete data[key];
+            if (progressChangedIds.has(item.id)) Object.assign(data, progressWriteFields(item as Card, deleteField));
           }
           const card = kind === 'cards' ? {
             id: item.id, base: (item as Card).contentVersion ?? null, version: crypto.randomUUID(),
@@ -351,150 +299,5 @@ export const flashcardService = {
       console.error('Firebase Firestore 데이터 조회 실패:', err);
       throw err;
     }
-  },
-
-  /**
-   * 단건 폴더 저장
-   */
-  async upsertFolder(folder: Folder, userId: string): Promise<void> {
-    if (!db || !isFirebaseConfigured || !userId) return;
-    const docRef = doc(db, 'flashcard_folders', folder.id);
-    await setDoc(
-      docRef,
-      {
-        id: folder.id,
-        userId,
-        title: folder.title,
-        description: folder.description || null,
-        createdAt: folder.createdAt,
-        archivedAt: folder.archivedAt ?? null,
-      },
-      { merge: true }
-    );
-  },
-
-  /**
-   * 복수 폴더 일괄 저장
-   */
-  async batchUpsertFolders(folders: Folder[], userId: string): Promise<void> {
-    if (!db || !isFirebaseConfigured || !userId || folders.length === 0) return;
-    const ops = folders.map((f) => (batch: WriteBatch) => {
-      const docRef = doc(db!, 'flashcard_folders', f.id);
-      batch.set(
-        docRef,
-        {
-          id: f.id,
-          userId,
-          title: f.title,
-          description: f.description || null,
-          createdAt: f.createdAt,
-          archivedAt: f.archivedAt ?? null,
-        },
-        { merge: true }
-      );
-    });
-    await commitInBatches(ops);
-  },
-
-  /**
-   * 폴더 단건 삭제
-   */
-  async deleteFolder(folderId: string): Promise<void> {
-    if (!db || !isFirebaseConfigured) return;
-    await deleteDoc(doc(db, 'flashcard_folders', folderId));
-  },
-
-  /**
-   * 복수 폴더 일괄 삭제
-   */
-  async batchDeleteFolders(folderIds: string[]): Promise<void> {
-    if (!db || !isFirebaseConfigured || folderIds.length === 0) return;
-    const ops = folderIds.map((id) => (batch: WriteBatch) => {
-      batch.delete(doc(db!, 'flashcard_folders', id));
-    });
-    await commitInBatches(ops);
-  },
-
-  /**
-   * 단건 세트 저장
-   */
-  async upsertSet(cardSet: CardSet, userId: string): Promise<void> {
-    if (!db || !isFirebaseConfigured || !userId) return;
-    const docRef = doc(db, 'flashcard_sets', cardSet.id);
-    await setDoc(
-      docRef,
-      {
-        id: cardSet.id,
-        userId,
-        folderId: cardSet.folderId || null,
-        title: cardSet.title,
-        description: cardSet.description || null,
-        createdAt: cardSet.createdAt,
-        updatedAt: cardSet.updatedAt,
-      },
-      { merge: true }
-    );
-  },
-
-  /**
-   * 복수 세트 일괄 저장
-   */
-  async batchUpsertSets(sets: CardSet[], userId: string): Promise<void> {
-    if (!db || !isFirebaseConfigured || !userId || sets.length === 0) return;
-    const ops = sets.map((s) => (batch: WriteBatch) => {
-      const docRef = doc(db!, 'flashcard_sets', s.id);
-      batch.set(
-        docRef,
-        {
-          id: s.id,
-          userId,
-          folderId: s.folderId || null,
-          title: s.title,
-          description: s.description || null,
-          createdAt: s.createdAt,
-          updatedAt: s.updatedAt,
-        },
-        { merge: true }
-      );
-    });
-    await commitInBatches(ops);
-  },
-
-  /**
-   * 세트 단건 삭제
-   */
-  async deleteSet(setId: string): Promise<void> {
-    if (!db || !isFirebaseConfigured) return;
-    await deleteDoc(doc(db, 'flashcard_sets', setId));
-  },
-
-  /**
-   * 복수 세트 일괄 삭제
-   */
-  async batchDeleteSets(setIds: string[]): Promise<void> {
-    if (!db || !isFirebaseConfigured || setIds.length === 0) return;
-    const ops = setIds.map((id) => (batch: WriteBatch) => {
-      batch.delete(doc(db!, 'flashcard_sets', id));
-    });
-    await commitInBatches(ops);
-  },
-
-  /**
-   * 카드 단건 삭제
-   */
-  async deleteCard(cardId: string): Promise<void> {
-    if (!db || !isFirebaseConfigured) return;
-    await deleteDoc(doc(db, 'flashcard_cards', cardId));
-  },
-
-  /**
-   * 복수 카드 일괄 삭제
-   */
-  async batchDeleteCards(cardIds: string[]): Promise<void> {
-    if (!db || !isFirebaseConfigured || cardIds.length === 0) return;
-    const ops = cardIds.map((id) => (batch: WriteBatch) => {
-      batch.delete(doc(db!, 'flashcard_cards', id));
-    });
-    await commitInBatches(ops);
   },
 };
