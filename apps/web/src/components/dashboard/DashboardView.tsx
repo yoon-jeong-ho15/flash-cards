@@ -39,7 +39,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onCreateSet, onNav
   };
 
   return (
-    <div className="page-container flex min-h-[calc(100dvh-152px-env(safe-area-inset-bottom))] flex-col gap-5 lg:min-h-[calc(100dvh-104px)]">
+    <div className="page-container flex min-h-[calc(100dvh-152px-env(safe-area-inset-bottom))] flex-col gap-3 sm:gap-5 lg:min-h-[calc(100dvh-104px)]">
       <div className="flex flex-col gap-1 pt-2">
         <p className="text-[13px] font-medium text-muted-foreground">
           {user?.displayName ? `${user.displayName}님 · ${today}` : today}

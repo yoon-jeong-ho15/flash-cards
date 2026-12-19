@@ -42,11 +42,12 @@ test('all screen URLs round-trip IDs, focused cards and study options', () => {
 test('unknown today bundles are not found', () => {
   const h = harness();
   assert.equal(h.resolveView('/today/other/quiz'), null);
-  assert.equal(h.resolveView('/today/weak/quiz'), null);
+  assert.equal(h.resolveView('/today/stale/quiz'), null);
   assert.equal(h.resolveView('/today/choice/study'), null);
   assert.equal(h.resolveView('/today/weak/study'), null);
   assert.equal(h.resolveView('/today/choice/quiz').type, 'today-quiz');
   assert.equal(h.resolveView('/today/list/quiz').bundle, 'list');
+  assert.equal(h.resolveView('/today/weak/quiz').bundle, 'weak');
 });
 
 test('deep link stays intact throughout auth restoration and delayed cloud load', async () => {

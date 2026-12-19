@@ -2,7 +2,6 @@ import React from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 import {
-  REVIEW_BUNDLES,
   TODAY_BUNDLE_LABEL,
   effectiveMemory,
   todayProgress,
@@ -22,7 +21,10 @@ export const todayStart = (bundle: TodayBundleKind): Route => ({ type: 'today-qu
 /** `left` is how many cards are not answered yet today. */
 type Bundle = { kind: TodayBundleKind; total: number; left: number; done: boolean };
 
-const QUIZ_NAME: Record<TodayBundleKind, string> = { choice: '4지선다', list: '리스트 고르기', new: '4지선다' };
+/** The reviews in the first row; weak cards have their own. */
+const MAIN_REVIEWS = ['choice', 'list'] as const;
+
+const QUIZ_NAME: Record<TodayBundleKind, string> = { choice: '4지선다', list: '리스트 고르기', weak: '4지선다', new: '4지선다' };
 
 type ToneKind = keyof typeof todayTones.light;
 
@@ -30,12 +32,17 @@ type ToneKind = keyof typeof todayTones.light;
 function PanelShapes({ kind, tone }: { kind: ToneKind; tone: (typeof todayTones.light)[ToneKind] }) {
   return (
     <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.shapes}>
-      <Svg width={176} height={176} viewBox="0 0 100 100">
+      <Svg width={128} height={128} viewBox="0 0 100 100">
         {kind === 'review' ? (
           <>
             <Circle cx={75} cy={25} r={60} fill={tone.shape1} />
             <Circle cx={75} cy={25} r={36} fill={tone.shape2} />
             <Circle cx={75} cy={25} r={15} fill={tone.shape3} />
+          </>
+        ) : kind === 'weak' ? (
+          <>
+            <Circle cx={70} cy={0} r={62} fill={tone.shape1} />
+            <Circle cx={100} cy={30} r={38} fill={tone.shape2} />
           </>
         ) : (
           <>
@@ -48,7 +55,7 @@ function PanelShapes({ kind, tone }: { kind: ToneKind; tone: (typeof todayTones.
   );
 }
 
-/** One of the two halves of the today tab: how many cards are left, and a button per quiz. */
+/** One row of the today tab: how many cards are left, and a button per quiz. */
 function TodayPanel({ title, kind, bundles, empty, nav }: {
   title: string;
   kind: ToneKind;
@@ -65,28 +72,27 @@ function TodayPanel({ title, kind, bundles, empty, nav }: {
   return (
     <View style={[styles.panel, { backgroundColor: tone.bg }]}>
       <PanelShapes kind={kind} tone={tone} />
-      <Text accessibilityRole="header" style={[styles.title, { color: tone.ink }]}>{title}</Text>
-      <View style={styles.body}>
+      <View>
+        <Text accessibilityRole="header" style={[styles.title, { color: tone.ink }]}>{title}</Text>
         {total === 0 ? (
-          <Text style={{ maxWidth: '50%', fontSize: 17, lineHeight: 26, color: tone.muted }}>{empty}</Text>
-        ) : done ? (
-          <>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-              <Icon name="check" size={36} color={tone.ink} />
-              <Text style={{ fontSize: 36, lineHeight: 44, fontWeight: '700', color: tone.ink }}>완료</Text>
-            </View>
-            <Text style={{ fontSize: 15, color: tone.muted }}>{total}장을 모두 풀었어요</Text>
-          </>
+          <Text style={{ maxWidth: '75%', fontSize: 15, lineHeight: 24, color: tone.muted }}>{empty}</Text>
         ) : (
-          <>
-            <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 4 }}>
-              <Text style={[styles.count, { color: tone.ink }]}>{left}</Text>
-              <Text style={{ fontSize: 22, fontWeight: '700', color: tone.ink }}>장</Text>
-            </View>
-            <Text style={{ fontSize: 15, color: tone.muted }}>
-              {left < total ? `${total}장 중 ${total - left}장을 풀었어요` : '아직 시작하지 않았어요'}
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 12 }}>
+            {done ? (
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <Icon name="check" size={30} color={tone.ink} />
+                <Text style={{ fontSize: 30, lineHeight: 42, fontWeight: '700', color: tone.ink }}>완료</Text>
+              </View>
+            ) : (
+              <Text style={[styles.count, { color: tone.ink }]}>
+                {left}
+                <Text style={{ fontSize: 20, letterSpacing: 0, color: tone.ink }}>장</Text>
+              </Text>
+            )}
+            <Text style={{ fontSize: 14, color: tone.muted }}>
+              {done ? `${total}장을 모두 풀었어요` : left < total ? `${total}장 중 ${total - left}장을 풀었어요` : '아직 시작하지 않았어요'}
             </Text>
-          </>
+          </View>
         )}
       </View>
       {total > 0 && (
@@ -122,7 +128,7 @@ function TodayPanel({ title, kind, bundles, empty, nav }: {
   );
 }
 
-/** The whole today tab: today's reviews and today's new cards, filling the screen. */
+/** The whole today tab in three rows: reviews, weak cards and new cards, filling the screen. */
 export function TodayBundles({ nav }: { nav: Navigation }) {
   const { cards } = useActiveLibrary();
   const { picks } = useTodayPicks();
@@ -134,10 +140,11 @@ export function TodayBundles({ nav }: { nav: Navigation }) {
       <TodayPanel
         title="오늘의 복습"
         kind="review"
-        bundles={REVIEW_BUNDLES.map(bundle).filter(hasCards)}
+        bundles={MAIN_REVIEWS.map(bundle).filter(hasCards)}
         empty={cards.some(card => effectiveMemory(card) !== undefined) ? '오늘 복습할 카드가 없어요' : '퀴즈를 풀면 복습 일정이 생겨요'}
         nav={nav}
       />
+      <TodayPanel title={TODAY_BUNDLE_LABEL.weak} kind="weak" bundles={[bundle('weak')].filter(hasCards)} empty="오늘 복습할 약점 카드가 없어요" nav={nav} />
       <TodayPanel title="오늘의 새 카드" kind="fresh" bundles={[bundle('new')].filter(hasCards)} empty="모든 카드를 한 번씩 풀었어요" nav={nav} />
     </>
   );
@@ -145,11 +152,10 @@ export function TodayBundles({ nav }: { nav: Navigation }) {
 
 const styles = StyleSheet.create({
   // Grows to share the screen; small phones and large text scroll instead.
-  panel: { flexGrow: 1, borderRadius: 28, padding: 20, gap: 14, overflow: 'hidden' },
+  panel: { flexGrow: 1, justifyContent: 'space-between', borderRadius: 28, padding: 14, gap: 8, overflow: 'hidden' },
   shapes: { position: 'absolute', top: 0, right: 0 },
-  title: { fontSize: 20, lineHeight: 28, fontWeight: '700', letterSpacing: -0.4 },
-  body: { flexGrow: 1, gap: 4 },
-  count: { fontSize: 72, lineHeight: 80, fontWeight: '700', letterSpacing: -3 },
+  title: { fontSize: 18, lineHeight: 26, fontWeight: '700', letterSpacing: -0.4 },
+  count: { fontSize: 38, lineHeight: 42, fontWeight: '700', letterSpacing: -2 },
   track: { height: 8, borderRadius: radius.pill, overflow: 'hidden' },
-  button: { minHeight: 54, borderRadius: 16, paddingHorizontal: 18, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  button: { minHeight: 44, borderRadius: 16, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 8 },
 });

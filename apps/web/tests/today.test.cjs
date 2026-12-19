@@ -68,7 +68,7 @@ test('cards in archived folders stay out of today picks', () => {
     cards: [overdue('a'), { ...overdue('b'), setId: 's2' }],
   }));
   const { picks } = h.render();
-  same(picks.bundles, { choice: ['a'], list: [], new: [] });
+  same(picks.bundles, { choice: ['a'], list: [], new: [], weak: [] });
 });
 
 test('today picks are stored per account and ignore broken or old data', () => {
@@ -98,7 +98,7 @@ test('useTodayPicks waits for initial sync', () => {
   state.isInitialSyncComplete = true;
   const { picks } = h.render();
   assert.equal(picks.day, localDay(Date.now()));
-  same(picks.bundles, { choice: ['a'], list: [], new: ['n'] });
+  same(picks.bundles, { choice: ['a'], list: [], new: ['n'], weak: [] });
   same(h.loadTodayPicks('u1'), picks);
 });
 
@@ -198,14 +198,14 @@ test('refreshReviewPicks keeps the day and fills only empty bundles', () => {
   const stale = { day: '2027-01-09', bundles: { choice: ['zzz'], list: [], new: [] }, done: ['choice'] };
   const fresh = refreshReviewPicks(stale, cards, has, RNOW);
   assert.equal(fresh.day, day);
-  assert.deepEqual(fresh.bundles, { choice: ['a', 'b'], list: ['S'], new: [] });
+  assert.deepEqual(fresh.bundles, { choice: ['a', 'b'], list: ['S'], new: [], weak: [] });
   assert.deepEqual(fresh.done, []);
 });
 
 test('isReviewPicks accepts only the current bundle kinds', () => {
   assert.equal(isReviewPicks({ day: '2027-01-10', bundles: { choice: ['a'], list: [] }, done: ['list'] }), true);
   assert.equal(isReviewPicks({ day: '2027-01-10', bundles: { weak: [], stale: [], new: [], polish: [] }, done: [] }), false);
-  assert.equal(isReviewPicks({ day: '2027-01-10', bundles: { choice: [], list: [] }, done: ['weak'] }), false);
+  assert.equal(isReviewPicks({ day: '2027-01-10', bundles: { choice: [], list: [] }, done: ['stale'] }), false);
   assert.equal(isReviewPicks({ day: '2027-01-10', bundles: { choice: [1], list: [] }, done: [] }), false);
   assert.equal(isReviewPicks(undefined), false);
 });
@@ -244,6 +244,40 @@ test("a same-day pick saved before the daily limit is picked again unless a bund
   assert.deepEqual(refreshReviewPicks(saved, cards, has, RNOW).bundles.choice, ids(cards.slice(0, 50)));
   const finished = { ...saved, done: ['choice'] };
   assert.equal(refreshReviewPicks(finished, cards, has, RNOW), finished);
+});
+
+// ---- cards often got wrong ----
+const weakCard = (id, due, lapses = 2, stability = 5) => rcard(id, { ...mem(due, stability), lapses });
+
+test('due cards forgotten twice or more go to the weak bundle only, until they are stable', () => {
+  const due = RNOW - DAY;
+  const cards = [
+    weakCard('once', due, 1),
+    weakCard('twice', due),
+    weakCard('older', due - DAY, 5),
+    weakCard('stable', due, 4, 21),
+    weakCard('later', END, 9),
+  ];
+  const picks = pickReviewBundles(cards, has, RNOW);
+  assert.deepEqual(picks.weak, ['older', 'twice']);
+  assert.deepEqual(picks.choice, ['once']);
+  assert.deepEqual(picks.list, ['stable']);
+});
+
+test('weak cards come first within the 50 reviews of a day', () => {
+  const cards = [...dueCards(60, 'c'), weakCard('w', RNOW)];
+  const picks = pickReviewBundles(cards, has, RNOW);
+  assert.deepEqual(picks.weak, ['w']);
+  assert.deepEqual(picks.choice, Array.from({ length: 49 }, (_, i) => `c${i}`));
+});
+
+test('a same-day pick saved before the weak bundle keeps its cards and never repeats one', () => {
+  const saved = { day: localDay(RNOW), bundles: { choice: ['a'], list: ['S'], new: [] }, done: [] };
+  assert.equal(isReviewPicks(saved), true);
+  assert.equal(isReviewPicks({ ...saved, bundles: { ...saved.bundles, weak: [1] } }), false);
+  assert.equal(refreshReviewPicks(saved, [weakCard('a', RNOW - DAY)], has, RNOW), saved);
+  const next = refreshReviewPicks(saved, [weakCard('a', RNOW - DAY), weakCard('b', RNOW - DAY)], has, RNOW);
+  assert.deepEqual(next.bundles, { ...saved.bundles, weak: ['b'] });
 });
 
 // ---- today's new cards ----

@@ -26,7 +26,7 @@ export function Dashboard({ nav }: { nav: Navigation }) {
 
   const today = new Intl.DateTimeFormat('ko-KR', { month: 'long', day: 'numeric', weekday: 'long' }).format(new Date());
   return (
-    <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={[s.page, { flexGrow: 1, gap: 16, paddingBottom: 16 }]}>
+    <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={[s.page, { flexGrow: 1, gap: 12, paddingBottom: 16 }]}>
       <View style={{ gap: 4, paddingTop: 8 }}>
         <Text style={[s.muted, { fontWeight: '500' }]}>{user?.displayName ? `${user.displayName}님 · ${today}` : today}</Text>
         <Text accessibilityRole="header" style={s.title}>오늘의 학습</Text>
