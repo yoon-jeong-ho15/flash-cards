@@ -80,17 +80,20 @@ export function startTodaySession<K extends string>(
 
 // ---- 오늘 복습할 카드 (FSRS due) ----
 
-export type ReviewBundleKind = 'choice' | 'list';
+/** `weak`: cards often got wrong, reviewed on their own. */
+export type ReviewBundleKind = 'choice' | 'list' | 'weak';
 
-/** Display order on the today tab. */
-export const REVIEW_BUNDLES: readonly ReviewBundleKind[] = ['choice', 'list'];
+export const REVIEW_BUNDLES: readonly ReviewBundleKind[] = ['choice', 'list', 'weak'];
 export const REVIEW_BUNDLE_LABEL: Record<ReviewBundleKind, string> = {
   choice: '4지선다 복습',
   list: '리스트 고르기 복습',
+  weak: '오늘의 약점 복습',
 };
 /** A due card this stable (days) with list items is reviewed by picking from a list. */
 export const LIST_REVIEW_MIN_STABILITY = 21;
-/** Most cards reviewed in one day, both bundles together. The rest stay due and come first the next day. */
+/** A due card forgotten this many times is weak, until it is stable enough for a list review. */
+export const WEAK_MIN_LAPSES = 2;
+/** Most cards reviewed in one day, all review bundles together. The rest stay due and come first the next day. */
 export const DAILY_REVIEW_LIMIT = 50;
 
 /** Everything on the today tab: the review bundles, and a few cards that have never been quizzed. */
@@ -102,8 +105,8 @@ export const DAILY_NEW_CARDS = 10;
 export interface ReviewPicks extends BundlePicks<TodayBundleKind> {
   /** Device-local 'YYYY-MM-DD' the bundles were picked for. */
   day: string;
-  /** Card ids per bundle; reviews are ordered by due date. `new` is missing in picks saved before it existed. */
-  bundles: Record<ReviewBundleKind, string[]> & { new?: string[] };
+  /** Card ids per bundle; reviews are ordered by due date. `new` and `weak` are missing in picks saved before they existed. */
+  bundles: Record<Exclude<ReviewBundleKind, 'weak'>, string[]> & { new?: string[]; weak?: string[] };
   /** Bundles finished today. */
   done: TodayBundleKind[];
 }
@@ -120,13 +123,13 @@ export function isReviewPicks(value: unknown): value is ReviewPicks {
   if (!value || typeof value !== 'object') return false;
   const { day, bundles, done } = value as Partial<ReviewPicks>;
   return typeof day === 'string' &&
-    !!bundles && typeof bundles === 'object' && REVIEW_BUNDLES.every((kind) => isIdList(bundles[kind])) &&
-    (bundles.new === undefined || isIdList(bundles.new)) &&
+    !!bundles && typeof bundles === 'object' && isIdList(bundles.choice) && isIdList(bundles.list) &&
+    [bundles.new, bundles.weak].every((ids) => ids === undefined || isIdList(ids)) &&
     Array.isArray(done) && done.every(isTodayBundleKind);
 }
 
 /**
- * Picks the cards due before the end of today (next device-local midnight), earliest due first.
+ * Picks the cards due before the end of today (next device-local midnight): weak cards first, then earliest due first.
  * Cards without memory are not reviewed; legacy-score cards count through their starting memory.
  * `only` limits which bundles are filled; `exclude` removes cards from every bundle;
  * `limit` caps the cards picked over all bundles.
@@ -141,19 +144,20 @@ export function pickReviewBundles(
 ): Record<ReviewBundleKind, string[]> {
   const today = new Date(now);
   const endOfToday = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1).getTime();
-  const due: { card: Card; memory: CardMemory }[] = [];
+  const due: { card: Card; memory: CardMemory; weak: boolean }[] = [];
   for (const card of cards) {
     if (exclude.has(card.id)) continue;
     const memory = effectiveMemory(card);
-    if (memory && memory.due < endOfToday) due.push({ card, memory });
+    if (!memory || memory.due >= endOfToday) continue;
+    due.push({ card, memory, weak: memory.lapses >= WEAK_MIN_LAPSES && memory.stability < LIST_REVIEW_MIN_STABILITY });
   }
-  due.sort((a, b) => a.memory.due - b.memory.due || byId(a.card, b.card));
-  const result: Record<ReviewBundleKind, string[]> = { choice: [], list: [] };
+  due.sort((a, b) => Number(b.weak) - Number(a.weak) || a.memory.due - b.memory.due || byId(a.card, b.card));
+  const result: Record<ReviewBundleKind, string[]> = { choice: [], list: [], weak: [] };
   let left = limit;
-  for (const { card, memory } of due) {
+  for (const { card, memory, weak } of due) {
     if (left <= 0) break;
     const kind: ReviewBundleKind =
-      memory.stability >= LIST_REVIEW_MIN_STABILITY && hasListItems(card) ? 'list' : 'choice';
+      weak ? 'weak' : memory.stability >= LIST_REVIEW_MIN_STABILITY && hasListItems(card) ? 'list' : 'choice';
     if (!only.includes(kind)) continue;
     result[kind].push(card.id);
     left--;
@@ -190,13 +194,12 @@ function refillReviews(
   hasListItems: (card: Card) => boolean,
   now: number
 ): ReviewPicks {
-  const savedCount = REVIEW_BUNDLES.reduce((sum, kind) => sum + saved.bundles[kind].length, 0);
-  if (savedCount > DAILY_REVIEW_LIMIT && !REVIEW_BUNDLES.some((kind) => saved.done.includes(kind)))
+  const savedIds = REVIEW_BUNDLES.flatMap((kind) => saved.bundles[kind] ?? []);
+  if (savedIds.length > DAILY_REVIEW_LIMIT && !REVIEW_BUNDLES.some((kind) => saved.done.includes(kind)))
     return { ...saved, bundles: { ...saved.bundles, ...pickReviewBundles(cards, hasListItems, now) } };
-  const empty = REVIEW_BUNDLES.filter((kind) => saved.bundles[kind].length === 0 && !saved.done.includes(kind));
+  const empty = REVIEW_BUNDLES.filter((kind) => !saved.bundles[kind]?.length && !saved.done.includes(kind));
   if (!empty.length) return saved;
-  const exclude = new Set(REVIEW_BUNDLES.flatMap((kind) => saved.bundles[kind]));
-  const filled = pickReviewBundles(cards, hasListItems, now, empty, exclude, DAILY_REVIEW_LIMIT - savedCount);
+  const filled = pickReviewBundles(cards, hasListItems, now, empty, new Set(savedIds), DAILY_REVIEW_LIMIT - savedIds.length);
   if (empty.every((kind) => filled[kind].length === 0)) return saved;
   const bundles = { ...saved.bundles };
   for (const kind of empty) bundles[kind] = filled[kind];
