@@ -1,6 +1,6 @@
 import { PROGRESS_FIELDS, progressFromStored, progressWriteFields, type SyncWriteResult } from '@flashcards/types';
 import { digest, CryptoDigestAlgorithm, randomUUID } from 'expo-crypto';
-import { bounded, cardDataImages, replaceCardImage } from '@flashcards/shared';
+import { bounded, cardDataImages, replaceCardImage, validateDocument } from '@flashcards/shared';
 import { collection, deleteDoc, deleteField, doc, documentId, getDocsFromServer, query, updateDoc, where, writeBatch, type DocumentData } from 'firebase/firestore';
 import { auth, configured, db, storage } from './firebase';
 import { getDownloadURL, ref, uploadBytesResumable, type UploadTaskSnapshot } from 'firebase/storage';
@@ -141,6 +141,7 @@ export const cloud: Transport = {
             data.baseContentVersion = base;
             data.contentVersion = version;
           }
+          validateDocument(data);
           batch.set(target, data, { merge: true });
         }
         const keys = chunk.map(operation => `${operation.kind}:${operation.id}`);

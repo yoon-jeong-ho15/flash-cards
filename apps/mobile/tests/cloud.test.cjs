@@ -50,6 +50,13 @@ test('offline images in fields and rich HTML become Storage URLs once, without m
   assert.match(uploaded.frontImageUrl, /^https:/); assert.equal(uploaded.frontImageUrl, uploaded.backImageUrl); assert.ok(uploaded.termRichText.includes(uploaded.frontImageUrl));
   assert.equal(card.frontImageUrl, data); assert.ok(card.termRichText.includes(data));
 });
+test('an oversize card is named and stops the push before anything is sent', async () => {
+  const { cloud, context } = await fixture();
+  const card = { id: 'big', setId: 's', termRichText: '한'.repeat(400000), definitionRichText: '' };
+  await assert.rejects(cloud.push('a', { folders: [], sets: [], cards: [card], outbox: {
+    'cards:big': { kind: 'cards', id: 'big', revision: 1, deleted: false } } }, () => true), /big.*너무 큽니다/);
+  assert.equal(context.batches.length, 0);
+});
 test('cloud reads filter by account, normalize legacy images and orphan cards, and perform no writes or migrations', async () => {
   const { cloud, context } = await fixture();
   context.records = { flashcard_folders: [['f', { title: '폴더' }]], flashcard_sets: [['s', { title: '세트', folderId: 'f' }]], flashcard_cards: [['c', { setId: 's', imageUrl: 'https://example.com/old.jpg', learned: true }], ['orphan', { setId: 'missing' }]] };
