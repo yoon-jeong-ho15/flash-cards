@@ -7,7 +7,7 @@ const {DELETE_FIELD}=require('../../../tests/learned-sync-fixture.cjs');
 test('cloud reads never delete or migrate documents, and writes check account ownership',async()=>{
   const operations=[];let commits=0;
   const auth={currentUser:{uid:'a'}};
-  const snapshots={flashcard_folders:[],flashcard_sets:seed.data().sets,
+  const snapshots={flashcard_folders:[{id:'f1',title:'folder',color:'red',icon:'star',createdAt:1}],flashcard_sets:seed.data().sets,
     flashcard_cards:[...seed.data().cards,{...seed.card,id:'orphan',setId:'missing'}]};
   const firestore={
     collection:(_db,name)=>name,query:name=>name,where:()=>{},doc:(_db,name,id)=>({name,id}),
@@ -25,6 +25,8 @@ test('cloud reads never delete or migrate documents, and writes check account ow
   const {flashcardService}=h.load(path.join(h.root,'services/flashcardService.ts'));
   const data=await flashcardService.fetchAllData('a');
   assert.equal(data.cards.length,2);
+  assert.deepEqual([data.folders[0].color,data.folders[0].icon],['red','star']);
+  assert.equal(data.sets[0].description,undefined);
   assert.equal(commits,0);
   const snapshot=seed.snapshot();snapshot.pendingSync={...snapshot.pendingSync,setIds:['s1'],cardIds:['c1'],deletedCardIds:['c2']};
   await flashcardService.commitChanges(snapshot,'a',()=>true);
@@ -33,7 +35,7 @@ test('cloud reads never delete or migrate documents, and writes check account ow
   assert.equal(operations.find(op=>op.ref.id==='c1').data.frontImageUrl,null);
   assert.ok(operations.filter(op=>op.type==='set').every(op=>op.data.userId==='a'));
   auth.currentUser.uid='b';
-  await assert.rejects(flashcardService.commitChanges(snapshot,'a',()=>true),/session changed/);
+  await assert.rejects(flashcardService.commitChanges(snapshot,'a',()=>true),/계정이 변경/);
   assert.equal(commits,1);
 });
 

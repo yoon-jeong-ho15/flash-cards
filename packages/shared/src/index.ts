@@ -1,5 +1,6 @@
 export * from './bounded';
 export * from './cardOrder';
+export * from './cloudSync';
 export * from './cover';
 export * from './imageSync';
 export * from './quizKinds';
