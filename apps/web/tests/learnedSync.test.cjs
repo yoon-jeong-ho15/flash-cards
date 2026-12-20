@@ -32,7 +32,6 @@ function fixture({ legacy = false, cachedImage = false, existingSet = false, leg
     },
     [path.resolve(__dirname, '../src/services/storageService.ts')]: {
       uploadDataImage: async () => { throw Error('unexpected image upload'); },
-      extractAllFirebaseImageUrlsFromCard: () => [],
     },
     'firebase/firestore': server.sdk,
   };

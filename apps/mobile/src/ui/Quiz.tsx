@@ -3,6 +3,7 @@ import { Text } from './Typography';
 import * as Haptics from 'expo-haptics';
 import React from "react";
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import type { TodaySource } from "@flashcards/types";
 import { choiceQuiz, plainText } from "@flashcards/shared";
 import { Attachment, Button, NoticeDialog } from "./kit";
 import { Icon } from "./Icon";
@@ -11,7 +12,7 @@ import { QuizCardEdit } from "./QuizCardEdit";
 import { QuizHeader } from "./QuizHeader";
 import { QuizResult } from "./QuizResult";
 import { useQuizSession } from "./useQuizSession";
-import { useQuizSource, type TodaySource } from "./useQuizSource";
+import { useQuizSource } from "./useQuizSource";
 
 /** Multiple-choice test: the card's back is the question, and its front is picked among four. */
 export function Quiz({

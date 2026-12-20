@@ -128,7 +128,6 @@ test('deleting one duplicated card retains the shared image on the other', async
   let deletions = 0;
   const h = createHarness({}, new Map(), {
     [path.resolve(__dirname, '../src/services/storageService.ts')]: {
-      extractAllFirebaseImageUrlsFromCard: () => ['shared'],
       deleteImagesByUrls: () => {
         deletions++;
       },

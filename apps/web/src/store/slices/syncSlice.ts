@@ -1,9 +1,10 @@
 import type { RecordSyncWrites } from '@flashcards/types';
+import { sortCards } from '@flashcards/shared';
 import { uploadDataImage } from '../../services/storageService';
 import { cardDataImages, replaceCardImage } from '../../services/imageSync';
 import { StateCreator } from 'zustand';
 import { FlashcardStoreState, SyncSlice, EMPTY_PENDING_SYNC } from '../types';
-import { flashcardService, sortCardsByOrder } from '../../services/flashcardService';
+import { flashcardService } from '../../services/flashcardService';
 import { isFirebaseConfigured } from '../../lib/firebase';
 import { applyWriteResults, collections, enqueueChanges, hasPending, markCreationsAttempted, omitDeferredDeletes } from '../syncQueue';
 import { AccountSnapshot, readAccount, transactAccount, withAccountLock } from '../accountStorage';
@@ -163,7 +164,7 @@ export const createSyncSlice: StateCreator<FlashcardStoreState, [], [], SyncSlic
                 pullRequested = true;
                 return null;
               }
-              return { ...latest, ...cloud, pendingSync: { ...latest.pendingSync, refreshImageCardIds: [] }, cards: sortCardsByOrder(cloud.cards),
+              return { ...latest, ...cloud, pendingSync: { ...latest.pendingSync, refreshImageCardIds: [] }, cards: sortCards(cloud.cards),
                 mutationRevision: latest.mutationRevision + 1 };
             }, saved => {
               publish(saved);

@@ -89,7 +89,7 @@ function screenHarness(store, screen, exportName = screen, dimensions = { width:
         return { color: tone, background: tone };
       },
       tallyColors: (colors, tally) => mocks['./kit'].recallColors(colors, types.recallLevelOfAverage(tally.average)),
-      ...Object.fromEntries(['Attachment', 'Button', 'Empty', 'Progress', 'Chips', 'Field', 'Select', 'ProgressRing', 'Sheet', 'Dialog', 'NoticeDialog', 'RecallBadge'].map(name => [name, name])),
+      ...Object.fromEntries(['Attachment', 'Button', 'Empty', 'Progress', 'Chips', 'Field', 'Select', 'Sheet', 'Dialog', 'NoticeDialog', 'RecallBadge'].map(name => [name, name])),
     },
     './useScreenNow': { useScreenNow: () => Date.now() },
     './useSwipeMotion': { useSwipeMotion: props => {

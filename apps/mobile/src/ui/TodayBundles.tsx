@@ -1,12 +1,7 @@
 import React from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
-import {
-  TODAY_BUNDLE_LABEL,
-  effectiveMemory,
-  todayProgress,
-  type TodayBundleKind,
-} from '@flashcards/types';
+import { TODAY_BUNDLE_LABEL, todayRows, type TodayBundleKind, type TodayRow, type TodayRowKey } from '@flashcards/types';
 import { useActiveLibrary } from './useActiveLibrary';
 import { ExamNotice } from './ExamNotice';
 import { Icon } from './Icon';
@@ -19,18 +14,8 @@ import { useTodayPicks } from './useTodayPicks';
 /** Every bundle starts straight in a quiz: 리스트 고르기 for `list`, 4지선다 for the others. */
 export const todayStart = (bundle: TodayBundleKind): Route => ({ type: 'today-quiz', bundle });
 
-/** `left` is how many cards are not answered yet today. */
-type Bundle = { kind: TodayBundleKind; total: number; left: number; done: boolean };
-
-/** The reviews in the first row; weak cards have their own. */
-const MAIN_REVIEWS = ['choice', 'list'] as const;
-
-const QUIZ_NAME: Record<TodayBundleKind, string> = { choice: '4지선다', list: '리스트 고르기', weak: '4지선다', new: '4지선다' };
-
-type ToneKind = keyof typeof todayTones.light;
-
 /** Decorative circles in the panel's top right corner. */
-function PanelShapes({ kind, tone }: { kind: ToneKind; tone: (typeof todayTones.light)[ToneKind] }) {
+function PanelShapes({ kind, tone }: { kind: TodayRowKey; tone: (typeof todayTones.light)[TodayRowKey] }) {
   return (
     <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.shapes}>
       <Svg width={128} height={128} viewBox="0 0 100 100">
@@ -57,18 +42,9 @@ function PanelShapes({ kind, tone }: { kind: ToneKind; tone: (typeof todayTones.
 }
 
 /** One row of the today tab: how many cards are left, and a button per quiz. */
-function TodayPanel({ title, kind, bundles, empty, nav }: {
-  title: string;
-  kind: ToneKind;
-  bundles: Bundle[];
-  /** Shown instead of the count when there is nothing to do. */
-  empty: string;
-  nav: Navigation;
-}) {
+function TodayPanel({ row, nav }: { row: TodayRow; nav: Navigation }) {
   const { dark } = useUI();
-  const total = bundles.reduce((sum, bundle) => sum + bundle.total, 0);
-  const left = bundles.reduce((sum, bundle) => sum + bundle.left, 0);
-  const done = total > 0 && bundles.every(bundle => bundle.done);
+  const { key: kind, title, total, left, done, status, bundles } = row;
   const tone = todayTones[dark ? 'dark' : 'light'][kind];
   return (
     <View style={[styles.panel, { backgroundColor: tone.bg }]}>
@@ -76,7 +52,7 @@ function TodayPanel({ title, kind, bundles, empty, nav }: {
       <View>
         <Text accessibilityRole="header" style={[styles.title, { color: tone.ink }]}>{title}</Text>
         {total === 0 ? (
-          <Text style={{ maxWidth: '75%', fontSize: 15, lineHeight: 24, color: tone.muted }}>{empty}</Text>
+          <Text style={{ maxWidth: '75%', fontSize: 15, lineHeight: 24, color: tone.muted }}>{status}</Text>
         ) : (
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 12 }}>
             {done ? (
@@ -91,7 +67,7 @@ function TodayPanel({ title, kind, bundles, empty, nav }: {
               </Text>
             )}
             <Text style={{ fontSize: 14, color: tone.muted }}>
-              {done ? `${total}장을 모두 풀었어요` : left < total ? `${total}장 중 ${total - left}장을 풀었어요` : '아직 시작하지 않았어요'}
+              {status}
             </Text>
           </View>
         )}
@@ -104,22 +80,21 @@ function TodayPanel({ title, kind, bundles, empty, nav }: {
       )}
       {bundles.length > 0 && (
         <View style={{ gap: 8 }}>
-          {bundles.map(({ kind: bundleKind, ...bundle }) => {
-            const action = bundle.done ? '다시 하기' : bundle.left < bundle.total ? '이어서 하기' : '시작';
-            const color = bundle.done ? tone.ink : tone.onButton;
+          {bundles.map(({ kind: bundleKind, label, action, done: bundleDone }) => {
+            const color = bundleDone ? tone.ink : tone.onButton;
             return (
               <Pressable
                 key={bundleKind}
                 accessibilityRole="button"
                 accessibilityLabel={`${TODAY_BUNDLE_LABEL[bundleKind]} ${action}`}
                 onPress={() => nav.go(todayStart(bundleKind))}
-                style={({ pressed }) => [styles.button, { backgroundColor: bundle.done ? tone.track : tone.button, opacity: pressed ? 0.85 : 1 }]}
+                style={({ pressed }) => [styles.button, { backgroundColor: bundleDone ? tone.track : tone.button, opacity: pressed ? 0.85 : 1 }]}
               >
                 <Text numberOfLines={1} style={{ flex: 1, fontSize: 16, fontWeight: '700', color }}>
-                  {QUIZ_NAME[bundleKind]} {bundle.done ? bundle.total : bundle.left}장
+                  {label}
                 </Text>
                 <Text style={{ fontSize: 16, fontWeight: '700', color }}>{action}</Text>
-                <Icon name={bundle.done ? 'rotate' : 'play'} size={18} color={color} />
+                <Icon name={bundleDone ? 'rotate' : 'play'} size={18} color={color} />
               </Pressable>
             );
           })}
@@ -134,20 +109,10 @@ export function TodayBundles({ nav }: { nav: Navigation }) {
   const { cards } = useActiveLibrary();
   const { picks } = useTodayPicks();
   if (!picks) return null;
-  const bundle = (kind: TodayBundleKind): Bundle => ({ kind, ...todayProgress(picks, kind, cards) });
-  const hasCards = ({ total }: Bundle) => total > 0;
   return (
     <>
       <ExamNotice picks={picks} cards={cards} nav={nav} />
-      <TodayPanel
-        title="오늘의 복습"
-        kind="review"
-        bundles={MAIN_REVIEWS.map(bundle).filter(hasCards)}
-        empty={cards.some(card => effectiveMemory(card) !== undefined) ? '오늘 복습할 카드가 없어요' : '퀴즈를 풀면 복습 일정이 생겨요'}
-        nav={nav}
-      />
-      <TodayPanel title={TODAY_BUNDLE_LABEL.weak} kind="weak" bundles={[bundle('weak')].filter(hasCards)} empty="오늘 복습할 약점 카드가 없어요" nav={nav} />
-      <TodayPanel title="오늘의 새 카드" kind="fresh" bundles={[bundle('new')].filter(hasCards)} empty={picks.rule?.sprintExam ? '시험 전까지는 복습에 집중해요' : '모든 카드를 한 번씩 풀었어요'} nav={nav} />
+      {todayRows(picks, cards).map(row => <TodayPanel key={row.key} row={row} nav={nav} />)}
     </>
   );
 }

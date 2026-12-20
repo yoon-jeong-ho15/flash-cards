@@ -1,4 +1,4 @@
-import { PROGRESS_FIELDS, progressFromStored, progressWriteFields, type RecordSyncWrites, type SyncWriteResult } from '@flashcards/types';
+import { PROGRESS_FIELDS, progressFromStored, progressWriteFields, type SyncWriteResult } from '@flashcards/types';
 import { digest, CryptoDigestAlgorithm, randomUUID } from 'expo-crypto';
 import { bounded, cardDataImages, replaceCardImage } from '@flashcards/shared';
 import { collection, deleteDoc, deleteField, doc, documentId, getDocsFromServer, query, updateDoc, where, writeBatch, type DocumentData } from 'firebase/firestore';

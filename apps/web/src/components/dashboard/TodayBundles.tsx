@@ -2,9 +2,10 @@ import React from 'react';
 import { Check, Play, RotateCcw } from 'lucide-react';
 import {
   TODAY_BUNDLE_LABEL,
-  effectiveMemory,
-  todayProgress,
+  todayRows,
   type TodayBundleKind,
+  type TodayRow,
+  type TodayRowKey,
   type ViewMode,
 } from '@flashcards/types';
 import { useTodayPicks } from '../../hooks/useTodayPicks';
@@ -16,22 +17,9 @@ import { cn } from '@/lib/utils';
 /** Every bundle starts straight in a quiz: 리스트 고르기 for `list`, 4지선다 for the others. */
 export const todayStart = (bundle: TodayBundleKind): ViewMode => ({ type: 'today-quiz', bundle });
 
-interface Bundle {
-  kind: TodayBundleKind;
-  total: number;
-  /** Cards not answered yet today. */
-  left: number;
-  done: boolean;
-}
-
-/** The reviews in the first row; weak cards have their own. */
-const MAIN_REVIEWS = ['choice', 'list'] as const;
-
-const QUIZ_NAME: Record<TodayBundleKind, string> = { choice: '4지선다', list: '리스트 고르기', weak: '4지선다', new: '4지선다' };
-
 /** The color blocks of the today tab: iris for reviews, pale iris for weak cards, apricot for new cards. */
 const TONES = {
-  hero: {
+  review: {
     panel: 'bg-hero text-hero-foreground',
     muted: 'text-hero-muted',
     track: 'bg-hero-track',
@@ -55,17 +43,16 @@ const TONES = {
     button: 'bg-fresh-button text-fresh-button-foreground focus-visible:outline-fresh-foreground',
     again: 'bg-fresh-track text-fresh-foreground focus-visible:outline-fresh-foreground',
   },
-} as const;
-type Tone = keyof typeof TONES;
+} as const satisfies Record<TodayRowKey, object>;
 
 /** Decorative circles in the panel's top right corner. */
-const PanelShapes: React.FC<{ tone: Tone }> = ({ tone }) => (
+const PanelShapes: React.FC<{ tone: TodayRowKey }> = ({ tone }) => (
   <svg
     viewBox="0 0 100 100"
     aria-hidden="true"
     className="pointer-events-none absolute right-0 top-0 w-32 sm:w-44 lg:w-52"
   >
-    {tone === 'hero' ? (
+    {tone === 'review' ? (
       <>
           <circle cx="75" cy="25" r="60" className="fill-hero-shape-1" />
           <circle cx="75" cy="25" r="36" className="fill-hero-shape-2" />
@@ -86,19 +73,13 @@ const PanelShapes: React.FC<{ tone: Tone }> = ({ tone }) => (
 );
 
 interface TodayPanelProps {
-  title: string;
-  tone: Tone;
-  bundles: Bundle[];
-  /** Shown instead of the count when there is nothing to do. */
-  empty: string;
+  row: TodayRow;
   onStart: (view: ViewMode) => void;
 }
 
 /** One row of the today tab: how many cards are left, and a button per quiz. */
-const TodayPanel: React.FC<TodayPanelProps> = ({ title, tone, bundles, empty, onStart }) => {
-  const total = bundles.reduce((sum, bundle) => sum + bundle.total, 0);
-  const left = bundles.reduce((sum, bundle) => sum + bundle.left, 0);
-  const done = total > 0 && bundles.every((bundle) => bundle.done);
+const TodayPanel: React.FC<TodayPanelProps> = ({ row, onStart }) => {
+  const { key: tone, title, total, left, done, status, bundles } = row;
   const { panel, muted, track, bar, button, again } = TONES[tone];
   return (
     <section
@@ -112,7 +93,7 @@ const TodayPanel: React.FC<TodayPanelProps> = ({ title, tone, bundles, empty, on
       <div className="relative flex flex-col gap-1">
         <h2 className="text-lg font-bold tracking-[-0.4px] sm:text-xl">{title}</h2>
         {total === 0 ? (
-          <p className={cn('max-w-[75%] break-keep text-[15px] leading-6', muted)}>{empty}</p>
+          <p className={cn('max-w-[75%] break-keep text-[15px] leading-6', muted)}>{status}</p>
         ) : (
           <div className="flex flex-wrap items-baseline gap-x-3">
             {done ? (
@@ -127,11 +108,7 @@ const TodayPanel: React.FC<TodayPanelProps> = ({ title, tone, bundles, empty, on
               </p>
             )}
             <p className={cn('text-sm sm:text-[15px]', muted)}>
-              {done
-                ? `${total}장을 모두 풀었어요`
-                : left < total
-                  ? `${total}장 중 ${total - left}장을 풀었어요`
-                  : '아직 시작하지 않았어요'}
+              {status}
             </p>
           </div>
         )}
@@ -153,9 +130,8 @@ const TodayPanel: React.FC<TodayPanelProps> = ({ title, tone, bundles, empty, on
       )}
       {bundles.length > 0 && (
         <div className="relative flex flex-col gap-2 sm:flex-row sm:gap-2.5 sm:self-end">
-          {bundles.map(({ kind, ...bundle }) => {
-            const action = bundle.done ? '다시 하기' : bundle.left < bundle.total ? '이어서 하기' : '시작';
-            const Icon = bundle.done ? RotateCcw : Play;
+          {bundles.map(({ kind, label, action, done: bundleDone }) => {
+            const Icon = bundleDone ? RotateCcw : Play;
             return (
               <button
                 key={kind}
@@ -164,11 +140,11 @@ const TodayPanel: React.FC<TodayPanelProps> = ({ title, tone, bundles, empty, on
                 aria-label={`${TODAY_BUNDLE_LABEL[kind]} ${action}`}
                 className={cn(
                   'flex min-h-11 items-center gap-3 rounded-2xl px-4 text-left text-base font-bold sm:min-h-[52px] sm:flex-1 sm:px-5 transition-[opacity,transform] hover:opacity-90 active:scale-[0.98]',
-                  bundle.done ? again : button
+                  bundleDone ? again : button
                 )}
               >
                 <span className="min-w-0 flex-1 truncate">
-                  {QUIZ_NAME[kind]} {bundle.done ? bundle.total : bundle.left}장
+                  {label}
                 </span>
                 <span className="flex shrink-0 items-center gap-2">
                   {action}
@@ -200,39 +176,12 @@ export const TodayBundles: React.FC<TodayBundlesProps> = ({ onStart, onOpenExamS
         {[0, 1, 2].map((i) => <Skeleton key={i} className="min-h-[160px] rounded-sheet" />)}
       </div>
     );
-  const bundle = (kind: TodayBundleKind): Bundle => ({ kind, ...todayProgress(picks, kind, cards) });
-  const hasCards = ({ total }: Bundle) => total > 0;
-
   return (
     <>
-    <ExamNotice picks={picks} cards={cards} onOpenSettings={onOpenExamSettings} />
-    <div className={grid}>
-      <TodayPanel
-        title="오늘의 복습"
-        tone="hero"
-        bundles={MAIN_REVIEWS.map(bundle).filter(hasCards)}
-        empty={
-          cards.some((card) => effectiveMemory(card) !== undefined)
-            ? '오늘 복습할 카드가 없어요'
-            : '퀴즈를 풀면 복습 일정이 생겨요'
-        }
-        onStart={onStart}
-      />
-      <TodayPanel
-        title={TODAY_BUNDLE_LABEL.weak}
-        tone="weak"
-        bundles={[bundle('weak')].filter(hasCards)}
-        empty="오늘 복습할 약점 카드가 없어요"
-        onStart={onStart}
-      />
-      <TodayPanel
-        title="오늘의 새 카드"
-        tone="fresh"
-        bundles={[bundle('new')].filter(hasCards)}
-        empty={picks.rule?.sprintExam ? '시험 전까지는 복습에 집중해요' : '모든 카드를 한 번씩 풀었어요'}
-        onStart={onStart}
-      />
-    </div>
+      <ExamNotice picks={picks} cards={cards} onOpenSettings={onOpenExamSettings} />
+      <div className={grid}>
+        {todayRows(picks, cards).map((row) => <TodayPanel key={row.key} row={row} onStart={onStart} />)}
+      </div>
     </>
   );
 };

@@ -1,6 +1,5 @@
 import React, { useDeferredValue, useEffect, useId, useMemo, useState } from 'react';
 import { Search, ArrowUpRight, X, FileText } from 'lucide-react';
-import { useFlashcardStore } from '../../store/useFlashcardStore';
 import { useActiveLibrary } from '../../hooks/useActiveLibrary';
 import { Modal } from './Modal';
 import { Input } from '@/components/ui/input';

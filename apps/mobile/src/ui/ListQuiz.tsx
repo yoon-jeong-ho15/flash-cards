@@ -3,7 +3,7 @@ import { Text } from './Typography';
 import * as Haptics from 'expo-haptics';
 import React, { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { isListAnswerCorrect, listAnswerCount } from "@flashcards/types";
+import { isListAnswerCorrect, listAnswerCount, type TodaySource } from "@flashcards/types";
 import { isListQuestionOutdated, listQuiz, plainText } from "@flashcards/shared";
 import { Attachment, Button, NoticeDialog } from "./kit";
 import { Icon } from "./Icon";
@@ -12,7 +12,7 @@ import { QuizCardEdit } from "./QuizCardEdit";
 import { QuizHeader } from "./QuizHeader";
 import { QuizResult } from "./QuizResult";
 import { useQuizSession } from "./useQuizSession";
-import { useQuizSource, type TodaySource } from "./useQuizSource";
+import { useQuizSource } from "./useQuizSource";
 
 /** "Pick every item" test: the card's front and how many items its back lists; pick them all among about fifteen. */
 export function ListQuiz({

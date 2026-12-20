@@ -103,6 +103,12 @@ export const DAILY_REVIEW_LIMIT = 50;
 export type TodayBundleKind = ReviewBundleKind | 'new';
 export const TODAY_BUNDLE_LABEL: Record<TodayBundleKind, string> = { ...REVIEW_BUNDLE_LABEL, new: '오늘의 새 카드' };
 
+/** The bundle a quiz screen runs on: the asked cards, in picked order. */
+export interface TodaySource {
+  bundle: TodayBundleKind;
+  ids: string[];
+}
+
 export interface ReviewPicks extends BundlePicks<TodayBundleKind> {
   /** Device-local 'YYYY-MM-DD' the bundles were picked for. */
   day: string;

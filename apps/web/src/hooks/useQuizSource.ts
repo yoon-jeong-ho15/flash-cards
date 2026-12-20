@@ -1,15 +1,11 @@
 import { useEffect, useMemo, useRef } from 'react';
-import { TODAY_BUNDLE_LABEL, bundlePool, type TodayBundleKind } from '@flashcards/types';
+import { TODAY_BUNDLE_LABEL, bundlePool, type TodaySource } from '@flashcards/types';
+import { folderCards } from '@flashcards/shared';
 import type { Card } from '../types';
-import { selectFolderCards, selectSetCards } from '../store/cardSelectors';
+import { selectSetCards } from '../store/cardSelectors';
 import { useFlashcardStore } from '../store/useFlashcardStore';
 
-/** Where a quiz screen takes its cards from: one set, a whole folder, or today's bundle (asked cards in picked order). */
-export interface TodaySource {
-  bundle: TodayBundleKind;
-  ids: string[];
-}
-
+/** Where a quiz screen takes its cards from: one set, a whole folder, or today's bundle. */
 export interface QuizSource {
   /** Undefined when the set or folder no longer exists. */
   title: string | undefined;
@@ -41,12 +37,12 @@ export function useQuizSource(
   const todayKey = today?.ids.join('\n');
   const onlyIds = useMemo(() => (todayKey === undefined ? undefined : todayKey.split('\n').filter(Boolean)), [todayKey]);
   const pool = useMemo(() => (onlyIds ? bundlePool(allCards, onlyIds) : noCards), [allCards, onlyIds]);
-  const folderCards = useMemo(
-    () => (folderId && !today ? selectFolderCards({ sets, cards: allCards }, folderId) : noCards),
+  const inFolder = useMemo(
+    () => (folderId && !today ? folderCards(allCards, sets, folderId) : noCards),
     [folderId, today, sets, allCards]
   );
   if (today) return { title, cards: pool, onlyIds, backLabel: '오늘로 돌아가기' };
-  if (folderId) return { title, cards: folderCards, onlyIds, backLabel: '폴더로 돌아가기' };
+  if (folderId) return { title, cards: inFolder, onlyIds, backLabel: '폴더로 돌아가기' };
   return { title, cards: setCards, onlyIds, backLabel: '세트로 돌아가기' };
 }
 

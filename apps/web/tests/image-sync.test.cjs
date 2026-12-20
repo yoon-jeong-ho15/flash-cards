@@ -13,7 +13,7 @@ const serviceModule = path.resolve(__dirname, '../src/services/flashcardService.
 const firebaseModule = path.resolve(__dirname, '../src/lib/firebase.ts');
 function fixture(upload, commit = async () => {}) {
   const h = createHarness({ commitChanges: commit }, new Map(), {
-    [storageModule]: { uploadDataImage: upload, extractAllFirebaseImageUrlsFromCard: () => [] },
+    [storageModule]: { uploadDataImage: upload },
   });
   h.navigator.onLine = false;
   h.storage.set('flashcards_account_v1:user:a', JSON.stringify(seed.snapshot()));

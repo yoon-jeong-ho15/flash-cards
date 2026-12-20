@@ -1,9 +1,9 @@
-import { selectSetCards, selectFolderCards } from '../store/cardSelectors';
+import { selectSetCards } from '../store/cardSelectors';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Card, CardSet, Folder } from '../types';
-import { recallLevel, shuffled } from '@flashcards/types';
+import { markAgain, reconcileSession, startSession, stepSession } from '@flashcards/types';
+import { folderCards, sortCards } from '@flashcards/shared';
 import { useFlashcardStore } from '../store/useFlashcardStore';
-import { sortCardsByOrder } from '../services/flashcardService';
 import { useStudyShortcuts } from './useStudyShortcuts';
 
 interface UseStudySessionOptions {
@@ -27,8 +27,6 @@ export interface StudySessionState {
   againCount: number;
   isFlipped: boolean;
   round: number;
-  isShake: boolean;
-  isCompleted: boolean;
   actionFeedback: StudyActionType;
   direction: number;
   stepCount: number;
@@ -42,11 +40,6 @@ export interface StudySessionState {
   handlePrevious: () => void;
   handleNext: () => void;
   handleAgain: () => void;
-  initSession: (
-    onlyNotRemembered?: boolean,
-    shouldShuffle?: boolean,
-    resetRound?: boolean
-  ) => void;
   handleRestartAgain: () => void;
   handleRestartAll: () => void;
   closeFinishModal: () => void;
@@ -73,7 +66,7 @@ export const useStudySession = ({
   const selectSourceCards = useCallback(
     (state: { cards: Card[]; sets: CardSet[] }) => {
       return folderId !== undefined
-        ? selectFolderCards(state, folderId)
+        ? folderCards(state.cards, state.sets, folderId)
         : selectSetCards(state, setId ?? '');
     },
     [setId, folderId]
@@ -85,25 +78,21 @@ export const useStudySession = ({
   const updateCard = useFlashcardStore((state) => state.updateCard);
   const deleteCard = useFlashcardStore((state) => state.deleteCard);
 
-  const [sessionCardIds, setSessionCardIds] = useState<string[]>([]);
-  // '다시 볼게요' 표시는 이번 세션 안에서만 쓰고 저장하지 않습니다.
-  const [againIds, setAgainIds] = useState<string[]>([]);
+  const [stored, setStored] = useState(() => startSession([]));
+  // 삭제된 카드를 빼고 지금 보던 카드의 위치를 맞춥니다.
+  const session = useMemo(() => reconcileSession(stored, setCards), [stored, setCards]);
+  const { index: currentIndex, flipped: isFlipped, round, again } = session;
+  const isFinishModalOpen = session.finished && session.ids.length > 0;
   const sessionCards = useMemo(() => {
     const byId = new Map(setCards.map((card) => [card.id, card]));
-    return sessionCardIds.map((id) => byId.get(id)).filter((card): card is Card => Boolean(card));
-  }, [sessionCardIds, setCards]);
-  const [currentIndex, setCurrentIndex] = useState<number>(0);
-  const [isFlipped, setIsFlipped] = useState<boolean>(false);
-  const [isCompleted, setIsCompleted] = useState<boolean>(false);
-  const [isFinishModalOpen, setIsFinishModalOpen] = useState<boolean>(false);
+    return session.ids.map((id) => byId.get(id)).filter((card): card is Card => Boolean(card));
+  }, [session.ids, setCards]);
   const [isEditModalOpen, setIsEditModalOpen] = useState<boolean>(false);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState<boolean>(false);
-  const [round, setRound] = useState<number>(1);
   const [actionFeedback, setActionFeedback] = useState<StudyActionType>(null);
   const [direction, setDirection] = useState<number>(0);
   const [stepCount, setStepCount] = useState<number>(0);
 
-  const lastRatingRef = useRef<string | null>(null);
   const feedbackTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const triggerFeedback = useCallback((type: StudyActionType) => {
@@ -122,43 +111,20 @@ export const useStudySession = ({
     };
   }, []);
 
-  const applySession = useCallback(
-    (targetCards: Card[], shouldShuffle: boolean, resetRound: boolean) => {
-      setSessionCardIds(
-        (shouldShuffle ? shuffled(targetCards) : targetCards).map((card) => card.id)
-      );
-      setAgainIds([]);
-      setCurrentIndex(0);
-      setIsFlipped(false);
-      setIsCompleted(false);
-      setIsFinishModalOpen(false);
+  const start = useCallback(
+    (onlyNotRemembered: boolean, nextRound = 1, onlyIds?: string[]) => {
+      const latest = sortCards(selectSourceCards(useFlashcardStore.getState()));
+      setStored(startSession(latest, shuffle, onlyNotRemembered, nextRound, onlyIds));
       setDirection(0);
       setActionFeedback(null);
       setStepCount(0);
-      lastRatingRef.current = null;
-      if (resetRound) {
-        setRound(1);
-      }
     },
-    []
+    [selectSourceCards, shuffle]
   );
 
-  // 세트 학습의 onlyDifficult는 '잘 기억함'이 아닌 카드만 고르고, 없으면 전체로 시작합니다. 폴더 학습은 항상 전체입니다.
-  const initSession = useCallback(
-    (onlyNotRemembered = notRememberedOnly, shouldShuffle = shuffle, resetRound = false) => {
-      const storeCards = sortCardsByOrder(selectSourceCards(useFlashcardStore.getState()));
-      const now = Date.now();
-      let targetCards = storeCards;
-      if (onlyNotRemembered && folderId === undefined) {
-        const notRemembered = storeCards.filter(
-          (card) => recallLevel(card, now) !== 'remembered'
-        );
-        if (notRemembered.length > 0) targetCards = notRemembered;
-      }
-      applySession(targetCards, shouldShuffle, resetRound);
-    },
-    [folderId, notRememberedOnly, selectSourceCards, shuffle, applySession]
-  );
+  useEffect(() => {
+    setStored((previous) => reconcileSession(previous, setCards));
+  }, [setCards]);
 
   // 세션 진입 시 (또는 세트/모드 변경 시) 1회만 초기화하여 학습 중 store 변경으로 인한 리셋 방지
   const lastInitParamsRef = useRef<string>('');
@@ -167,76 +133,62 @@ export const useStudySession = ({
     const currentParamKey = JSON.stringify([setId, folderId, shuffle, notRememberedOnly]);
     if (setCards.length > 0 && lastInitParamsRef.current !== currentParamKey) {
       lastInitParamsRef.current = currentParamKey;
-      initSession(notRememberedOnly, shuffle, true);
+      // 폴더 학습은 항상 전체 카드입니다. '잘 기억함'이 아닌 카드가 없으면 세트도 전체로 시작합니다.
+      start(notRememberedOnly && folderId === undefined);
     }
-  }, [setId, folderId, shuffle, notRememberedOnly, setCards.length, initSession]);
-
-  useEffect(() => {
-    setCurrentIndex((index) => Math.min(index, Math.max(0, sessionCards.length - 1)));
-  }, [sessionCards.length]);
+  }, [setId, folderId, shuffle, notRememberedOnly, setCards.length, start]);
 
   // 카드 뒤집기
   const handleFlip = useCallback(() => {
-    setIsFlipped((prev) => !prev);
+    setStored((previous) => ({ ...previous, flipped: !previous.flipped }));
   }, []);
 
   // "이전 카드" (왼쪽 화살표)
   const handlePrevious = useCallback(() => {
     if (currentIndex <= 0) return;
-    setCurrentIndex((prev) => prev - 1);
-    setIsFlipped(false);
+    setStored((previous) => stepSession(previous, -1));
     setDirection(1); // 이전 방향 애니메이션
     setStepCount((c) => c + 1);
   }, [currentIndex]);
 
-  // "다음 카드" (오른쪽 화살표) - 마지막 카드일 경우 재학습/종료 모달 호출
-  const handleNext = useCallback(() => {
-    if (sessionCards.length === 0) return;
-    if (currentIndex >= sessionCards.length - 1) {
-      setIsFinishModalOpen(true);
-      return;
-    }
-    setCurrentIndex((prev) => prev + 1);
-    setIsFlipped(false);
+  const isLastCard = sessionCards.length > 0 && currentIndex >= sessionCards.length - 1;
+  const animateNext = useCallback(() => {
+    if (isLastCard) return;
     setDirection(-1); // 다음 방향 애니메이션
     setStepCount((c) => c + 1);
-  }, [currentIndex, sessionCards.length]);
+  }, [isLastCard]);
+
+  // "다음 카드" (오른쪽 화살표) - 마지막 카드에서는 학습 결과를 보여 줍니다.
+  const handleNext = useCallback(() => {
+    if (sessionCards.length === 0) return;
+    setStored((previous) => stepSession(previous, 1));
+    animateNext();
+  }, [sessionCards.length, animateNext]);
 
   // '다시 볼게요': 이번 라운드의 다시 볼 카드로 표시하고 다음으로 넘깁니다. 저장하지 않습니다.
+  const currentId = session.ids[currentIndex];
   const handleAgain = useCallback(() => {
-    const card = sessionCards[currentIndex];
-    const key = `${card?.id}:${stepCount}`;
-    if (!card || isFinishModalOpen || lastRatingRef.current === key) return;
-    lastRatingRef.current = key;
-    setAgainIds((ids) => (ids.includes(card.id) ? ids : [...ids, card.id]));
+    if (!currentId || isFinishModalOpen) return;
+    // 같은 카드에서 두 번 눌려도 다음 카드를 건너뛰지 않습니다.
+    setStored((previous) =>
+      !previous.finished && previous.ids[previous.index] === currentId ? markAgain(previous, currentId) : previous
+    );
     triggerFeedback('again');
-    handleNext();
-  }, [sessionCards, currentIndex, stepCount, isFinishModalOpen, triggerFeedback, handleNext]);
+    animateNext();
+  }, [currentId, isFinishModalOpen, triggerFeedback, animateNext]);
 
   // 다시 볼 카드만으로 다음 라운드를 시작합니다.
-  const handleRestartAgain = useCallback(() => {
-    const marked = new Set(againIds);
-    const storeCards = sortCardsByOrder(selectSourceCards(useFlashcardStore.getState()));
-    applySession(
-      storeCards.filter((card) => marked.has(card.id)),
-      shuffle,
-      false
-    );
-    setRound((r) => r + 1);
-  }, [againIds, selectSourceCards, shuffle, applySession]);
+  const handleRestartAgain = useCallback(() => start(false, round + 1, again), [start, round, again]);
 
-  // 전체 카드 다시 학습 (모달에서 전체 재학습 선택 시)
-  const handleRestartAll = useCallback(() => {
-    initSession(false, shuffle, true);
-  }, [initSession, shuffle]);
+  // 전체 카드 다시 학습
+  const handleRestartAll = useCallback(() => start(false), [start]);
 
   const closeFinishModal = useCallback(() => {
-    lastRatingRef.current = null;
-    setIsFinishModalOpen(false);
+    setStored((previous) => ({ ...previous, finished: false }));
   }, []);
 
   const openFinishModal = useCallback(() => {
-    setIsFinishModalOpen(true);
+    setStored((previous) => ({ ...previous, finished: true }));
   }, []);
 
   const openEditModal = useCallback(() => {
@@ -255,10 +207,7 @@ export const useStudySession = ({
     setIsDeleteModalOpen(false);
   }, []);
 
-  const currentCard =
-    sessionCards.length > 0 && currentIndex < sessionCards.length
-      ? sessionCards[currentIndex]
-      : null;
+  const currentCard = sessionCards[currentIndex] ?? null;
 
   // 카드 내용 즉석 수정 핸들러
   const handleUpdateCurrentCard = useCallback(
@@ -277,26 +226,11 @@ export const useStudySession = ({
   const handleDeleteCurrentCard = useCallback(async () => {
     if (!currentCard) return;
 
-    const cardIdToDelete = currentCard.id;
-
-    // 1. 스토어에서 카드 삭제
-    try { await deleteCard(cardIdToDelete); } catch { return; }
-
-    // 2. 세션 카드 목록에서 제거
-    setSessionCardIds((prev) => prev.filter((id) => id !== cardIdToDelete));
-
-    // 3. 인덱스 보정
-    setCurrentIndex((prevIndex) => {
-      const nextLength = sessionCards.length - 1;
-      if (nextLength <= 0) return 0;
-      if (prevIndex >= nextLength) return Math.max(0, nextLength - 1);
-      return prevIndex;
-    });
-
-    setIsFlipped(false);
+    // 스토어에서 지우면 세션 목록과 위치는 reconcileSession이 맞춥니다.
+    try { await deleteCard(currentCard.id); } catch { return; }
     closeDeleteModal();
     closeEditModal();
-  }, [currentCard, deleteCard, sessionCards.length, closeDeleteModal, closeEditModal]);
+  }, [currentCard, deleteCard, closeDeleteModal, closeEditModal]);
 
   useStudyShortcuts({
     isFinishModalOpen,
@@ -313,13 +247,9 @@ export const useStudySession = ({
     onExit,
   });
 
-  const againCount = useMemo(
-    () => sessionCards.filter((card) => againIds.includes(card.id)).length,
-    [sessionCards, againIds]
-  );
+  const againCount = again.length;
   const sessionCardCount = sessionCards.length;
   const canGoPrevious = currentIndex > 0;
-  const isLastCard = sessionCards.length > 0 && currentIndex >= sessionCards.length - 1;
 
   return {
     set: cardSet,
@@ -332,8 +262,6 @@ export const useStudySession = ({
     againCount,
     isFlipped,
     round,
-    isShake: false,
-    isCompleted,
     actionFeedback,
     direction,
     stepCount,
@@ -347,7 +275,6 @@ export const useStudySession = ({
     handlePrevious,
     handleNext,
     handleAgain,
-    initSession,
     handleRestartAgain,
     handleRestartAll,
     closeFinishModal,

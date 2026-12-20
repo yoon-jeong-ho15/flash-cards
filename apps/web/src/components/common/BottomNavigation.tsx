@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Home, Layers, UserRound, Plus, X, Folder } from 'lucide-react';
 import type { ViewMode } from '../../types';
 import { useFlashcardStore } from '../../store/useFlashcardStore';

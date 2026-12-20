@@ -1,7 +1,8 @@
 import { CollectionLayoutToggle } from '../common/CollectionLayoutToggle';
 import { useCollectionLayout } from '../../hooks/useCollectionLayout';
 import { useSetSortPreference } from '../../hooks/useSetSortPreference';
-import { indexCards, selectFolderCards } from '../../store/cardSelectors';
+import { indexCards } from '../../store/cardSelectors';
+import { folderCards } from '@flashcards/shared';
 import React, { useState, useMemo } from 'react';
 import { useFlashcardStore } from '../../store/useFlashcardStore';
 import { FolderModal } from './FolderModal';
@@ -55,9 +56,9 @@ export const FolderDetailView: React.FC<FolderDetailViewProps> = ({
     () => sets.filter((s) => s.folderId === folderId),
     [sets, folderId]
   );
-  const folderCards = useMemo(() => selectFolderCards({ sets, cards }, folderId), [sets, cards, folderId]);
-  const folderCardsCount = folderCards.length;
-  const quizModes = useMemo(() => availableQuizModes(folderCards), [folderCards]);
+  const ownCards = useMemo(() => folderCards(cards, sets, folderId), [sets, cards, folderId]);
+  const folderCardsCount = ownCards.length;
+  const quizModes = useMemo(() => availableQuizModes(ownCards), [ownCards]);
   const [choosingQuiz, setChoosingQuiz] = useState(false);
 
   const [sortBy, handleSortChange] = useSetSortPreference('flashcard_folder_set_sort');
@@ -233,7 +234,6 @@ export const FolderDetailView: React.FC<FolderDetailViewProps> = ({
       ) : (
         <div className={collectionClassName}>
           {sortedSets.map((cardSet) => {
-            const own = cardIndex.get(cardSet.id) || [];
             return (
               <SetCard
                 key={cardSet.id}

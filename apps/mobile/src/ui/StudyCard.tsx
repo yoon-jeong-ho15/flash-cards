@@ -21,7 +21,7 @@ import type { Card } from "../core/types";
 import { RichText } from "../editor/RichText";
 import { Icon } from "./Icon";
 import { Attachment, useImage } from "./kit";
-import { radius, surfaceBorder, useThemedStyles, useUI, type Palette } from "./theme";
+import { surfaceBorder, useThemedStyles, useUI, type Palette } from "./theme";
 import { Text } from "./Typography";
 import { useSwipeMotion } from "./useSwipeMotion";
 

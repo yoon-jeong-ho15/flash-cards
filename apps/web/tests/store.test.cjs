@@ -348,7 +348,6 @@ function createMultiAccountCloudHarness(beforeBatch = async () => {}) {
     [path.resolve(__dirname, '../src/lib/firebase.ts')]: { db: {}, auth, isFirebaseConfigured: true },
     [path.resolve(__dirname, '../src/services/storageService.ts')]: {
       uploadDataImage: async () => { throw Error('unexpected upload'); },
-      extractAllFirebaseImageUrlsFromCard: () => [],
       deleteImagesByUrls: async () => {},
     },
     'firebase/firestore': firestore,

@@ -2,8 +2,7 @@ import { selectSetCards } from '../store/cardSelectors';
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { useFlashcardStore } from '../store/useFlashcardStore';
 import { CardFormItem } from '../components/set/SetCardEditorItem';
-import { sortCardsByOrder } from '../services/flashcardService';
-import { isCardEmpty } from '@flashcards/shared';
+import { isCardEmpty, sortCards } from '@flashcards/shared';
 import { showAlert } from '../lib/dialog';
 import {
   SetDraftData,
@@ -15,7 +14,6 @@ import {
 interface UseSetEditorOptions {
   setId?: string;
   initialFolderId?: string;
-  focusCardId?: string;
   onSaved: (savedSetId: string) => void;
 }
 
@@ -87,7 +85,6 @@ const createEmptyCardItem = (): CardFormItem => ({
 export const useSetEditor = ({
   setId,
   initialFolderId,
-  focusCardId,
   onSaved,
 }: UseSetEditorOptions) => {
   const sets = useFlashcardStore((state) => state.sets);
@@ -119,7 +116,7 @@ export const useSetEditor = ({
   });
   const [cardItems, setCardItems] = useState<CardFormItem[]>(() => {
     if (setId) {
-      const existingCards = sortCardsByOrder(cards.filter((c) => c.setId === setId));
+      const existingCards = sortCards(cards.filter((c) => c.setId === setId));
       if (existingCards.length > 0) {
         return existingCards.map((c) => ({
           id: c.id,
@@ -160,7 +157,7 @@ export const useSetEditor = ({
           origTitle = existingSet.title;
           origDesc = existingSet.description || '';
           origFolderId = existingSet.folderId || null;
-          origCards = sortCardsByOrder(cards.filter((c) => c.setId === setId)).map((c) => ({
+          origCards = sortCards(cards.filter((c) => c.setId === setId)).map((c) => ({
             id: c.id,
             order: c.order,
             termRichText: c.termRichText,
@@ -275,7 +272,7 @@ export const useSetEditor = ({
     setTitle(cardSet.title);
     setDescription(cardSet.description || '');
     setSelectedFolderId(cardSet.folderId || null);
-    setCardItems(sortCardsByOrder(cards.filter((c) => c.setId === setId)));
+    setCardItems(sortCards(cards.filter((c) => c.setId === setId)));
     setBaseline(fingerprint);
   }, [sets, cards, setId, fingerprint]);
 
@@ -509,7 +506,6 @@ export const useSetEditor = ({
     errors,
     setErrors,
     handleAddCard,
-    handleInsertCard,
     handleInsertCardAfter,
     handleRemoveCard,
     handleDuplicateCard,

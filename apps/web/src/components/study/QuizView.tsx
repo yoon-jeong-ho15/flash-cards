@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react';
 import { ArrowRight, Check, Layers, X } from 'lucide-react';
-import { useQuizSource, type TodaySource } from '../../hooks/useQuizSource';
+import { useQuizSource } from '../../hooks/useQuizSource';
 import { useQuizSession } from '../../hooks/useQuizSession';
 import { RichTextViewer } from '../editor/RichTextViewer';
 import { ImageWithSkeleton } from '../common/ImageWithSkeleton';
@@ -11,6 +11,7 @@ import { QuizCardEdit } from './QuizCardEdit';
 import { QuizHeader } from './QuizHeader';
 import { QuizResult } from './QuizResult';
 import { choiceQuiz, plainText } from '@flashcards/shared';
+import type { TodaySource } from '@flashcards/types';
 import { cn } from '@/lib/utils';
 
 interface QuizViewProps {

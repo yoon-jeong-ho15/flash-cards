@@ -1,6 +1,7 @@
 import {
   PROGRESS_FIELDS, progressFromStored, progressWriteFields, type RecordSyncWrites, type SyncWriteResult,
 } from '@flashcards/types';
+import { sortCards } from '@flashcards/shared';
 import {
   collection,
   deleteField,
@@ -48,20 +49,6 @@ async function writeExisting(name: string, id: string, userId: string, active: (
     if (!owned.empty) throw error;
     return false;
   }
-}
-
-/**
- * 카드를 order 속성(오름차순)으로 정렬하고, 없는 경우 ID(생성시간) 오름차순으로 정렬합니다.
- */
-export function sortCardsByOrder(cards: Card[]): Card[] {
-  return [...cards].sort((a, b) => {
-    if (a.order !== undefined && b.order !== undefined) {
-      return a.order - b.order;
-    }
-    if (a.order !== undefined) return -1;
-    if (b.order !== undefined) return 1;
-    return a.id.localeCompare(b.id);
-  });
 }
 
 function readCard(id: string, data: DocumentData, userId: string): Card {
@@ -255,44 +242,15 @@ export const flashcardService = {
         })
         .sort((a, b) => b.updatedAt - a.updatedAt);
 
-      const rawCards = cardsSnap.docs.map(d => readCard(d.id, d.data(), userId));
-
-      // 1. 현재 존재하는 유효 세트 ID 목록 확인
-      const validSetIds = new Set(sets.map((s) => s.id));
-      const validRawCards: Card[] = [];
-      const orphanCardIds: string[] = [];
-
-      rawCards.forEach((c) => {
-        if (validSetIds.has(c.setId)) {
-          validRawCards.push(c);
-        } else {
-          orphanCardIds.push(c.id);
-        }
-      });
-
-      // 3. 유효 세트의 카드들만 세트별로 묶어서 정렬하고, order가 없는 카드는 index를 부여
-      const cardsBySet = new Map<string, Card[]>();
-      validRawCards.forEach((c) => {
-        const list = cardsBySet.get(c.setId) || [];
-        list.push(c);
-        cardsBySet.set(c.setId, list);
-      });
-
-      const cards: Card[] = [];
-      const cardsToMigrate: Card[] = [];
-
-      cardsBySet.forEach((setCardsList) => {
-        const sorted = sortCardsByOrder(setCardsList);
-        sorted.forEach((card, index) => {
-          if (card.order === undefined) {
-            const updatedCard = { ...card, order: index };
-            cards.push(updatedCard);
-            cardsToMigrate.push(updatedCard);
-          } else {
-            cards.push(card);
-          }
-        });
-      });
+      // Cards of deleted sets are left out; a card saved without an order gets its position in the set.
+      const cardsBySet = new Map<string, Card[]>(sets.map((s) => [s.id, []]));
+      for (const d of cardsSnap.docs) {
+        const card = readCard(d.id, d.data(), userId);
+        cardsBySet.get(card.setId)?.push(card);
+      }
+      const cards = [...cardsBySet.values()].flatMap((list) =>
+        sortCards(list).map((card, index) => (card.order === undefined ? { ...card, order: index } : card))
+      );
 
       return { folders, sets, cards };
     } catch (err) {

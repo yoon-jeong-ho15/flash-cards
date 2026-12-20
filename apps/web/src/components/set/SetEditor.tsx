@@ -51,7 +51,6 @@ export const SetEditor: React.FC<SetEditorProps> = ({
     errors,
     setErrors,
     handleAddCard,
-    handleInsertCard,
     handleInsertCardAfter,
     handleRemoveCard,
     handleDuplicateCard,
@@ -68,7 +67,7 @@ export const SetEditor: React.FC<SetEditorProps> = ({
     handleDiscardDraft,
     clearDraft,
     saveDraftNow,
-  } = useSetEditor({ setId, initialFolderId, focusCardId, onSaved });
+  } = useSetEditor({ setId, initialFolderId, onSaved });
 
   // 좌측 카드 목차에서 선택된 인덱스 및 활성 카드 상태
   const [activeCardId, setActiveCardId] = useState<string | undefined>(focusCardId);

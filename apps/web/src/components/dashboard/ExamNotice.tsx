@@ -4,9 +4,7 @@ import {
   SLOW_ASK_PAUSE_DAYS,
   SLOW_NEW_CARDS,
   addDays,
-  effectiveMemory,
-  examNotice,
-  reviewBacklog,
+  todayExamNotice,
   type Card,
   type ExamPlan,
   type ReviewPicks,
@@ -24,16 +22,7 @@ interface ExamNoticeProps {
 /** The exam countdown above today's bundles, and the offer of fewer new cards when reviews pile up. */
 export const ExamNotice: React.FC<ExamNoticeProps> = ({ picks, cards, onOpenSettings }) => {
   const { plan, update } = useExamPlan();
-  const counts = useMemo(() => {
-    const today = new Set(picks.bundles.new);
-    const unseen = cards.filter((card) => !effectiveMemory(card));
-    return {
-      newLeft: unseen.length,
-      newToday: unseen.filter((card) => today.has(card.id)).length,
-      backlog: reviewBacklog(cards, picks),
-    };
-  }, [cards, picks]);
-  const { line, note, askSlow } = examNotice({ plan, day: picks.day, rule: picks.rule, ...counts });
+  const { line, note, askSlow, backlog } = useMemo(() => todayExamNotice(plan, picks, cards), [plan, picks, cards]);
 
   const save = (patch: Partial<ExamPlan>) => {
     if (!update(patch)) void showAlert('브라우저 저장 공간을 확인해 주세요.', { title: '저장하지 못했어요' });
@@ -54,7 +43,7 @@ export const ExamNotice: React.FC<ExamNoticeProps> = ({ picks, cards, onOpenSett
       {askSlow && (
         <section aria-label="밀린 복습 안내" className="surface flex flex-col gap-3 p-4">
           <div className="flex flex-col gap-0.5">
-            <p className="text-[15px] font-semibold">밀린 복습이 {counts.backlog}장이에요</p>
+            <p className="text-[15px] font-semibold">밀린 복습이 {backlog}장이에요</p>
             <p className="text-[13px] leading-5 text-muted-foreground">새 카드를 잠시 {SLOW_NEW_CARDS}장으로 줄일까요?</p>
           </div>
           <div className="grid grid-cols-2 gap-2 sm:flex">

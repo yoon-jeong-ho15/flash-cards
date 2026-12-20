@@ -89,55 +89,5 @@ export async function uploadCardImage(file: File, userId?: string): Promise<stri
   }
 }
 
-/**
- * 주어진 URL이 Firebase Storage에서 호스팅되는 URL인지 판별합니다.
- * (외부 이미지나 base64는 삭제 대상에서 제외하기 위함)
- */
-export function isFirebaseStorageUrl(url: string): boolean {
-  if (!url || typeof url !== 'string') return false;
-  return url.includes('firebasestorage.googleapis.com') || url.includes('/v0/b/');
-}
-
 // Files can be shared by duplicated cards and drafts on other devices. The web client
 // intentionally retains detached assets. Permanent cleanup requires server-side reference checks.
-
-/**
- * HTML 문자열에서 모든 <img src="..."> URL을 추출합니다.
- */
-export function extractImageUrlsFromHtml(html?: string | null): string[] {
-  if (!html) return [];
-  const matches = html.matchAll(/<img[^>]+src=["']([^"']+)["']/gi);
-  const urls: string[] = [];
-  for (const match of matches) {
-    if (match[1]) {
-      urls.push(match[1]);
-    }
-  }
-  return urls;
-}
-
-/**
- * 카드 객체 또는 HTML들로부터 사용 중인 모든 Firebase Storage 이미지 URL을 추출합니다.
- */
-export function extractAllFirebaseImageUrlsFromCard(card: {
-  termRichText?: string;
-  definitionRichText?: string;
-  frontImageUrl?: string;
-  backImageUrl?: string;
-  imageUrl?: string;
-}): string[] {
-  const urls: string[] = [];
-
-  // 앞면/뒷면 HTML 본문 내 이미지 추출
-  urls.push(...extractImageUrlsFromHtml(card.termRichText));
-  urls.push(...extractImageUrlsFromHtml(card.definitionRichText));
-
-  // 별도 이미지 첨부 필드 추출
-  if (card.frontImageUrl) urls.push(card.frontImageUrl);
-  if (card.backImageUrl) urls.push(card.backImageUrl);
-  if (card.imageUrl) urls.push(card.imageUrl);
-
-  // Firebase Storage URL만 필터링 및 중복 제거
-  return Array.from(new Set(urls.filter(isFirebaseStorageUrl)));
-}
-
