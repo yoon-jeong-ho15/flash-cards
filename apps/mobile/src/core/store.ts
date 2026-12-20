@@ -375,8 +375,9 @@ export class FlashcardStore {
                     const id = `card-${this.uuid()}`;
                     const original = cards.find(card => card.id === operation.id);
                     cards = cards.map(card => card.id === operation.id ? { ...card, id, contentVersion: undefined } : card);
-                    // The copy is a new document: it carries the local score.
-                    outbox[`cards:${id}`] = { ...current, id, contentRevision: current.revision, writeState: 'unsent',
+                    // The copy is a new document: it carries the local score, and has none to clear.
+                    const { progressChanged: _cleared, ...edit } = current;
+                    outbox[`cards:${id}`] = { ...edit, id, contentRevision: current.revision, writeState: 'unsent',
                       ...(original && hasProgress(original) ? { progressChanged: true as const } : {}) };
                   }
                   delete outbox[key];

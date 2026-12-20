@@ -108,16 +108,6 @@ function mobileQueue(outbox) {
       contentIsLatest: item.kind === 'cards' && !item.learnedOnly && (item.contentRevision ?? item.revision) === item.revision }]));
 }
 
-/**
- * Two answers the sides are known to keep differently. Neither loses a card, so they are not given here.
- * - A conflict for a card deleted meanwhile: mobile marks the delete `existing`, web leaves it `attempted`.
- * - A missing card kept as a copy after a progress reset: only mobile keeps `progressChanged` on the copy.
- */
-function knownDifference(outcome, queued, card) {
-  if (outcome === 'conflict') return Boolean(queued?.deleted);
-  return outcome === 'missing' && Boolean(queued?.progressChanged) && !card?.memory;
-}
-
 /** Plays one seed on one side. IDs differ between the sides, so the log names things by label. */
 async function play(createSide, seedValue) {
   const rng = random(seedValue);
@@ -203,15 +193,6 @@ async function play(createSide, seedValue) {
         results.push({ key, outcome: 'conflict', serverCard: { ...card, definitionRichText: `server-${version}`, contentVersion: version } });
       } else if (roll < 8 && sentCards.get(id).contentVersion) results.push({ key, outcome: 'missing' });
       else { failed = true; results.push({ key, outcome: 'not-sent' }); }
-    }
-    const current = side.queue();
-    for (const result of results) {
-      const { key, outcome } = result;
-      const card = side.data().cards.find(({ id }) => key === `cards:${id}`);
-      if (!queue[key].deleted && knownDifference(outcome, current[key], card)) {
-        failed = true;
-        result.outcome = 'not-sent';
-      }
     }
     const middle = rng.int(results.length + 1);
     await record(results.slice(0, middle));

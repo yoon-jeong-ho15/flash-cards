@@ -238,7 +238,8 @@ export function applyWriteResults(latest: AccountSnapshot, sent: AccountSnapshot
           delete writeStates[key];
         } else if (field === 'cardIds' && sameVersion && refreshCards.has(id)) {
           refreshImages.add(id);
-        } else if (field === upserts && outcome === 'written' && pending[deletes].includes(id)) {
+        } else if (field === upserts && outcome !== 'missing' && pending[deletes].includes(id)) {
+          // Deleted here during the write. A written or conflicting document is on the server.
           writeStates[key] = 'existing';
         } else if (
           field === 'cardIds' &&
