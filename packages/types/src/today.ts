@@ -1,6 +1,14 @@
-import { localDay } from './day.ts';
-import { DAILY_NEW_CARDS } from './examPlan.ts';
-import { effectiveMemory } from './memory.ts';
+import { addDays, dayTime, localDay } from './day.ts';
+import {
+  BACKLOG_RESUME,
+  DAILY_NEW_CARDS,
+  SLOW_NEW_CARDS,
+  isPickRule,
+  isSprint,
+  type ExamPlan,
+  type PickRule,
+} from './examPlan.ts';
+import { effectiveMemory, recallProbability } from './memory.ts';
 import type { Card, CardMemory } from './models.ts';
 
 /** The shape shared by today's picks of any bundle kind. */
@@ -102,6 +110,8 @@ export interface ReviewPicks extends BundlePicks<TodayBundleKind> {
   bundles: Record<Exclude<ReviewBundleKind, 'weak'>, string[]> & { new?: string[]; weak?: string[] };
   /** Bundles finished today. */
   done: TodayBundleKind[];
+  /** How the day was picked; missing in picks saved before exam plans, which were normal days. */
+  rule?: PickRule;
 }
 
 export const isReviewBundleKind = (value: unknown): value is ReviewBundleKind =>
@@ -114,11 +124,37 @@ const isIdList = (value: unknown): value is string[] =>
 /** True for a well-formed saved pick; picks of the old bundle kinds fail. */
 export function isReviewPicks(value: unknown): value is ReviewPicks {
   if (!value || typeof value !== 'object') return false;
-  const { day, bundles, done } = value as Partial<ReviewPicks>;
+  const { day, bundles, done, rule } = value as Partial<ReviewPicks>;
   return typeof day === 'string' &&
     !!bundles && typeof bundles === 'object' && isIdList(bundles.choice) && isIdList(bundles.list) &&
     [bundles.new, bundles.weak].every((ids) => ids === undefined || isIdList(ids)) &&
-    Array.isArray(done) && done.every(isTodayBundleKind);
+    Array.isArray(done) && done.every(isTodayBundleKind) &&
+    (rule === undefined || isPickRule(rule));
+}
+
+const endOfDay = (day: string): number => dayTime(addDays(day, 1));
+
+const isWeak = (memory: CardMemory): boolean =>
+  memory.lapses >= WEAK_MIN_LAPSES && memory.stability < LIST_REVIEW_MIN_STABILITY;
+
+/** Sorts cards into review bundles in the given order: the first `limit` cards whose bundle is in `only`. */
+function fillReviewBundles(
+  ordered: { card: Card; memory: CardMemory }[],
+  hasListItems: (card: Card) => boolean,
+  only: readonly ReviewBundleKind[],
+  limit: number
+): Record<ReviewBundleKind, string[]> {
+  const result: Record<ReviewBundleKind, string[]> = { choice: [], list: [], weak: [] };
+  let left = limit;
+  for (const { card, memory } of ordered) {
+    if (left <= 0) break;
+    const kind: ReviewBundleKind =
+      isWeak(memory) ? 'weak' : memory.stability >= LIST_REVIEW_MIN_STABILITY && hasListItems(card) ? 'list' : 'choice';
+    if (!only.includes(kind)) continue;
+    result[kind].push(card.id);
+    left--;
+  }
+  return result;
 }
 
 /**
@@ -135,27 +171,54 @@ export function pickReviewBundles(
   exclude: Set<string> = new Set(),
   limit: number = DAILY_REVIEW_LIMIT
 ): Record<ReviewBundleKind, string[]> {
-  const today = new Date(now);
-  const endOfToday = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1).getTime();
+  const end = endOfDay(localDay(now));
   const due: { card: Card; memory: CardMemory; weak: boolean }[] = [];
   for (const card of cards) {
     if (exclude.has(card.id)) continue;
     const memory = effectiveMemory(card);
-    if (!memory || memory.due >= endOfToday) continue;
-    due.push({ card, memory, weak: memory.lapses >= WEAK_MIN_LAPSES && memory.stability < LIST_REVIEW_MIN_STABILITY });
+    if (!memory || memory.due >= end) continue;
+    due.push({ card, memory, weak: isWeak(memory) });
   }
   due.sort((a, b) => Number(b.weak) - Number(a.weak) || a.memory.due - b.memory.due || byId(a.card, b.card));
-  const result: Record<ReviewBundleKind, string[]> = { choice: [], list: [], weak: [] };
-  let left = limit;
-  for (const { card, memory, weak } of due) {
-    if (left <= 0) break;
-    const kind: ReviewBundleKind =
-      weak ? 'weak' : memory.stability >= LIST_REVIEW_MIN_STABILITY && hasListItems(card) ? 'list' : 'choice';
-    if (!only.includes(kind)) continue;
-    result[kind].push(card.id);
-    left--;
+  return fillReviewBundles(due, hasListItems, only, limit);
+}
+
+/** The hour (device-local) of the exam day that a sprint predicts recall for. */
+const EXAM_HOUR = 9;
+
+/**
+ * Picks the cards least likely to be recalled at the exam, whether or not they are due.
+ * Cards without memory and cards already answered today are left out.
+ */
+export function pickSprintBundles(
+  cards: Card[],
+  hasListItems: (card: Card) => boolean,
+  now: number,
+  examDate: string,
+  only: readonly ReviewBundleKind[] = REVIEW_BUNDLES,
+  exclude: Set<string> = new Set(),
+  limit: number = DAILY_REVIEW_LIMIT
+): Record<ReviewBundleKind, string[]> {
+  const today = localDay(now);
+  const exam = Math.max(now, dayTime(examDate, EXAM_HOUR));
+  const candidates: { card: Card; memory: CardMemory; recall: number }[] = [];
+  for (const card of cards) {
+    if (exclude.has(card.id) || (card.memory && localDay(card.memory.lastReview) === today)) continue;
+    const memory = effectiveMemory(card);
+    if (memory) candidates.push({ card, memory, recall: recallProbability(memory, exam) ?? 0 });
   }
-  return result;
+  candidates.sort((a, b) => a.recall - b.recall || byId(a.card, b.card));
+  return fillReviewBundles(candidates, hasListItems, only, limit);
+}
+
+/** Cards due by the end of the picks' day that did not fit in its review bundles. */
+export function reviewBacklog(cards: Card[], picks: ReviewPicks): number {
+  const picked = new Set(REVIEW_BUNDLES.flatMap((kind) => picks.bundles[kind] ?? []));
+  const end = endOfDay(picks.day);
+  return cards.filter((card) => {
+    const memory = effectiveMemory(card);
+    return memory !== undefined && memory.due < end && !picked.has(card.id);
+  }).length;
 }
 
 /** Well-spread 32-bit hash of a string (FNV-1a with a final mix). */
@@ -192,30 +255,52 @@ function refillReviews(
     return { ...saved, bundles: { ...saved.bundles, ...pickReviewBundles(cards, hasListItems, now) } };
   const empty = REVIEW_BUNDLES.filter((kind) => !saved.bundles[kind]?.length && !saved.done.includes(kind));
   if (!empty.length) return saved;
-  const filled = pickReviewBundles(cards, hasListItems, now, empty, new Set(savedIds), DAILY_REVIEW_LIMIT - savedIds.length);
+  const exam = saved.rule?.sprintExam;
+  const rest = [empty, new Set(savedIds), DAILY_REVIEW_LIMIT - savedIds.length] as const;
+  const filled = exam
+    ? pickSprintBundles(cards, hasListItems, now, exam, ...rest)
+    : pickReviewBundles(cards, hasListItems, now, ...rest);
   if (empty.every((kind) => filled[kind].length === 0)) return saved;
   const bundles = { ...saved.bundles };
   for (const kind of empty) bundles[kind] = filled[kind];
   return { ...saved, bundles };
 }
 
+/** A new day's picks, following the plan as it is now. */
+function pickDay(cards: Card[], hasListItems: (card: Card) => boolean, now: number, plan: ExamPlan): ReviewPicks {
+  const day = localDay(now);
+  if (plan.examDate && isSprint(plan, day)) {
+    const reviews = pickSprintBundles(cards, hasListItems, now, plan.examDate);
+    return { day, bundles: { ...reviews, new: [] }, done: [], rule: { newCards: 0, sprintExam: plan.examDate } };
+  }
+  const picks: ReviewPicks = { day, bundles: pickReviewBundles(cards, hasListItems, now), done: [] };
+  const resumed = plan.slowNew === true && reviewBacklog(cards, picks) <= BACKLOG_RESUME;
+  const newCards = plan.slowNew && !resumed ? SLOW_NEW_CARDS : DAILY_NEW_CARDS;
+  return {
+    ...picks,
+    bundles: { ...picks.bundles, new: pickNewCards(cards, day, newCards) },
+    rule: { newCards, ...(resumed && { resumed }) },
+  };
+}
+
 /**
  * Today's picks: fresh on a new day; on the same day only empty, unfinished bundles are filled.
  * Reviews over the daily limit with no review bundle finished (saved before the limit existed) are picked again.
+ * `plan` only shapes a new day: the same day keeps the rule it was picked with.
  * Returns `saved` itself when nothing changes, so callers can skip saving.
  */
 export function refreshReviewPicks(
   saved: ReviewPicks | undefined,
   cards: Card[],
   hasListItems: (card: Card) => boolean,
-  now: number
+  now: number,
+  plan: ExamPlan = {}
 ): ReviewPicks {
   const day = localDay(now);
-  if (!saved || saved.day !== day)
-    return { day, bundles: { ...pickReviewBundles(cards, hasListItems, now), new: pickNewCards(cards, day) }, done: [] };
+  if (!saved || saved.day !== day) return pickDay(cards, hasListItems, now, plan);
   const next = refillReviews(saved, cards, hasListItems, now);
   if (next.bundles.new?.length || next.done.includes('new')) return next;
-  const fresh = pickNewCards(cards, day);
+  const fresh = pickNewCards(cards, day, saved.rule?.newCards);
   if (next.bundles.new && !fresh.length) return next;
   return { ...next, bundles: { ...next.bundles, new: fresh } };
 }
