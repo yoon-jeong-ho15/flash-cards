@@ -30,6 +30,11 @@ export function cardListItems(card: Card): string[] {
   if (!items) itemsByCard.set(card, (items = listItems(richTextLines(card.definitionRichText, plainText))));
   return items;
 }
+/** True when the card's items changed after the question was made, whose choices keep their old text. */
+export const isListQuestionOutdated = (question: ListQuizQuestion, card: Card): boolean => {
+  const asked = question.choices.filter((choice) => choice.correct).map((choice) => choice.text);
+  return [...asked].sort().join('\n') !== [...cardListItems(card)].sort().join('\n');
+};
 export const hasListItems = (card: Card): boolean => cardListItems(card).length > 0;
 
 /** What sets one kind of quiz apart: how questions are made and judged. `A` is what the learner submits. */
@@ -41,6 +46,8 @@ export interface QuizKind<Q extends { cardId: string }, A> {
   /** Drops what deleted cards left broken. */
   reconcile: (questions: Q[], existingIds: Set<string>) => Q[];
   isCorrect: (question: Q, answer: A) => boolean;
+  /** What "모르겠어요" submits: an answer that is always wrong. */
+  dontKnow: A;
   /** The answer as the card's memory records it. */
   toReview: (question: Q, answer: A) => QuizAnswer;
 }
@@ -51,6 +58,7 @@ export const choiceQuiz: QuizKind<QuizQuestion, string> = {
   build: (cards, onlyIds) => buildQuiz(cards, quizFrontKey, { onlyIds }),
   reconcile: reconcileQuiz,
   isCorrect: (question, choiceId) => choiceId === question.cardId,
+  dontKnow: 'dont-know',
   toReview: (question, choiceId) => ({ kind: 'choice', correct: choiceId === question.cardId }),
 };
 
@@ -60,6 +68,7 @@ export const listQuiz: QuizKind<ListQuizQuestion, number[]> = {
   build: (cards, onlyIds) => buildListQuiz(cards, { items: cardListItems, frontKey: quizFrontKey }, { onlyIds }),
   reconcile: reconcileListQuiz,
   isCorrect: isListAnswerCorrect,
+  dontKnow: [],
   toReview: listQuizAnswer,
 };
 

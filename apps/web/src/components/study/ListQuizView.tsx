@@ -7,9 +7,11 @@ import { RichTextViewer } from '../editor/RichTextViewer';
 import { ImageWithSkeleton } from '../common/ImageWithSkeleton';
 import { EmptyState } from '../common/EmptyState';
 import { Button } from '@/components/ui/button';
+import { DontKnowButton } from './DontKnowButton';
+import { QuizCardEdit } from './QuizCardEdit';
 import { QuizHeader } from './QuizHeader';
 import { QuizResult } from './QuizResult';
-import { listQuiz, plainText } from '@flashcards/shared';
+import { isListQuestionOutdated, listQuiz, plainText } from '@flashcards/shared';
 import { cn } from '@/lib/utils';
 
 interface ListQuizViewProps {
@@ -73,6 +75,12 @@ export const ListQuizView: React.FC<ListQuizViewProps> = ({ setId, folderId, tod
       if (event.key === 'Escape') {
         event.preventDefault();
         onExit();
+      } else if (event.key === '0') {
+        event.preventDefault();
+        submitAnswer(listQuiz.dontKnow);
+      } else if (event.key === 'Enter' && !submitted && (event.target as Element).closest?.('[data-dont-know]')) {
+        // Enter on "모르겠어요" presses that button instead of submitting the picks.
+        return;
       } else if (event.key === 'Enter' || (event.key === 'ArrowRight' && submitted)) {
         // Enter on a focused choice must not also toggle it.
         event.preventDefault();
@@ -90,7 +98,7 @@ export const ListQuizView: React.FC<ListQuizViewProps> = ({ setId, folderId, tod
         <EmptyState title="테스트할 자료를 찾을 수 없어요" action={<Button onClick={onExit}>돌아가기</Button>} />
       </div>
     );
-  if (!listQuiz.canBuild(cards) || !questions.length)
+  if (!questions.length)
     return (
       <div className="mx-auto max-w-lg px-5 py-16">
         <EmptyState
@@ -127,7 +135,7 @@ export const ListQuizView: React.FC<ListQuizViewProps> = ({ setId, folderId, tod
                   {plainText(card.termRichText) || '이미지 카드'}
                 </span>
                 <span className="shrink-0 text-xs font-semibold tabular-nums text-muted-foreground">
-                  {listAnswerCount(q)}개 중 {hits}개 맞힘
+                  {mine.size ? `${listAnswerCount(q)}개 중 ${hits}개 맞힘` : '모르겠어요'}
                 </span>
               </p>
               <ul className="flex flex-col gap-1">
@@ -181,9 +189,12 @@ export const ListQuizView: React.FC<ListQuizViewProps> = ({ setId, folderId, tod
         >
           <div className="flex items-center justify-between gap-2">
             <span className="rounded-[9px] bg-accent px-[13px] py-1.5 text-[11px] font-bold text-primary">앞면</span>
-            <span className="rounded-full bg-foreground px-3 py-1 text-[13px] font-bold tabular-nums text-background">
-              ({need})
-            </span>
+            <div className="flex items-center gap-2">
+              <span className="rounded-full bg-foreground px-3 py-1 text-[13px] font-bold tabular-nums text-background">
+                ({need})
+              </span>
+              {submitted && <QuizCardEdit key={card.id} card={card} />}
+            </div>
           </div>
           <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-1 pt-3">
             <div className="my-auto w-full">
@@ -203,11 +214,18 @@ export const ListQuizView: React.FC<ListQuizViewProps> = ({ setId, folderId, tod
           {submitted
             ? right
               ? '정답이에요! 모든 항목을 골랐어요.'
-              : '아쉬워요. 초록색이 정답 항목이에요.'
+              : submitted.length
+                ? '아쉬워요. 초록색이 정답 항목이에요.'
+                : '괜찮아요. 초록색이 정답 항목이에요.'
             : full
               ? `${need}개를 모두 골랐어요. 확인을 눌러 주세요.`
               : `이 카드에 속한 항목 ${need}개를 골라 주세요 (${picked.length}/${need})`}
         </p>
+        {submitted && isListQuestionOutdated(question!, card) && (
+          <p role="status" className="text-caption text-center">
+            카드를 수정했어요. 보기에는 다음 테스트부터 반영돼요.
+          </p>
+        )}
         <div role="group" aria-label="보기" className="grid gap-2 sm:grid-cols-2">
           {question!.choices.map((choice, at) => {
             const selected = mine.has(at);
@@ -261,13 +279,14 @@ export const ListQuizView: React.FC<ListQuizViewProps> = ({ setId, folderId, tod
             );
           })}
         </div>
-        <div className="sticky bottom-0 mt-auto bg-study pb-1 pt-2">
+        <div className="sticky bottom-0 mt-auto flex gap-2.5 bg-study pb-1 pt-2">
+          <DontKnowButton answered={Boolean(submitted)} onClick={() => submitAnswer(listQuiz.dontKnow)} />
           {submitted ? (
-            <Button onClick={next} className="w-full" rightIcon={<ArrowRight className="h-[18px] w-[18px]" />}>
+            <Button onClick={next} className="min-w-0 flex-[3]" rightIcon={<ArrowRight className="h-[18px] w-[18px]" />}>
               {isLast ? '결과 보기' : '다음 문제'}
             </Button>
           ) : (
-            <Button onClick={submit} disabled={!full} className="w-full" leftIcon={<Check className="h-[18px] w-[18px]" />}>
+            <Button onClick={submit} disabled={!full} className="min-w-0 flex-[3]" leftIcon={<Check className="h-[18px] w-[18px]" />}>
               확인 ({picked.length}/{need})
             </Button>
           )}

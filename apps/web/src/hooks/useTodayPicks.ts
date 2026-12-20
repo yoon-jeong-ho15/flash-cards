@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { markTodayDone, refreshReviewPicks, type ReviewPicks, type TodayBundleKind } from '@flashcards/types';
 import { useFlashcardStore } from '../store/useFlashcardStore';
 import { useActiveLibrary } from './useActiveLibrary';
+import { loadExamPlan, saveExamPlan } from '../services/examPlanStorage';
 import { loadTodayPicks, saveTodayPicks } from '../services/todayStorage';
 import { hasListItems } from '@flashcards/shared';
 
@@ -22,8 +23,11 @@ export function useTodayPicks(): { picks: ReviewPicks | null; markDone: (kind: T
       return;
     }
     const saved = loadTodayPicks(uid);
-    const next = refreshReviewPicks(saved, cards, hasListItems, Date.now());
+    const plan = loadExamPlan(uid);
+    const next = refreshReviewPicks(saved, cards, hasListItems, Date.now(), plan);
     if (next !== saved) saveTodayPicks(uid, next);
+    // Caught up: back to the usual new cards. Only on the day's first pick, so slowing down again later sticks.
+    if (next.rule?.resumed && next.day !== saved?.day) saveExamPlan(uid, { ...plan, slowNew: undefined });
     setPicks(next);
   }, [ready, uid, cards, visibleAt]);
 

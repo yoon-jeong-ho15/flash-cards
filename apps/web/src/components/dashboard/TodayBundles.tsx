@@ -9,6 +9,7 @@ import {
 } from '@flashcards/types';
 import { useTodayPicks } from '../../hooks/useTodayPicks';
 import { useActiveLibrary } from '../../hooks/useActiveLibrary';
+import { ExamNotice } from './ExamNotice';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 
@@ -66,9 +67,9 @@ const PanelShapes: React.FC<{ tone: Tone }> = ({ tone }) => (
   >
     {tone === 'hero' ? (
       <>
-        <circle cx="75" cy="25" r="60" className="fill-hero-shape-1" />
-        <circle cx="75" cy="25" r="36" className="fill-hero-shape-2" />
-        <circle cx="75" cy="25" r="15" className="fill-hero-shape-3" />
+          <circle cx="75" cy="25" r="60" className="fill-hero-shape-1" />
+          <circle cx="75" cy="25" r="36" className="fill-hero-shape-2" />
+          <circle cx="75" cy="25" r="15" className="fill-hero-shape-3" />
       </>
     ) : tone === 'weak' ? (
       <>
@@ -182,8 +183,13 @@ const TodayPanel: React.FC<TodayPanelProps> = ({ title, tone, bundles, empty, on
   );
 };
 
-/** The whole today tab in three rows: reviews, weak cards and new cards, filling the screen. */
-export const TodayBundles: React.FC<{ onStart: (view: ViewMode) => void }> = ({ onStart }) => {
+interface TodayBundlesProps {
+  onStart: (view: ViewMode) => void;
+  onOpenExamSettings: () => void;
+}
+
+/** The whole today tab: the exam notice, then reviews, weak cards and new cards in three rows filling the screen. */
+export const TodayBundles: React.FC<TodayBundlesProps> = ({ onStart, onOpenExamSettings }) => {
   const { picks } = useTodayPicks();
   const { cards } = useActiveLibrary();
   const grid = 'grid flex-1 gap-2 sm:gap-4';
@@ -198,6 +204,8 @@ export const TodayBundles: React.FC<{ onStart: (view: ViewMode) => void }> = ({ 
   const hasCards = ({ total }: Bundle) => total > 0;
 
   return (
+    <>
+    <ExamNotice picks={picks} cards={cards} onOpenSettings={onOpenExamSettings} />
     <div className={grid}>
       <TodayPanel
         title="오늘의 복습"
@@ -221,9 +229,10 @@ export const TodayBundles: React.FC<{ onStart: (view: ViewMode) => void }> = ({ 
         title="오늘의 새 카드"
         tone="fresh"
         bundles={[bundle('new')].filter(hasCards)}
-        empty="모든 카드를 한 번씩 풀었어요"
+        empty={picks.rule?.sprintExam ? '시험 전까지는 복습에 집중해요' : '모든 카드를 한 번씩 풀었어요'}
         onStart={onStart}
       />
     </div>
+    </>
   );
 };

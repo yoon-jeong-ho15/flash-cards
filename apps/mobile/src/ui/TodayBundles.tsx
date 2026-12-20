@@ -8,6 +8,7 @@ import {
   type TodayBundleKind,
 } from '@flashcards/types';
 import { useActiveLibrary } from './useActiveLibrary';
+import { ExamNotice } from './ExamNotice';
 import { Icon } from './Icon';
 import type { Navigation, Route } from './navigation';
 import { todayTones } from './palette';
@@ -128,7 +129,7 @@ function TodayPanel({ title, kind, bundles, empty, nav }: {
   );
 }
 
-/** The whole today tab in three rows: reviews, weak cards and new cards, filling the screen. */
+/** The whole today tab: the exam notice, then reviews, weak cards and new cards in three rows filling the screen. */
 export function TodayBundles({ nav }: { nav: Navigation }) {
   const { cards } = useActiveLibrary();
   const { picks } = useTodayPicks();
@@ -137,6 +138,7 @@ export function TodayBundles({ nav }: { nav: Navigation }) {
   const hasCards = ({ total }: Bundle) => total > 0;
   return (
     <>
+      <ExamNotice picks={picks} cards={cards} nav={nav} />
       <TodayPanel
         title="오늘의 복습"
         kind="review"
@@ -145,7 +147,7 @@ export function TodayBundles({ nav }: { nav: Navigation }) {
         nav={nav}
       />
       <TodayPanel title={TODAY_BUNDLE_LABEL.weak} kind="weak" bundles={[bundle('weak')].filter(hasCards)} empty="오늘 복습할 약점 카드가 없어요" nav={nav} />
-      <TodayPanel title="오늘의 새 카드" kind="fresh" bundles={[bundle('new')].filter(hasCards)} empty="모든 카드를 한 번씩 풀었어요" nav={nav} />
+      <TodayPanel title="오늘의 새 카드" kind="fresh" bundles={[bundle('new')].filter(hasCards)} empty={picks.rule?.sprintExam ? '시험 전까지는 복습에 집중해요' : '모든 카드를 한 번씩 풀었어요'} nav={nav} />
     </>
   );
 }

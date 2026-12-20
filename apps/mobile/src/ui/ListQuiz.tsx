@@ -4,10 +4,11 @@ import * as Haptics from 'expo-haptics';
 import React, { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { isListAnswerCorrect, listAnswerCount } from "@flashcards/types";
-import { listQuiz, plainText } from "@flashcards/shared";
+import { isListQuestionOutdated, listQuiz, plainText } from "@flashcards/shared";
 import { Attachment, Button, NoticeDialog } from "./kit";
 import { Icon } from "./Icon";
 import { CardPreview } from "./CardPreview";
+import { QuizCardEdit } from "./QuizCardEdit";
 import { QuizHeader } from "./QuizHeader";
 import { QuizResult } from "./QuizResult";
 import { useQuizSession } from "./useQuizSession";
@@ -73,6 +74,10 @@ export function ListQuiz({
     ).catch(() => {});
     submitAnswer(picked);
   };
+  const giveUp = () => {
+    void Haptics.selectionAsync().catch(() => {});
+    submitAnswer(listQuiz.dontKnow);
+  };
   const next = () => {
     setPicked([]);
     advance();
@@ -80,7 +85,7 @@ export function ListQuiz({
 
   if (title === undefined)
     return <NoticeDialog title="테스트할 자료를 찾을 수 없어요" buttons={[{ text: "테스트 나가기", onPress: onExit }]} />;
-  if (!listQuiz.canBuild(own) || !questions.length)
+  if (!questions.length)
     return (
       <NoticeDialog
         title="테스트할 카드가 부족해요"
@@ -113,7 +118,7 @@ export function ListQuiz({
                 <Text style={[s.text, { flexShrink: 1, fontWeight: "600" }]}>
                   {plainText(card.termRichText) || "이미지 카드"}
                 </Text>
-                <Text style={[s.muted, { fontSize: 12, flexShrink: 0 }]}>{listAnswerCount(q)}개 중 {hits}개 맞힘</Text>
+                <Text style={[s.muted, { fontSize: 12, flexShrink: 0 }]}>{mine.size ? `${listAnswerCount(q)}개 중 ${hits}개 맞힘` : "모르겠어요"}</Text>
               </View>
               {q.choices.map((choice, at) => {
                 if (!choice.correct && !mine.has(at)) return null;
@@ -156,7 +161,10 @@ export function ListQuiz({
           <View accessibilityLabel={`문제, 항목 ${need}개`} style={styles.question}>
             <View style={[s.row, { flexWrap: "nowrap", justifyContent: "space-between" }]}>
               <Text style={styles.questionTag}>앞면</Text>
-              <Text style={styles.count}>({need})</Text>
+              <View style={[s.row, { flexWrap: "nowrap" }]}>
+                <Text style={styles.count}>({need})</Text>
+                {submitted && <QuizCardEdit key={card.id} card={card} />}
+              </View>
             </View>
             {card.frontImageUrl ? <Attachment url={card.frontImageUrl} /> : null}
             <CardPreview html={card.termRichText} />
@@ -165,11 +173,18 @@ export function ListQuiz({
             {submitted
               ? right
                 ? "정답이에요! 모든 항목을 골랐어요."
-                : "아쉬워요. 초록색이 정답 항목이에요."
+                : submitted.length
+                  ? "아쉬워요. 초록색이 정답 항목이에요."
+                  : "괜찮아요. 초록색이 정답 항목이에요."
               : full
                 ? `${need}개를 모두 골랐어요. 확인을 눌러 주세요.`
                 : `이 카드에 속한 항목 ${need}개를 골라 주세요 (${picked.length}/${need})`}
           </Text>
+          {submitted && isListQuestionOutdated(question!, card) && (
+            <Text accessibilityLiveRegion="polite" style={[s.caption, { textAlign: "center" }]}>
+              카드를 수정했어요. 보기에는 다음 테스트부터 반영돼요.
+            </Text>
+          )}
           <View accessibilityLabel="보기" style={{ gap: 8 }}>
             {question!.choices.map((choice, at) => {
               const selected = mine.has(at);
@@ -223,11 +238,16 @@ export function ListQuiz({
         </View>
       </ScrollView>
       <View style={styles.dock}>
-        {submitted ? (
-          <Button title={isLast ? "결과 보기" : "다음 문제"} icon="arrow" iconPosition="end" onPress={next} />
-        ) : (
-          <Button title={`확인 (${picked.length}/${need})`} icon="check" disabled={!full} onPress={submit} />
-        )}
+        <View style={styles.dockSide}>
+          <Button title="모르겠어요" tone="secondary" disabled={Boolean(submitted)} onPress={giveUp} />
+        </View>
+        <View style={styles.dockMain}>
+          {submitted ? (
+            <Button title={isLast ? "결과 보기" : "다음 문제"} icon="arrow" iconPosition="end" onPress={next} />
+          ) : (
+            <Button title={`확인 (${picked.length}/${need})`} icon="check" disabled={!full} onPress={submit} />
+          )}
+        </View>
       </View>
     </>
   );
@@ -285,7 +305,10 @@ const createStyles = (colors: Palette) => StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  dock: { width: "100%", maxWidth: 720, alignSelf: "center", paddingHorizontal: 20, paddingTop: 8, paddingBottom: 14 },
+  dock: { flexDirection: "row", gap: 10, width: "100%", maxWidth: 720, alignSelf: "center", paddingHorizontal: 20, paddingTop: 8, paddingBottom: 14 },
+  // "모르겠어요" keeps its place after answering, so a double tap never lands on the other button.
+  dockSide: { flex: 2 },
+  dockMain: { flex: 3 },
   reviewRow: { gap: 6, paddingHorizontal: 16, paddingVertical: 12 },
   reviewDivider: { borderTopWidth: 1, borderColor: colors.border },
 });

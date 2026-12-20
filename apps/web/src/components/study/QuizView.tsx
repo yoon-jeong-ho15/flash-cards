@@ -6,6 +6,8 @@ import { RichTextViewer } from '../editor/RichTextViewer';
 import { ImageWithSkeleton } from '../common/ImageWithSkeleton';
 import { EmptyState } from '../common/EmptyState';
 import { Button } from '@/components/ui/button';
+import { DontKnowButton } from './DontKnowButton';
+import { QuizCardEdit } from './QuizCardEdit';
 import { QuizHeader } from './QuizHeader';
 import { QuizResult } from './QuizResult';
 import { choiceQuiz, plainText } from '@flashcards/shared';
@@ -56,6 +58,9 @@ export const QuizView: React.FC<QuizViewProps> = ({ setId, folderId, today, onEx
       if (Number.isInteger(number) && number >= 1 && number <= question.choiceIds.length) {
         event.preventDefault();
         submit(question.choiceIds[number - 1]);
+      } else if (event.key === '0') {
+        event.preventDefault();
+        submit(choiceQuiz.dontKnow);
       } else if ((event.key === 'Enter' || event.key === 'ArrowRight') && chosen) {
         // Enter on a focused choice must not also re-trigger it.
         event.preventDefault();
@@ -72,7 +77,7 @@ export const QuizView: React.FC<QuizViewProps> = ({ setId, folderId, today, onEx
         <EmptyState title="테스트할 자료를 찾을 수 없어요" action={<Button onClick={onExit}>돌아가기</Button>} />
       </div>
     );
-  if (!choiceQuiz.canBuild(cards) || !questions.length)
+  if (!questions.length)
     return (
       <div className="mx-auto max-w-lg px-5 py-16">
         <EmptyState
@@ -101,6 +106,7 @@ export const QuizView: React.FC<QuizViewProps> = ({ setId, folderId, today, onEx
         {wrong.map((q, i) => {
           const card = byId.get(q.cardId)!;
           const picked = byId.get(answers[q.cardId]);
+          const gaveUp = answers[q.cardId] === choiceQuiz.dontKnow;
           return (
             <li key={q.cardId} className={cn('flex flex-col gap-1 px-4 py-3', i > 0 && 'border-t border-border')}>
               <p className="line-clamp-2 text-[13px] leading-5 text-muted-foreground">
@@ -110,10 +116,12 @@ export const QuizView: React.FC<QuizViewProps> = ({ setId, folderId, today, onEx
                 <Check className="mt-[3px] h-4 w-4 shrink-0" strokeWidth={3} />
                 <span className="min-w-0 break-words">{plainText(card.termRichText) || '이미지 카드'}</span>
               </p>
-              {picked && (
+              {(picked || gaveUp) && (
                 <p className="flex items-start gap-1.5 text-[13px] leading-5 text-destructive">
                   <X className="mt-[2px] h-4 w-4 shrink-0" strokeWidth={3} />
-                  <span className="min-w-0 break-words">내 답: {plainText(picked.termRichText) || '이미지 카드'}</span>
+                  <span className="min-w-0 break-words">
+                    내 답: {picked ? plainText(picked.termRichText) || '이미지 카드' : '모르겠어요'}
+                  </span>
                 </p>
               )}
             </li>
@@ -142,7 +150,10 @@ export const QuizView: React.FC<QuizViewProps> = ({ setId, folderId, today, onEx
           aria-label="문제"
           className="flex max-h-[40vh] min-h-[140px] flex-col rounded-sheet border border-[color:var(--surface-border)] bg-card p-[22px] shadow-[0_2px_4px_rgb(23_23_28/0.04),0_16px_40px_rgb(23_23_28/0.06)] dark:shadow-none"
         >
-          <span className="self-start rounded-[9px] bg-success-soft px-[13px] py-1.5 text-[11px] font-bold text-success">뜻</span>
+          <div className="flex items-center justify-between gap-2">
+            <span className="rounded-[9px] bg-success-soft px-[13px] py-1.5 text-[11px] font-bold text-success">뜻</span>
+            {chosen && <QuizCardEdit key={card.id} card={card} />}
+          </div>
           <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-1 pt-3">
             <div className="my-auto w-full">
               {backImage && (
@@ -158,7 +169,13 @@ export const QuizView: React.FC<QuizViewProps> = ({ setId, folderId, today, onEx
           </div>
         </section>
         <p className="text-caption text-center">
-          {chosen ? (chosen === card.id ? '정답이에요!' : '아쉬워요. 정답을 확인해 보세요.') : '알맞은 앞면을 골라 주세요'}
+          {!chosen
+            ? '알맞은 앞면을 골라 주세요'
+            : chosen === card.id
+              ? '정답이에요!'
+              : chosen === choiceQuiz.dontKnow
+                ? '괜찮아요. 정답을 확인해 보세요.'
+                : '아쉬워요. 정답을 확인해 보세요.'}
         </p>
         <div role="radiogroup" aria-label="보기" className="grid gap-2.5 sm:grid-cols-2">
           {question!.choiceIds.map((choiceId, i) => {
@@ -209,11 +226,12 @@ export const QuizView: React.FC<QuizViewProps> = ({ setId, folderId, today, onEx
             );
           })}
         </div>
-        <div className="mt-auto pt-2">
+        <div className="mt-auto flex gap-2.5 pt-2">
+          <DontKnowButton answered={Boolean(chosen)} onClick={() => submit(choiceQuiz.dontKnow)} />
           <Button
             onClick={next}
             disabled={!chosen}
-            className="w-full"
+            className="min-w-0 flex-[3]"
             rightIcon={<ArrowRight className="h-[18px] w-[18px]" />}
           >
             {isLast ? '결과 보기' : '다음 문제'}
