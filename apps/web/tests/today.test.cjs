@@ -2,6 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const {
+  addDays,
   bundlePool,
   liveBundleIds,
   localDay,
@@ -52,8 +53,9 @@ function todayHook(state) {
     [path.join(createHarness().root, 'store/useFlashcardStore.ts')]: { useFlashcardStore: mockStore },
   });
   const storage = h.load(path.join(h.root, 'services/todayStorage.ts'));
+  const plans = h.load(path.join(h.root, 'services/examPlanStorage.ts'));
   const { useTodayPicks } = h.load(path.join(h.root, 'hooks/useTodayPicks.ts'));
-  return { ...h, ...storage, render: () => renderer.render(() => useTodayPicks()) };
+  return { ...h, ...storage, ...plans, render: () => renderer.render(() => useTodayPicks()) };
 }
 // The hook picks against the real clock.
 const overdue = (id, extra) => rcard(id, mem(Date.now() - DAY), extra);
@@ -445,4 +447,25 @@ test('picks saved before rules existed are kept', () => {
   assert.equal(isReviewPicks(saved), true);
   assert.deepEqual(refreshReviewPicks(saved, cards, has, RNOW, { examDate: EXAM }).bundles.new, saved.bundles.new);
   assert.equal(isReviewPicks({ ...saved, rule: { newCards: '20' } }), false);
+});
+
+test('useTodayPicks returns to 20 new cards once', () => {
+  const h = todayHook(signedIn());
+  h.saveTodayPicks('u1', { day: '2000-01-01', bundles: { choice: [], list: [], weak: [], new: [] }, done: [] });
+  h.saveExamPlan('u1', { slowNew: true });
+  same(h.render().picks.rule, { newCards: 20, resumed: true });
+  same(h.loadExamPlan('u1'), {});
+  // Slowing down again the same day waits for tomorrow instead of being undone.
+  h.saveExamPlan('u1', { slowNew: true });
+  h.render();
+  same(h.loadExamPlan('u1'), { slowNew: true });
+});
+
+test('useTodayPicks follows the exam plan', () => {
+  const h = todayHook(signedIn());
+  const examDate = addDays(localDay(Date.now()), 5);
+  h.saveExamPlan('u1', { examDate });
+  const { picks } = h.render();
+  same(picks.rule, { newCards: 0, sprintExam: examDate });
+  same(picks.bundles.new, []);
 });

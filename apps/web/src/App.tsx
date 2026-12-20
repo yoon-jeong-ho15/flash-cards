@@ -257,6 +257,7 @@ export const App: React.FC = () => {
                   onNavigateSet={navigateSet}
                   onStartToday={(view) => navigate(viewUrl(view))}
                   onCreateSet={() => navigateEditSet()}
+                  onOpenExamSettings={navigateAccount}
                 />
               )}
 

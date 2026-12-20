@@ -73,3 +73,69 @@ test('the note tells when the new-card count changes', () => {
   assert.equal(notice({ rule: { newCards: 20, resumed: true } }).note, '새 카드를 다시 20장씩 풀어요');
   assert.equal(notice({ plan: { examDate: '2027-01-20', slowNew: true }, rule: { newCards: 20 } }).note, undefined);
 });
+
+// ---- web storage and hook ----
+const { createHarness } = require('./support.cjs');
+const { hookRenderer } = require('./hookRenderer.cjs');
+// Objects made inside the harness's VM have other prototypes; compare their JSON.
+const same = (a, b) => assert.deepEqual(JSON.parse(JSON.stringify(a)), b);
+
+function planFixture(state = { user: { uid: 'u1' }, cards: [] }) {
+  const renderer = hookRenderer();
+  const h = createHarness({}, new Map(), {
+    react: renderer.react,
+    [path.join(createHarness().root, 'store/useFlashcardStore.ts')]: { useFlashcardStore: (selector) => selector(state) },
+  });
+  const storage = h.load(path.join(h.root, 'services/examPlanStorage.ts'));
+  const { useExamPlan } = h.load(path.join(h.root, 'hooks/useExamPlan.ts'));
+  return { ...h, ...storage, state, render: () => renderer.render(() => useExamPlan()) };
+}
+
+test('exam plans are stored per account', () => {
+  const h = planFixture();
+  assert.equal(h.examPlanStorageKey('u1'), 'flashcards_exam_plan_v1:user:u1');
+  assert.equal(h.examPlanStorageKey(), 'flashcards_exam_plan_v1:guest');
+  assert.equal(h.saveExamPlan('u1', { examDate: '2027-04-15' }), true);
+  same(h.loadExamPlan('u1'), { examDate: '2027-04-15' });
+  same(h.loadExamPlan('u2'), {});
+  same(h.loadExamPlan(), {});
+  h.storage.set(h.examPlanStorageKey('u2'), '{');
+  same(h.loadExamPlan('u2'), {});
+});
+
+test('saveExamPlan reports a failed write', () => {
+  const h = planFixture();
+  let calls = 0;
+  h.onExamPlanChange(() => { calls++; });
+  h.localStorage.setItem = () => { throw new Error('write disabled'); };
+  assert.equal(h.saveExamPlan('u1', { examDate: '2027-04-15' }), false);
+  assert.equal(calls, 0);
+  assert.equal(h.render().update({ examDate: '2027-04-15' }), false);
+  same(h.render().plan, {});
+});
+
+test('useExamPlan updates and removes fields', () => {
+  const h = planFixture();
+  assert.equal(h.render().update({ examDate: '2027-04-15', slowNew: true }), true);
+  same(h.render().plan, { examDate: '2027-04-15', slowNew: true });
+  h.render().update({ examDate: undefined });
+  same(h.render().plan, { slowNew: true });
+  assert.equal(h.storage.get(h.examPlanStorageKey('u1')), '{"slowNew":true}');
+});
+
+test('useExamPlan follows the signed-in account', () => {
+  const h = planFixture();
+  h.render().update({ examDate: '2027-04-15' });
+  h.state.user = { uid: 'u2' };
+  same(h.render().plan, {});
+});
+
+test('saving an exam date leaves every card as it was', () => {
+  const cards = [{ id: 'a', memory: { stability: 5 } }];
+  const h = planFixture({ user: null, cards });
+  const before = JSON.stringify(cards);
+  h.render().update({ examDate: '2027-04-15' });
+  assert.equal(h.state.cards, cards);
+  assert.equal(JSON.stringify(cards), before);
+  assert.deepEqual([...h.storage.keys()], ['flashcards_exam_plan_v1:guest']);
+});
