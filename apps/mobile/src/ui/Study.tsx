@@ -9,59 +9,18 @@ import React, {
   useState,
 } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import type { Card, CardInput } from "../core/types";
 import { folderCards, orderedCards, orderedFolderCards, plainText } from "../core/content";
 import { RECALL_LEVEL_LABEL, recallTally } from "@flashcards/types";
 import { markAgain, reconcileSession, startSession, stepSession } from "../core/study";
 import { offsetAfterTouch, type ScrollMetrics } from "../core/studyScroll";
 import { store, useStore } from "../platform/runtime";
-import { Button, NoticeDialog, Sheet, confirm, showError, tallyColors, useBusyAction } from "./kit";
-import { CardComposer, type ComposerHandle } from "./CardComposer";
+import { Button, NoticeDialog, showError, tallyColors } from "./kit";
+import { EditCard } from "./EditCard";
 import { StudyFontSettingsModal } from "./DisplaySettings";
 import { Icon } from "./Icon";
 import { ResultRing } from "./ResultRing";
 import { StudyCard, type StudyCardHandle } from "./StudyCard";
 
-function EditCard({ card, onClose }: { card: Card; onClose: () => void }) {
-  const [value, setValue] = useState<CardInput>(card);
-  const [base] = useState(() => ({ contentVersion: card.contentVersion }));
-  const [busy, run] = useBusyAction();
-  const editor = useRef<ComposerHandle>(null);
-  return (
-    <Sheet title="학습 중 카드 수정" onClose={onClose}>
-      <CardComposer ref={editor} card={value} onChange={setValue} />
-      <Button
-        title="수정 저장"
-        icon="save"
-        busy={busy}
-        onPress={() => {
-          void run(async () => {
-            if (!editor.current) throw new Error("편집기를 불러오는 중입니다.");
-            const next = await editor.current.flush();
-            await store.updateCard(card.id, next, base);
-            onClose();
-          });
-        }}
-      />
-      <Button
-        title="카드 삭제"
-        icon="trash"
-        tone="danger"
-        disabled={busy}
-        onPress={() =>
-          confirm(
-            "현재 카드를 삭제할까요?",
-            "세트에서도 이 카드가 삭제됩니다.",
-            async () => {
-              await store.deleteCard(card.id);
-              onClose();
-            },
-          )
-        }
-      />
-    </Sheet>
-  );
-}
 export function Study({
   setId,
   folderId,
@@ -412,7 +371,7 @@ export function Study({
           />
         </View>
       </ScrollView>
-      {editing && <EditCard card={current} onClose={() => setEditing(false)} />}
+      {editing && <EditCard deletable card={current} onClose={() => setEditing(false)} />}
       {settingsOpen && (
         <StudyFontSettingsModal onClose={() => setSettingsOpen(false)} />
       )}

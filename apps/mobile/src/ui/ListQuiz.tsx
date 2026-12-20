@@ -4,10 +4,11 @@ import * as Haptics from 'expo-haptics';
 import React, { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { isListAnswerCorrect, listAnswerCount } from "@flashcards/types";
-import { listQuiz, plainText } from "@flashcards/shared";
+import { isListQuestionOutdated, listQuiz, plainText } from "@flashcards/shared";
 import { Attachment, Button, NoticeDialog } from "./kit";
 import { Icon } from "./Icon";
 import { CardPreview } from "./CardPreview";
+import { QuizCardEdit } from "./QuizCardEdit";
 import { QuizHeader } from "./QuizHeader";
 import { QuizResult } from "./QuizResult";
 import { useQuizSession } from "./useQuizSession";
@@ -84,7 +85,7 @@ export function ListQuiz({
 
   if (title === undefined)
     return <NoticeDialog title="테스트할 자료를 찾을 수 없어요" buttons={[{ text: "테스트 나가기", onPress: onExit }]} />;
-  if (!listQuiz.canBuild(own) || !questions.length)
+  if (!questions.length)
     return (
       <NoticeDialog
         title="테스트할 카드가 부족해요"
@@ -160,7 +161,10 @@ export function ListQuiz({
           <View accessibilityLabel={`문제, 항목 ${need}개`} style={styles.question}>
             <View style={[s.row, { flexWrap: "nowrap", justifyContent: "space-between" }]}>
               <Text style={styles.questionTag}>앞면</Text>
-              <Text style={styles.count}>({need})</Text>
+              <View style={[s.row, { flexWrap: "nowrap" }]}>
+                <Text style={styles.count}>({need})</Text>
+                {submitted && <QuizCardEdit key={card.id} card={card} />}
+              </View>
             </View>
             {card.frontImageUrl ? <Attachment url={card.frontImageUrl} /> : null}
             <CardPreview html={card.termRichText} />
@@ -176,6 +180,11 @@ export function ListQuiz({
                 ? `${need}개를 모두 골랐어요. 확인을 눌러 주세요.`
                 : `이 카드에 속한 항목 ${need}개를 골라 주세요 (${picked.length}/${need})`}
           </Text>
+          {submitted && isListQuestionOutdated(question!, card) && (
+            <Text accessibilityLiveRegion="polite" style={[s.caption, { textAlign: "center" }]}>
+              카드를 수정했어요. 보기에는 다음 테스트부터 반영돼요.
+            </Text>
+          )}
           <View accessibilityLabel="보기" style={{ gap: 8 }}>
             {question!.choices.map((choice, at) => {
               const selected = mine.has(at);

@@ -18,7 +18,7 @@ const FORGETTING = () => memoryAged(2, 60);
 const percentOf = card => types.recallPercent(card, Date.now());
 
 const externals = ['react-native-safe-area-context', 'react-native-svg', 'react', 'react-native', 'expo-haptics', '../platform/runtime', '../editor/RichText', './kit', './CardComposer', './Icon', './useSwipeMotion', './useScreenNow', './FolderForm', './FolderPicker', './Typography', './theme', './SetInfoForm'];
-const sources = Object.fromEntries(['Study', 'SetLibrary', 'FolderLibrary', 'Search', 'SetDetail', 'StudySetup', 'SetTile', 'Quiz', 'ListQuiz'].map(name => [name, esbuild.buildSync({
+const sources = Object.fromEntries(['Study', 'SetLibrary', 'FolderLibrary', 'Search', 'SetDetail', 'StudySetup', 'SetTile', 'Quiz', 'ListQuiz', 'EditCard', 'QuizCardEdit'].map(name => [name, esbuild.buildSync({
   entryPoints: [path.resolve(__dirname, `../src/ui/${name}.tsx`)], bundle: true, platform: 'node', format: 'cjs',
   write: false, external: externals, tsconfigRaw: { compilerOptions: { jsx: 'react' } },
 }).outputFiles[0].text]));
@@ -82,7 +82,7 @@ function screenHarness(store, screen, exportName = screen, dimensions = { width:
     '../editor/RichText': { RichText: 'RichText' }, './CardComposer': { CardComposer: 'CardComposer' },
     './FolderPicker': { FolderPicker: 'FolderPicker' },
     './SetInfoForm': { SetInfoForm: 'SetInfoForm' }, './Icon': { Icon: 'Icon' }, './FolderForm': { FolderForm: 'FolderForm' },
-    './kit': { colors: {}, s: {}, useImage: () => () => {}, attempt: fn => fn(), showError: error => { throw error; },
+    './kit': { colors: {}, s: {}, useBusyAction: () => [false, fn => fn()], useImage: () => () => {}, attempt: fn => fn(), showError: error => { throw error; },
       // The tone name stands in for a palette color so tests can read which color a level got.
       recallColors: (_colors, level) => {
         const tone = types.recallTone(level);
@@ -971,3 +971,56 @@ for (const [name, grade] of [['Quiz', { kind: 'choice', correct: false }], ['Lis
     } finally { screen.cleanup(); }
   });
 }
+
+for (const name of ['Quiz', 'ListQuiz']) {
+  test(`${name} lets the card be edited once its question is answered, and carries on`, async () => {
+    const { store } = storeHarness();
+    await store.switchUser(null);
+    const setId = await store.saveSet(undefined, { title: '퀴즈' }, ['one', 'two'].map(term =>
+      ({ termRichText: `<p>${term}</p>`, definitionRichText: `<p>- ${term}A</p><p>- ${term}B</p><p>- ${term}C</p>` })));
+    const screen = screenHarness(store, name);
+    const props = { setId, onExit() {} };
+    const pencil = tree => nodes(tree).find(node => node.type?.name === 'QuizCardEdit');
+    try {
+      assert.equal(pencil(screen.render(props)), undefined, 'editing before answering would show the answer');
+      button(screen.render(props), '모르겠어요').onPress();
+      await tick();
+      const { card } = pencil(screen.render(props)).props;
+      const other = store.getState().cards.find(item => item.id !== card.id);
+      // Both cards now read the same, so no new quiz could be made; the one under way must not break off.
+      await store.updateCard(card.id, { termRichText: other.termRichText, definitionRichText: other.definitionRichText });
+      const tree = screen.render(props);
+      assert.equal(text(tree).includes('다음 테스트부터 반영돼요'), name === 'ListQuiz', 'list choices keep their old text');
+      button(tree, '다음 문제').onPress();
+      const next = screen.render(props);
+      assert.ok(text(next).includes('문제 2/2'));
+      assert.equal(pencil(next), undefined);
+    } finally { screen.cleanup(); }
+  });
+}
+
+test('saving an edit keeps the memory recorded while the editor was open', async () => {
+  const { store } = storeHarness();
+  await store.switchUser(null);
+  const setId = await store.saveSet(undefined, { title: '퀴즈' }, [item('one')]);
+  const id = store.getState().cards.find(card => card.setId === setId).id;
+  await store.updateCard(id, { memory: FORGETTING() });
+  const card = store.getState().cards.find(item => item.id === id);
+  const screen = screenHarness(store, 'EditCard');
+  let closed = 0;
+  const props = { card, onClose: () => closed++ };
+  try {
+    const tree = screen.render(props);
+    assert.ok(!nodes(tree).some(node => node.props?.title === '카드 삭제'));
+    nodes(tree).find(node => node.type === 'CardComposer').props.ref.current =
+      { flush: async () => ({ ...card, termRichText: '<p>고친 질문</p>' }) };
+    await store.recordReview(id, { kind: 'choice', correct: true });
+    const { memory } = store.getState().cards.find(item => item.id === id);
+    button(screen.render(props), '수정 저장').onPress();
+    await tick(); await tick();
+    const saved = store.getState().cards.find(item => item.id === id);
+    assert.equal(saved.termRichText, '<p>고친 질문</p>');
+    assert.deepEqual(saved.memory, memory);
+    assert.equal(closed, 1);
+  } finally { screen.cleanup(); }
+});

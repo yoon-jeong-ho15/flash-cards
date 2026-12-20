@@ -7,6 +7,7 @@ import { ImageWithSkeleton } from '../common/ImageWithSkeleton';
 import { EmptyState } from '../common/EmptyState';
 import { Button } from '@/components/ui/button';
 import { DontKnowButton } from './DontKnowButton';
+import { QuizCardEdit } from './QuizCardEdit';
 import { QuizHeader } from './QuizHeader';
 import { QuizResult } from './QuizResult';
 import { choiceQuiz, plainText } from '@flashcards/shared';
@@ -76,7 +77,7 @@ export const QuizView: React.FC<QuizViewProps> = ({ setId, folderId, today, onEx
         <EmptyState title="테스트할 자료를 찾을 수 없어요" action={<Button onClick={onExit}>돌아가기</Button>} />
       </div>
     );
-  if (!choiceQuiz.canBuild(cards) || !questions.length)
+  if (!questions.length)
     return (
       <div className="mx-auto max-w-lg px-5 py-16">
         <EmptyState
@@ -149,7 +150,10 @@ export const QuizView: React.FC<QuizViewProps> = ({ setId, folderId, today, onEx
           aria-label="문제"
           className="flex max-h-[40vh] min-h-[140px] flex-col rounded-sheet border border-[color:var(--surface-border)] bg-card p-[22px] shadow-[0_2px_4px_rgb(23_23_28/0.04),0_16px_40px_rgb(23_23_28/0.06)] dark:shadow-none"
         >
-          <span className="self-start rounded-[9px] bg-success-soft px-[13px] py-1.5 text-[11px] font-bold text-success">뜻</span>
+          <div className="flex items-center justify-between gap-2">
+            <span className="rounded-[9px] bg-success-soft px-[13px] py-1.5 text-[11px] font-bold text-success">뜻</span>
+            {chosen && <QuizCardEdit key={card.id} card={card} />}
+          </div>
           <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-1 pt-3">
             <div className="my-auto w-full">
               {backImage && (

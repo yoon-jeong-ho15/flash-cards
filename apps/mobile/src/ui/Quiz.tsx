@@ -7,6 +7,7 @@ import { choiceQuiz, plainText } from "@flashcards/shared";
 import { Attachment, Button, NoticeDialog } from "./kit";
 import { Icon } from "./Icon";
 import { CardPreview } from "./CardPreview";
+import { QuizCardEdit } from "./QuizCardEdit";
 import { QuizHeader } from "./QuizHeader";
 import { QuizResult } from "./QuizResult";
 import { useQuizSession } from "./useQuizSession";
@@ -64,7 +65,7 @@ export function Quiz({
 
   if (title === undefined)
     return <NoticeDialog title="테스트할 자료를 찾을 수 없어요" buttons={[{ text: "테스트 나가기", onPress: onExit }]} />;
-  if (!choiceQuiz.canBuild(own) || !questions.length)
+  if (!questions.length)
     return (
       <NoticeDialog
         title="테스트할 카드가 부족해요"
@@ -131,7 +132,10 @@ export function Quiz({
         />
         <View style={styles.page}>
           <View accessibilityLabel="문제" style={styles.question}>
-            <Text style={styles.questionTag}>뜻</Text>
+            <View style={[s.row, { flexWrap: "nowrap", justifyContent: "space-between" }]}>
+              <Text style={styles.questionTag}>뜻</Text>
+              {chosen && <QuizCardEdit key={card.id} card={card} />}
+            </View>
             <Attachment url={card.backImageUrl || card.imageUrl} />
             <CardPreview html={card.definitionRichText} />
           </View>

@@ -30,6 +30,11 @@ export function cardListItems(card: Card): string[] {
   if (!items) itemsByCard.set(card, (items = listItems(richTextLines(card.definitionRichText, plainText))));
   return items;
 }
+/** True when the card's items changed after the question was made, whose choices keep their old text. */
+export const isListQuestionOutdated = (question: ListQuizQuestion, card: Card): boolean => {
+  const asked = question.choices.filter((choice) => choice.correct).map((choice) => choice.text);
+  return [...asked].sort().join('\n') !== [...cardListItems(card)].sort().join('\n');
+};
 export const hasListItems = (card: Card): boolean => cardListItems(card).length > 0;
 
 /** What sets one kind of quiz apart: how questions are made and judged. `A` is what the learner submits. */
