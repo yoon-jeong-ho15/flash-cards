@@ -108,10 +108,13 @@ function noticeLine(input: ExamNoticeInput): string {
   return `시험까지 ${left}일 · ${input.rule?.sprintExam ? '' : '내일부터 '}시험일에 잊기 쉬운 카드부터 복습해요`;
 }
 
-function noticeNote({ plan, day, rule }: ExamNoticeInput): string | undefined {
-  if (isSprint(plan, day)) return undefined;
-  if (plan.slowNew) return rule?.newCards === SLOW_NEW_CARDS ? undefined : `내일부터 새 카드를 ${SLOW_NEW_CARDS}장씩 풀어요`;
-  return rule?.resumed ? `새 카드를 다시 ${DAILY_NEW_CARDS}장씩 풀어요` : undefined;
+/** A slower pace starts tomorrow, so it means nothing once today or tomorrow is in the sprint. */
+const canSlowTomorrow = (plan: ExamPlan, day: string): boolean =>
+  !isSprint(plan, day) && !isSprint(plan, addDays(day, 1));
+
+function noticeNote({ plan, day, rule, newLeft }: ExamNoticeInput): string | undefined {
+  if (plan.slowNew) return rule?.newCards === SLOW_NEW_CARDS || !canSlowTomorrow(plan, day) ? undefined : `내일부터 새 카드를 ${SLOW_NEW_CARDS}장씩 풀어요`;
+  return rule?.resumed && newLeft > 0 ? `새 카드를 다시 ${DAILY_NEW_CARDS}장씩 풀어요` : undefined;
 }
 
 /** What the today tab says above the bundles. */
@@ -120,7 +123,7 @@ export function examNotice(input: ExamNoticeInput): ExamNotice {
   return {
     line: noticeLine(input),
     note: noticeNote(input),
-    askSlow: backlog > BACKLOG_ASK && newLeft > newToday && !plan.slowNew && !isSprint(plan, day) &&
+    askSlow: backlog > BACKLOG_ASK && newLeft > newToday && !plan.slowNew && canSlowTomorrow(plan, day) &&
       (!plan.slowAskAfter || day >= plan.slowAskAfter),
   };
 }

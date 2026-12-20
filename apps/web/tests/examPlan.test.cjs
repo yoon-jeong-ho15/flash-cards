@@ -70,8 +70,21 @@ test('asks to slow down only above 150 waiting reviews with new cards left', () 
 test('the note tells when the new-card count changes', () => {
   assert.equal(notice({ plan: { slowNew: true }, rule: { newCards: 20 } }).note, '내일부터 새 카드를 10장씩 풀어요');
   assert.equal(notice({ plan: { slowNew: true }, rule: { newCards: 10 } }).note, undefined);
-  assert.equal(notice({ rule: { newCards: 20, resumed: true } }).note, '새 카드를 다시 20장씩 풀어요');
+  assert.equal(notice({ newLeft: 5, rule: { newCards: 20, resumed: true } }).note, '새 카드를 다시 20장씩 풀어요');
   assert.equal(notice({ plan: { examDate: '2027-01-20', slowNew: true }, rule: { newCards: 20 } }).note, undefined);
+});
+
+test('promises no new cards for tomorrow when the sprint starts tomorrow', () => {
+  const eve = { examDate: '2027-01-25' }; // 15 days after DAY
+  const busy = { newLeft: 60, newToday: 20, backlog: 200 };
+  assert.equal(notice({ plan: eve, ...busy }).askSlow, false);
+  assert.equal(notice({ plan: { ...eve, slowNew: true }, rule: { newCards: 20 }, ...busy }).note, undefined);
+  assert.equal(notice({ plan: { examDate: '2027-01-26' }, ...busy }).askSlow, true);
+  assert.equal(notice({ plan: { examDate: DAY }, ...busy }).askSlow, false);
+});
+
+test('does not announce 20 new cards when none are left', () => {
+  assert.equal(notice({ newLeft: 0, rule: { newCards: 20, resumed: true } }).note, undefined);
 });
 
 // ---- web storage and hook ----
