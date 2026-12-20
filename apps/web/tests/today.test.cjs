@@ -283,10 +283,10 @@ test('a same-day pick saved before the weak bundle keeps its cards and never rep
 // ---- today's new cards ----
 const freshCards = (n) => Array.from({ length: n }, (_, i) => rcard(`n${i}`, undefined));
 
-test("today's new cards are 10 random cards without memory, the same on every device that day", () => {
+test("today's new cards are 20 random cards without memory, the same on every device that day", () => {
   const cards = [...freshCards(200), ...dueCards(5, 'c'), { id: 'legacy', setId: 's1', familiarity: 16 }];
   const picked = pickNewCards(cards, '2027-01-10');
-  assert.equal(picked.length, 10);
+  assert.equal(picked.length, 20);
   assert.ok(picked.every((id) => id.startsWith('n')));
   assert.deepEqual(pickNewCards([...cards].reverse(), '2027-01-10'), picked);
   assert.notDeepEqual(pickNewCards(cards, '2027-01-11'), picked);
@@ -296,7 +296,7 @@ test("today's new cards are 10 random cards without memory, the same on every de
 test("today's new cards stay fixed for the day after they are answered", () => {
   const cards = freshCards(30);
   const picks = refreshReviewPicks(undefined, cards, has, RNOW);
-  assert.equal(picks.bundles.new.length, 10);
+  assert.equal(picks.bundles.new.length, 20);
   const answered = cards.map((card) => (picks.bundles.new.includes(card.id) ? { ...card, memory: mem(END + 3 * DAY) } : card));
   assert.equal(refreshReviewPicks(picks, answered, has, RNOW), picks);
 });
@@ -304,10 +304,10 @@ test("today's new cards stay fixed for the day after they are answered", () => {
 test('a same-day pick saved without new cards gets them and keeps its reviews', () => {
   const saved = { day: localDay(RNOW), bundles: { choice: ['a'], list: ['S'] }, done: ['choice'] };
   assert.equal(isReviewPicks(saved), true);
-  const next = refreshReviewPicks(saved, [rcard('a', mem(RNOW - DAY)), ...freshCards(12)], has, RNOW);
+  const next = refreshReviewPicks(saved, [rcard('a', mem(RNOW - DAY)), ...freshCards(30)], has, RNOW);
   assert.deepEqual(next.bundles.choice, ['a']);
   assert.deepEqual(next.done, ['choice']);
-  assert.equal(next.bundles.new.length, 10);
+  assert.equal(next.bundles.new.length, 20);
 });
 
 test('picking reviews again over the limit keeps the new cards and their finish', () => {

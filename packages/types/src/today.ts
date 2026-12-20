@@ -1,3 +1,5 @@
+import { localDay } from './day.ts';
+import { DAILY_NEW_CARDS } from './examPlan.ts';
 import { effectiveMemory } from './memory.ts';
 import type { Card, CardMemory } from './models.ts';
 
@@ -7,13 +9,6 @@ export interface BundlePicks<K extends string> {
   /** A kind is missing when the pick was saved before that kind existed. */
   bundles: Partial<Record<K, string[]>>;
   done: K[];
-}
-
-/** The device-local calendar day of `now`. */
-export function localDay(now: number): string {
-  const d = new Date(now);
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
 const byId = (a: Pick<Card, 'id'>, b: Pick<Card, 'id'>) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
@@ -99,8 +94,6 @@ export const DAILY_REVIEW_LIMIT = 50;
 /** Everything on the today tab: the review bundles, and a few cards that have never been quizzed. */
 export type TodayBundleKind = ReviewBundleKind | 'new';
 export const TODAY_BUNDLE_LABEL: Record<TodayBundleKind, string> = { ...REVIEW_BUNDLE_LABEL, new: '오늘의 새 카드' };
-/** New cards suggested per day. */
-export const DAILY_NEW_CARDS = 10;
 
 export interface ReviewPicks extends BundlePicks<TodayBundleKind> {
   /** Device-local 'YYYY-MM-DD' the bundles were picked for. */
