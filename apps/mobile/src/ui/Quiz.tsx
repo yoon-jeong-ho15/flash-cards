@@ -57,6 +57,10 @@ export function Quiz({
     ).catch(() => {});
     submit(choiceId);
   };
+  const giveUp = () => {
+    void Haptics.selectionAsync().catch(() => {});
+    submit(choiceQuiz.dontKnow);
+  };
 
   if (title === undefined)
     return <NoticeDialog title="테스트할 자료를 찾을 수 없어요" buttons={[{ text: "테스트 나가기", onPress: onExit }]} />;
@@ -86,6 +90,7 @@ export function Quiz({
         {wrong.map((q, i) => {
           const card = byId.get(q.cardId)!;
           const picked = byId.get(answers[q.cardId]);
+          const gaveUp = answers[q.cardId] === choiceQuiz.dontKnow;
           return (
             <View key={q.cardId} style={[styles.reviewRow, i > 0 && styles.reviewDivider]}>
               <Text numberOfLines={2} style={s.muted}>{plainText(card.definitionRichText) || "내용 없음"}</Text>
@@ -95,11 +100,11 @@ export function Quiz({
                   {plainText(card.termRichText) || "이미지 카드"}
                 </Text>
               </View>
-              {picked && (
+              {(picked || gaveUp) && (
                 <View style={[s.row, { flexWrap: "nowrap", alignItems: "flex-start", gap: 6 }]}>
                   <Icon name="close" size={16} color={colors.red} />
                   <Text style={[s.muted, { flex: 1, color: colors.red }]}>
-                    내 답: {plainText(picked.termRichText) || "이미지 카드"}
+                    내 답: {picked ? plainText(picked.termRichText) || "이미지 카드" : "모르겠어요"}
                   </Text>
                 </View>
               )}
@@ -131,7 +136,13 @@ export function Quiz({
             <CardPreview html={card.definitionRichText} />
           </View>
           <Text accessibilityLiveRegion="polite" style={[s.caption, { textAlign: "center" }]}>
-            {chosen ? (chosen === card.id ? "정답이에요!" : "아쉬워요. 정답을 확인해 보세요.") : "알맞은 앞면을 골라 주세요"}
+            {!chosen
+              ? "알맞은 앞면을 골라 주세요"
+              : chosen === card.id
+                ? "정답이에요!"
+                : chosen === choiceQuiz.dontKnow
+                  ? "괜찮아요. 정답을 확인해 보세요."
+                  : "아쉬워요. 정답을 확인해 보세요."}
           </Text>
           <View accessibilityRole="radiogroup" accessibilityLabel="보기" style={{ gap: 10 }}>
             {question!.choiceIds.map((choiceId, i) => {
@@ -181,13 +192,18 @@ export function Quiz({
         </View>
       </ScrollView>
       <View style={styles.dock}>
-        <Button
-          title={isLast ? "결과 보기" : "다음 문제"}
-          icon="arrow"
-          iconPosition="end"
-          disabled={!chosen}
-          onPress={next}
-        />
+        <View style={styles.dockSide}>
+          <Button title="모르겠어요" tone="secondary" disabled={Boolean(chosen)} onPress={giveUp} />
+        </View>
+        <View style={styles.dockMain}>
+          <Button
+            title={isLast ? "결과 보기" : "다음 문제"}
+            icon="arrow"
+            iconPosition="end"
+            disabled={!chosen}
+            onPress={next}
+          />
+        </View>
       </View>
     </>
   );
@@ -227,7 +243,10 @@ const createStyles = (colors: Palette) => StyleSheet.create({
     backgroundColor: colors.card,
   },
   number: { width: 28, height: 28, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: colors.subtle },
-  dock: { width: "100%", maxWidth: 720, alignSelf: "center", paddingHorizontal: 20, paddingTop: 8, paddingBottom: 14 },
+  dock: { flexDirection: "row", gap: 10, width: "100%", maxWidth: 720, alignSelf: "center", paddingHorizontal: 20, paddingTop: 8, paddingBottom: 14 },
+  // "모르겠어요" keeps its place after answering, so a double tap never lands on the other button.
+  dockSide: { flex: 2 },
+  dockMain: { flex: 3 },
   reviewRow: { gap: 4, paddingHorizontal: 16, paddingVertical: 12 },
   reviewDivider: { borderTopWidth: 1, borderColor: colors.border },
 });

@@ -73,6 +73,10 @@ export function ListQuiz({
     ).catch(() => {});
     submitAnswer(picked);
   };
+  const giveUp = () => {
+    void Haptics.selectionAsync().catch(() => {});
+    submitAnswer(listQuiz.dontKnow);
+  };
   const next = () => {
     setPicked([]);
     advance();
@@ -113,7 +117,7 @@ export function ListQuiz({
                 <Text style={[s.text, { flexShrink: 1, fontWeight: "600" }]}>
                   {plainText(card.termRichText) || "이미지 카드"}
                 </Text>
-                <Text style={[s.muted, { fontSize: 12, flexShrink: 0 }]}>{listAnswerCount(q)}개 중 {hits}개 맞힘</Text>
+                <Text style={[s.muted, { fontSize: 12, flexShrink: 0 }]}>{mine.size ? `${listAnswerCount(q)}개 중 ${hits}개 맞힘` : "모르겠어요"}</Text>
               </View>
               {q.choices.map((choice, at) => {
                 if (!choice.correct && !mine.has(at)) return null;
@@ -165,7 +169,9 @@ export function ListQuiz({
             {submitted
               ? right
                 ? "정답이에요! 모든 항목을 골랐어요."
-                : "아쉬워요. 초록색이 정답 항목이에요."
+                : submitted.length
+                  ? "아쉬워요. 초록색이 정답 항목이에요."
+                  : "괜찮아요. 초록색이 정답 항목이에요."
               : full
                 ? `${need}개를 모두 골랐어요. 확인을 눌러 주세요.`
                 : `이 카드에 속한 항목 ${need}개를 골라 주세요 (${picked.length}/${need})`}
@@ -223,11 +229,16 @@ export function ListQuiz({
         </View>
       </ScrollView>
       <View style={styles.dock}>
-        {submitted ? (
-          <Button title={isLast ? "결과 보기" : "다음 문제"} icon="arrow" iconPosition="end" onPress={next} />
-        ) : (
-          <Button title={`확인 (${picked.length}/${need})`} icon="check" disabled={!full} onPress={submit} />
-        )}
+        <View style={styles.dockSide}>
+          <Button title="모르겠어요" tone="secondary" disabled={Boolean(submitted)} onPress={giveUp} />
+        </View>
+        <View style={styles.dockMain}>
+          {submitted ? (
+            <Button title={isLast ? "결과 보기" : "다음 문제"} icon="arrow" iconPosition="end" onPress={next} />
+          ) : (
+            <Button title={`확인 (${picked.length}/${need})`} icon="check" disabled={!full} onPress={submit} />
+          )}
+        </View>
       </View>
     </>
   );
@@ -285,7 +296,10 @@ const createStyles = (colors: Palette) => StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  dock: { width: "100%", maxWidth: 720, alignSelf: "center", paddingHorizontal: 20, paddingTop: 8, paddingBottom: 14 },
+  dock: { flexDirection: "row", gap: 10, width: "100%", maxWidth: 720, alignSelf: "center", paddingHorizontal: 20, paddingTop: 8, paddingBottom: 14 },
+  // "모르겠어요" keeps its place after answering, so a double tap never lands on the other button.
+  dockSide: { flex: 2 },
+  dockMain: { flex: 3 },
   reviewRow: { gap: 6, paddingHorizontal: 16, paddingVertical: 12 },
   reviewDivider: { borderTopWidth: 1, borderColor: colors.border },
 });
