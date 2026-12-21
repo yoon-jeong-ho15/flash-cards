@@ -24,6 +24,11 @@ export interface QuizOptions {
   onlyIds?: string[];
 }
 
+export interface ChoiceQuizOptions<T> extends QuizOptions {
+  /** The visible lines of a card's back. Cards whose back holds every line shown would also be right, so they are not offered. */
+  backLines?: (card: T) => string[];
+}
+
 export const QUIZ_CHOICE_COUNT = 4;
 
 /** A quiz needs at least two cards whose fronts look different, or every question would be a giveaway. */
@@ -61,18 +66,33 @@ export function frontSimilarity(a: string, b: string, gramsA = bigrams(a), grams
   return 0.4 * length + 0.6 * (union ? shared / union : 0);
 }
 
+/** Finds the other fronts that would also be right: those of cards whose back holds every line of the given card's back. */
+function alsoRight<T extends { id: string }>(cards: T[], keys: Map<string, string>, backLines: (card: T) => string[]) {
+  const backs = new Map(cards.map((card) => [card.id, new Set(backLines(card).map(itemKey).filter(Boolean))]));
+  const byLine = new Map<string, string[]>();
+  for (const [id, lines] of backs) for (const line of lines) byLine.set(line, [...(byLine.get(line) ?? []), id]);
+  return (card: T): Set<string> => {
+    const [first, ...rest] = backs.get(card.id)!;
+    const holders = first === undefined ? [] : byLine.get(first)!;
+    return new Set(holders.filter((id) => rest.every((line) => backs.get(id)!.has(line))).map((id) => keys.get(id)!));
+  };
+}
+
 /**
  * Builds a shuffled multiple-choice quiz. Wrong choices are other cards from the same pool whose
  * front (as given by `frontKey`) differs from the answer and from each other, so no two choices look alike.
  * Fronts that read like the answer (similar length and letters) are preferred: drawn from the closest few,
  * weighted by similarity, so the same question does not always come with the same wrong choices.
  *
+ * With `backLines`, fronts that would also be right are left out, even if fewer choices remain; they come back only
+ * when a question would have no wrong choice at all.
+ *
  * `frontKey` returns the normalized visible text, a NUL, then anything else that tells fronts apart (an image URL).
  */
 export function buildQuiz<T extends { id: string }>(
   cards: T[],
   frontKey: (card: T) => string,
-  { choiceCount = QUIZ_CHOICE_COUNT, random = Math.random, onlyIds }: QuizOptions = {}
+  { choiceCount = QUIZ_CHOICE_COUNT, random = Math.random, onlyIds, backLines }: ChoiceQuizOptions<T> = {}
 ): QuizQuestion[] {
   const need = choiceCount - 1;
   const keys = new Map(cards.map((card) => [card.id, frontKey(card)]));
@@ -85,11 +105,15 @@ export function buildQuiz<T extends { id: string }>(
     fronts.set(key, { id: card.id, text, grams: bigrams(text) });
   }
   const asked = onlyIds ? new Set(onlyIds) : null;
+  const rightFronts = backLines && alsoRight(cards, keys, backLines);
   const questions: QuizQuestion[] = [];
   for (const card of shuffled(asked ? cards.filter((c) => asked.has(c.id)) : cards, random)) {
     const answerKey = keys.get(card.id)!;
     const answer = fronts.get(answerKey)!;
-    const scored = shuffled([...fronts].filter(([key]) => key !== answerKey), random).map(([, front]) => {
+    const right = rightFronts?.(card);
+    const different = [...fronts].filter(([key]) => key !== answerKey);
+    const wrong = right ? different.filter(([key]) => !right.has(key)) : different;
+    const scored = shuffled(wrong.length ? wrong : different, random).map(([, front]) => {
       const score = frontSimilarity(answer.text, front.text, answer.grams, front.grams);
       // Near-duplicates go last: used only when nothing else is left.
       return { id: front.id, rank: score >= QUIZ_TOO_SIMILAR ? -1 : score };
