@@ -8,7 +8,7 @@ import { cardMatches, orderedCards } from "../core/content";
 import { availableQuizModes } from "@flashcards/shared";
 import { RECALL_LEVEL_LABEL, canStudyNotRememberedOnly, cardMatchesRecall, recallSummary, recallTally, type QuizMode, type RecallFilter } from "@flashcards/types";
 import { store, useStore } from "../platform/runtime";
-import { Attachment, Button, Chips, Empty, Dialog, Field, RecallBadge, NoticeDialog, attempt, confirm, useImage } from "./kit";
+import { Attachment, Button, Chips, Empty, Dialog, Field, RecallBadge, NoticeDialog, confirm, useImage } from "./kit";
 import { Icon } from "./Icon";
 import { CardPreview } from "./CardPreview";
 import { SetInfoForm } from "./SetInfoForm";

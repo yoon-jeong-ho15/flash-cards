@@ -1,3 +1,4 @@
+import { compareCards } from '@flashcards/shared';
 import type { Card } from '../types';
 import type { AccountData } from './types';
 
@@ -17,12 +18,7 @@ export function indexCards(cards: Card[]): CardIndex {
     if (group) group.push(card); else bySet.set(card.setId, [card]);
   }
   for (const [id, group] of bySet) {
-    group.sort((a, b) => {
-      if (a.order !== undefined && b.order !== undefined) return a.order - b.order;
-      if (a.order !== undefined) return -1;
-      if (b.order !== undefined) return 1;
-      return a.id.localeCompare(b.id);
-    });
+    group.sort(compareCards);
     const old = previous?.bySet.get(id);
     if (old && old.length === group.length && old.every((card, i) => card === group[i])) bySet.set(id, old);
   }
@@ -34,8 +30,3 @@ export function indexCards(cards: Card[]): CardIndex {
 
 export const selectSetCards = (state: Pick<AccountData, 'cards'>, setId: string) =>
   indexCards(state.cards).bySet.get(setId) || emptyCards;
-
-export function selectFolderCards(state: Pick<AccountData, 'cards' | 'sets'>, folderId: string): Card[] {
-  const setIds = new Set(state.sets.filter(set => set.folderId === folderId).map(set => set.id));
-  return state.cards.filter(card => setIds.has(card.setId));
-}

@@ -46,7 +46,6 @@ export const StudyView: React.FC<StudyViewProps> = ({
     againCount,
     isFlipped,
     round,
-    isCompleted,
     actionFeedback,
     direction,
     stepCount,
@@ -60,7 +59,6 @@ export const StudyView: React.FC<StudyViewProps> = ({
     handlePrevious,
     handleNext,
     handleAgain,
-    initSession,
     handleRestartAgain,
     handleRestartAll,
     closeFinishModal,
@@ -116,12 +114,12 @@ export const StudyView: React.FC<StudyViewProps> = ({
           title="학습 세트를 준비했어요"
           description="전체 카드를 한 번 더 복습해 보세요."
           action={
-            <Button onClick={() => initSession(false, isShuffle, true)}>전체 카드 복습하기</Button>
+            <Button onClick={handleRestartAll}>전체 카드 복습하기</Button>
           }
         />
       </div>
     );
-  if (isCompleted || isFinishModalOpen)
+  if (isFinishModalOpen)
     return (
       <StudyComplete
         set={source}

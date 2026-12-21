@@ -10,8 +10,7 @@ import React, {
 } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { folderCards, orderedCards, orderedFolderCards, plainText } from "../core/content";
-import { RECALL_LEVEL_LABEL, recallTally } from "@flashcards/types";
-import { markAgain, reconcileSession, startSession, stepSession } from "../core/study";
+import { RECALL_LEVEL_LABEL, markAgain, recallTally, reconcileSession, startSession, stepSession } from "@flashcards/types";
 import { offsetAfterTouch, type ScrollMetrics } from "../core/studyScroll";
 import { store, useStore } from "../platform/runtime";
 import { Button, NoticeDialog, showError, tallyColors } from "./kit";

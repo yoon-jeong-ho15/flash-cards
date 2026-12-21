@@ -128,7 +128,6 @@ test('deleting one duplicated card retains the shared image on the other', async
   let deletions = 0;
   const h = createHarness({}, new Map(), {
     [path.resolve(__dirname, '../src/services/storageService.ts')]: {
-      extractAllFirebaseImageUrlsFromCard: () => ['shared'],
       deleteImagesByUrls: () => {
         deletions++;
       },
@@ -250,4 +249,48 @@ test('removing the last card alerts once and duplicating a card matches newlyAdd
   } finally {
     renderer.cleanup();
   }
+});
+
+test('card form helpers insert, duplicate and move without touching the input', () => {
+  const h = createHarness();
+  const form = h.load(path.join(h.root, 'lib/cardForm.ts'));
+  const cards = ['a', 'b', 'c'].map((id, order) => ({ id, order, termRichText: id, definitionRichText: '' }));
+  const ids = (list) => Array.from(list, (card) => card.id);
+  assert.deepEqual(ids(form.insertCard(cards, 1, { id: 'new' })), ['a', 'new', 'b', 'c']);
+  const copied = form.duplicateCard(cards, 1, 'copy');
+  assert.deepEqual(ids(copied), ['a', 'b', 'copy', 'c']);
+  assert.equal(copied[2].termRichText, 'b');
+  assert.equal('order' in copied[2], false);
+  assert.deepEqual(ids(form.moveCard(cards, 1, -1)), ['b', 'a', 'c']);
+  assert.equal(form.moveCard(cards, 0, -1), cards);
+  assert.equal(form.moveCard(cards, 2, 1), cards);
+  assert.deepEqual(ids(cards), ['a', 'b', 'c']);
+});
+
+test('an earlier draft is offered back, and can be restored or discarded', async () => {
+  const key = 'flashcards_draft_v2:user:a:s1';
+  const draft = { setId: 's1', title: 'draft title', description: '', selectedFolderId: null, savedAt: 5,
+    cardItems: [{ id: 'c1', termRichText: 'draft text', definitionRichText: '' }] };
+  for (const action of ['handleRestoreDraft', 'handleDiscardDraft']) {
+    const h = editorFixture();
+    h.storage.set(key, JSON.stringify(draft));
+    let editor = h.render();
+    assert.equal(editor.showDraftRestoreModal, true);
+    assert.equal(editor.draftSavedAt, 5);
+    assert.equal(editor.title, 'set');
+    editor[action]();
+    editor = h.render();
+    const restored = action === 'handleRestoreDraft';
+    assert.equal(editor.showDraftRestoreModal, false);
+    assert.equal(editor.title, restored ? 'draft title' : 'set');
+    assert.equal(editor.cardItems.length, restored ? 1 : 2);
+    if (!restored) assert.equal(h.storage.get(key), 'null');
+    h.renderer.cleanup();
+  }
+  const same = editorFixture();
+  same.storage.set(key, JSON.stringify({ ...draft, title: 'set',
+    cardItems: ['c1', 'c2'].map((id) => ({ ...seed.card, id })) }));
+  assert.equal(same.render().showDraftRestoreModal, false, 'a draft equal to the saved set is dropped');
+  assert.equal(same.storage.get(key), 'null');
+  same.renderer.cleanup();
 });

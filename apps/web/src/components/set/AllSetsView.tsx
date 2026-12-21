@@ -3,7 +3,6 @@ import { useCollectionLayout } from '../../hooks/useCollectionLayout';
 import { useSetSortPreference } from '../../hooks/useSetSortPreference';
 import { indexCards } from '../../store/cardSelectors';
 import React, { useState, useMemo, useDeferredValue } from 'react';
-import { useFlashcardStore } from '../../store/useFlashcardStore';
 import { useActiveLibrary } from '../../hooks/useActiveLibrary';
 import { SetCard } from './SetCard';
 import { EmptyState } from '../common/EmptyState';
@@ -124,7 +123,6 @@ export const AllSetsView: React.FC<AllSetsViewProps> = ({ onNavigateSet, onCreat
       ) : (
         <div className={collectionClassName} aria-busy={searchQuery !== deferredQuery}>
           {filteredSets.map((cardSet) => {
-            const own = cardIndex.get(cardSet.id) || [];
             return (
               <SetCard
                 key={cardSet.id}

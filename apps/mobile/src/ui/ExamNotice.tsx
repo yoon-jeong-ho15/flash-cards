@@ -4,9 +4,7 @@ import {
   SLOW_ASK_PAUSE_DAYS,
   SLOW_NEW_CARDS,
   addDays,
-  effectiveMemory,
-  examNotice,
-  reviewBacklog,
+  todayExamNotice,
   type Card,
   type ReviewPicks,
 } from '@flashcards/types';
@@ -22,16 +20,7 @@ export function ExamNotice({ picks, cards, nav }: { picks: ReviewPicks; cards: C
   const { colors, s } = useUI();
   const { plan, update } = useExamPlan();
   const [busy, run] = useBusyAction();
-  const counts = useMemo(() => {
-    const today = new Set(picks.bundles.new);
-    const unseen = cards.filter(card => !effectiveMemory(card));
-    return {
-      newLeft: unseen.length,
-      newToday: unseen.filter(card => today.has(card.id)).length,
-      backlog: reviewBacklog(cards, picks),
-    };
-  }, [cards, picks]);
-  const { line, note, askSlow } = examNotice({ plan, day: picks.day, rule: picks.rule, ...counts });
+  const { line, note, askSlow, backlog } = useMemo(() => todayExamNotice(plan, picks, cards), [plan, picks, cards]);
   return (
     <View style={{ gap: 8 }}>
       <Pressable
@@ -48,7 +37,7 @@ export function ExamNotice({ picks, cards, nav }: { picks: ReviewPicks; cards: C
       {askSlow && (
         <View style={[s.box, { gap: 12 }]}>
           <View style={{ gap: 2 }}>
-            <Text style={[s.text, { fontWeight: '600' }]}>밀린 복습이 {counts.backlog}장이에요</Text>
+            <Text style={[s.text, { fontWeight: '600' }]}>밀린 복습이 {backlog}장이에요</Text>
             <Text style={s.muted}>새 카드를 잠시 {SLOW_NEW_CARDS}장으로 줄일까요?</Text>
           </View>
           <View style={{ gap: 8 }}>

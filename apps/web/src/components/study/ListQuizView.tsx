@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { ArrowRight, Check, Layers, X } from 'lucide-react';
-import { isListAnswerCorrect, listAnswerCount } from '../../types';
-import { useQuizSource, type TodaySource } from '../../hooks/useQuizSource';
+import { isListAnswerCorrect, listAnswerCount, type TodaySource } from '@flashcards/types';
+import { useQuizSource } from '../../hooks/useQuizSource';
 import { useQuizSession } from '../../hooks/useQuizSession';
 import { RichTextViewer } from '../editor/RichTextViewer';
 import { ImageWithSkeleton } from '../common/ImageWithSkeleton';

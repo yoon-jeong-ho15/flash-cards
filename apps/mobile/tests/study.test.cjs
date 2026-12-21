@@ -1,9 +1,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { load } = require('./helpers.cjs');
-const { startSession, stepSession, reconcileSession, markAgain } = load('core/study.ts');
 const { plainText, hasContent, sortSets } = load('core/content.ts');
-const { shuffled } = load('../../../packages/types/src/index.ts');
+const { shuffled, startSession, stepSession, reconcileSession, markAgain } = load('../../../packages/types/src/index.ts');
 const { quizFrontKey, cardListItems, availableQuizModes } = load('../../../packages/shared/src/index.ts');
 const DAY = 86400000;
 /** A memory last reviewed `ageDays` ago: remembered (30, 0), fading (10, 20), forgetting (2, 60). */

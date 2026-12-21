@@ -376,43 +376,6 @@ export function RecallBadge({ card, now }: { card: MemoryCard; now: number }) {
     </View>
   );
 }
-export function ProgressRing({ percent }: { percent: number }) {
-  const { colors, s } = useUI();
-  return (
-    <View
-      accessible
-      accessibilityLabel={`전체 달성률 ${percent}%`}
-      style={{
-        width: 80,
-        height: 80,
-        alignItems: "center",
-        justifyContent: "center",
-      }}
-    >
-      {Array.from({ length: 100 }, (_, i) => {
-        const angle = (i * Math.PI) / 50 - Math.PI / 2;
-        return (
-          <View
-            key={i}
-            style={{
-              position: "absolute",
-              left: 39 + Math.cos(angle) * 36.5,
-              top: 36.5 + Math.sin(angle) * 36.5,
-              width: 2.5,
-              height: 7,
-              backgroundColor: i < percent ? colors.success : colors.track,
-              transform: [{ rotate: `${i * 3.6}deg` }],
-            }}
-          />
-        );
-      })}
-      <Text style={s.h2}>
-        {percent}
-        <Text style={s.muted}>%</Text>
-      </Text>
-    </View>
-  );
-}
 export function Empty({
   title = "아직 자료가 없어요",
   detail = "새로운 학습 자료를 추가해 보세요.",
@@ -686,7 +649,7 @@ export const confirm = (
 const ImageContext = createContext<(url: string) => void>(() => {});
 export const useImage = () => useContext(ImageContext);
 export function ImageProvider({ children }: { children: React.ReactNode }) {
-  const { colors, s } = useUI();
+  const { s } = useUI();
   useStore();
   const [url, setURL] = useState<string | null>(null);
   const [zoom, setZoom] = useState(1);

@@ -1,4 +1,3 @@
-import React from 'react';
 import {
   RECALL_LEVEL_LABEL,
   recallLevelOfAverage,

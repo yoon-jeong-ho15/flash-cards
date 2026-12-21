@@ -1,13 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react';
-import { TODAY_BUNDLE_LABEL, bundlePool, type TodayBundleKind } from '@flashcards/types';
+import { TODAY_BUNDLE_LABEL, bundlePool, type TodaySource } from '@flashcards/types';
 import { folderCards, orderedCards } from '../core/content';
 import { useStore } from '../platform/runtime';
-
-/** Where a quiz screen takes its cards from: today's bundle (asked cards in picked order). */
-export interface TodaySource {
-  bundle: TodayBundleKind;
-  ids: string[];
-}
 
 /** A quiz's cards: the set's own, every card of the folder's sets, or for today's bundle every card of its sets with only the bundle asked. */
 export function useQuizSource(setId: string | undefined, today: TodaySource | undefined, folderId?: string) {

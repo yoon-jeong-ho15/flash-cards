@@ -1,4 +1,4 @@
-import type { CardFormItem } from '../components/set/SetCardEditorItem';
+import type { CardFormItem } from '../lib/cardForm';
 
 export interface SetDraftData {
   setId?: string;

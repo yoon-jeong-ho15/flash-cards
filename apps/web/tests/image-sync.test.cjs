@@ -13,7 +13,7 @@ const serviceModule = path.resolve(__dirname, '../src/services/flashcardService.
 const firebaseModule = path.resolve(__dirname, '../src/lib/firebase.ts');
 function fixture(upload, commit = async () => {}) {
   const h = createHarness({ commitChanges: commit }, new Map(), {
-    [storageModule]: { uploadDataImage: upload, extractAllFirebaseImageUrlsFromCard: () => [] },
+    [storageModule]: { uploadDataImage: upload },
   });
   h.navigator.onLine = false;
   h.storage.set('flashcards_account_v1:user:a', JSON.stringify(seed.snapshot()));
@@ -121,6 +121,9 @@ test('cloud rejects unprepared data images and oversize UTF-8 documents before s
   await assert.rejects(h.service.commitChanges(state, 'a', () => true), /이미지 업로드/);
   delete state.cards[0].imageUrl; state.cards[0].termRichText = '한'.repeat(400000);
   await assert.rejects(h.service.commitChanges(state, 'a', () => true), /너무 큽니다/);
+  const results = [];
+  await assert.rejects(h.service.commitChanges(state, 'a', () => true, async (items) => { results.push(...items); }), /너무 큽니다/);
+  assert.deepEqual(JSON.parse(JSON.stringify(results)), [{ key: 'cards:c1', outcome: 'not-sent' }]);
   assert.equal(h.commits.length, 0);
 });
 test('cloud retains 400 operation batches after image preparation', async () => {

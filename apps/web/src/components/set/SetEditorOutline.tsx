@@ -3,7 +3,7 @@ import { Plus, Trash2, Image as ImageIcon, FileText, GripVertical } from 'lucide
 import { Reorder, useDragControls, AnimatePresence } from 'motion/react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { CardFormItem } from './SetCardEditorItem';
+import type { CardFormItem } from '../../lib/cardForm';
 import { cn } from '@/lib/utils';
 
 interface SetEditorOutlineProps {

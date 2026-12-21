@@ -6,7 +6,6 @@ import { useUI } from './theme';
 import { Text } from './Typography';
 import React, { useMemo, useState } from "react";
 import { FlatList, Pressable, ScrollView, View } from 'react-native';
-import type { QuizMode } from "@flashcards/types";
 import { folderCards, sortSets, tallyOf } from "../core/content";
 import { availableQuizModes } from "@flashcards/shared";
 import { useSetTallies } from "./useSetTallies";

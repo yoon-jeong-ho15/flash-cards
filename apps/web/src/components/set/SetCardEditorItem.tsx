@@ -4,16 +4,7 @@ import { ChevronUp, ChevronDown, Copy, Trash2, GripVertical, Plus } from 'lucide
 import { Reorder, useDragControls } from 'motion/react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
-
-export interface CardFormItem {
-  id?: string;
-  order?: number;
-  termRichText: string;
-  definitionRichText: string;
-  frontImageUrl?: string;
-  backImageUrl?: string;
-  imageUrl?: string;
-}
+import type { CardFormItem } from '../../lib/cardForm';
 
 interface SetCardEditorItemProps {
   index: number;

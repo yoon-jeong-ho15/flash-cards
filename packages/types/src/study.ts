@@ -1,5 +1,6 @@
-import type { Card } from './types';
-import { recallLevel, shuffled } from '@flashcards/types';
+import type { Card } from './models.ts';
+import { recallLevel } from './recall.ts';
+import { shuffled } from './shuffle.ts';
 
 export interface StudySession { ids: string[]; index: number; flipped: boolean; round: number; finished: boolean; shuffle: boolean; again: string[] }
 /** notRememberedOnly keeps cards not at the remembered level, new cards included (all cards when none qualify); onlyIds restricts to those cards. */
@@ -17,9 +18,10 @@ export function markAgain(session: StudySession, id: string): StudySession {
   const again = session.again.includes(id) ? session.again : [...session.again, id];
   return stepSession({ ...session, again }, 1);
 }
-/** Resolve against current data so inline edits/deletions and cloud updates stay visible. */
+/** Resolve against current data so deletions and cloud updates stay visible. The same session when no card is gone. */
 export function reconcileSession(session: StudySession, cards: Card[]): StudySession {
   const available = new Set(cards.map(c => c.id));
+  if (session.ids.every(id => available.has(id))) return session;
   const currentId = session.ids[session.index];
   const ids = session.ids.filter(id => available.has(id));
   const retainedIndex = ids.indexOf(currentId);
