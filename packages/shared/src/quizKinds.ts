@@ -55,7 +55,10 @@ export interface QuizKind<Q extends { cardId: string }, A> {
 /** Back shown, front picked among four; the answer is the picked card's id. */
 export const choiceQuiz: QuizKind<QuizQuestion, string> = {
   canBuild: (cards) => canBuildQuiz(cards, quizFrontKey),
-  build: (cards, onlyIds) => buildQuiz(cards, quizFrontKey, { onlyIds }),
+  build: (cards, onlyIds) => buildQuiz(cards, quizFrontKey, {
+    onlyIds,
+    backLines: (card) => richTextLines(card.definitionRichText, plainText),
+  }),
   reconcile: reconcileQuiz,
   isCorrect: (question, choiceId) => choiceId === question.cardId,
   dontKnow: 'dont-know',

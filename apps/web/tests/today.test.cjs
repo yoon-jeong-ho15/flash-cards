@@ -222,30 +222,30 @@ test('refreshReviewPicks does not refill a bundle whose picked card was deleted'
 });
 
 const dueCards = (n, prefix, stability) =>
-  Array.from({ length: n }, (_, i) => rcard(`${prefix}${i}`, mem(RNOW - (100 - i) * HOUR, stability)));
+  Array.from({ length: n }, (_, i) => rcard(`${prefix}${i}`, mem(RNOW - (200 - i) * HOUR, stability)));
 
-test('today picks at most 50 cards across both bundles, earliest due first', () => {
-  const picks = pickReviewBundles([...dueCards(40, 'c'), ...dueCards(40, 'L', 30)], has, RNOW);
-  assert.deepEqual(picks.choice, Array.from({ length: 25 }, (_, i) => `c${i}`));
-  assert.deepEqual(picks.list, Array.from({ length: 25 }, (_, i) => `L${i}`));
+test('today picks at most 80 cards across both bundles, earliest due first', () => {
+  const picks = pickReviewBundles([...dueCards(60, 'c'), ...dueCards(60, 'L', 30)], has, RNOW);
+  assert.deepEqual(picks.choice, Array.from({ length: 40 }, (_, i) => `c${i}`));
+  assert.deepEqual(picks.list, Array.from({ length: 40 }, (_, i) => `L${i}`));
 });
 
-test('filling an empty bundle later stays within 50 cards for the day', () => {
+test('filling an empty bundle later stays within 80 cards for the day', () => {
   const day = localDay(RNOW);
-  const choice = dueCards(48, 'c');
+  const choice = dueCards(78, 'c');
   const cards = [...choice, ...dueCards(5, 'L', 30)];
   const saved = { day, bundles: { choice: ids(choice), list: [], new: [] }, done: ['choice'] };
   assert.deepEqual(refreshReviewPicks(saved, cards, has, RNOW).bundles.list, ['L0', 'L1']);
 
-  const full = { day, bundles: { choice: ids(dueCards(50, 'c')), list: [], new: [] }, done: ['choice'] };
+  const full = { day, bundles: { choice: ids(dueCards(80, 'c')), list: [], new: [] }, done: ['choice'] };
   assert.equal(refreshReviewPicks(full, cards, has, RNOW), full);
 });
 
 test("a same-day pick saved before the daily limit is picked again unless a bundle is finished", () => {
   const day = localDay(RNOW);
-  const cards = dueCards(80, 'c');
+  const cards = dueCards(110, 'c');
   const saved = { day, bundles: { choice: ids(cards), list: [], new: [] }, done: [] };
-  assert.deepEqual(refreshReviewPicks(saved, cards, has, RNOW).bundles.choice, ids(cards.slice(0, 50)));
+  assert.deepEqual(refreshReviewPicks(saved, cards, has, RNOW).bundles.choice, ids(cards.slice(0, 80)));
   const finished = { ...saved, done: ['choice'] };
   assert.equal(refreshReviewPicks(finished, cards, has, RNOW), finished);
 });
@@ -268,11 +268,11 @@ test('due cards forgotten twice or more go to the weak bundle only, until they a
   assert.deepEqual(picks.list, ['stable']);
 });
 
-test('weak cards come first within the 50 reviews of a day', () => {
-  const cards = [...dueCards(60, 'c'), weakCard('w', RNOW)];
+test('weak cards come first within the 80 reviews of a day', () => {
+  const cards = [...dueCards(90, 'c'), weakCard('w', RNOW)];
   const picks = pickReviewBundles(cards, has, RNOW);
   assert.deepEqual(picks.weak, ['w']);
-  assert.deepEqual(picks.choice, Array.from({ length: 49 }, (_, i) => `c${i}`));
+  assert.deepEqual(picks.choice, Array.from({ length: 79 }, (_, i) => `c${i}`));
 });
 
 test('a same-day pick saved before the weak bundle keeps its cards and never repeats one', () => {
@@ -315,10 +315,10 @@ test('a same-day pick saved without new cards gets them and keeps its reviews', 
 });
 
 test('picking reviews again over the limit keeps the new cards and their finish', () => {
-  const cards = dueCards(80, 'c');
+  const cards = dueCards(110, 'c');
   const saved = { day: localDay(RNOW), bundles: { choice: ids(cards), list: [], new: ['n1'] }, done: ['new'] };
   const next = refreshReviewPicks(saved, cards, has, RNOW);
-  assert.equal(next.bundles.choice.length, 50);
+  assert.equal(next.bundles.choice.length, 80);
   assert.deepEqual(next.bundles.new, ['n1']);
   assert.deepEqual(next.done, ['new']);
 });
@@ -400,9 +400,9 @@ test('a sprint picks the cards least likely to be recalled on the exam day, due 
   assert.deepEqual(picks, { choice: ['weakest', 'mid'], list: ['strong'], weak: ['lapsed'] });
 });
 
-test('a sprint picks 50 cards at most and breaks ties by id', () => {
-  const cards = Array.from({ length: 60 }, (_, i) => at(`c${String(i).padStart(2, '0')}`, 5));
-  assert.deepEqual(pickSprintBundles([...cards].reverse(), has, RNOW, EXAM).choice, ids(cards.slice(0, 50)));
+test('a sprint picks 80 cards at most and breaks ties by id', () => {
+  const cards = Array.from({ length: 90 }, (_, i) => at(`c${String(i).padStart(2, '0')}`, 5));
+  assert.deepEqual(pickSprintBundles([...cards].reverse(), has, RNOW, EXAM).choice, ids(cards.slice(0, 80)));
 });
 
 test('a sprint day has no new cards and stays fixed', () => {
@@ -431,12 +431,12 @@ test('changing the plan never changes today', () => {
 
 test('slow days pick the first 10 of the same 20 cards until the backlog is 50', () => {
   const plan = { slowNew: true };
-  const normal = refreshReviewPicks(undefined, [...dueCards(101, 'c'), ...freshCards(40)], has, RNOW);
-  const slow = refreshReviewPicks(undefined, [...dueCards(101, 'c'), ...freshCards(40)], has, RNOW, plan);
-  assert.equal(reviewBacklog(dueCards(101, 'c'), slow), 51);
+  const normal = refreshReviewPicks(undefined, [...dueCards(131, 'c'), ...freshCards(40)], has, RNOW);
+  const slow = refreshReviewPicks(undefined, [...dueCards(131, 'c'), ...freshCards(40)], has, RNOW, plan);
+  assert.equal(reviewBacklog(dueCards(131, 'c'), slow), 51);
   assert.deepEqual(slow.rule, { newCards: 10 });
   assert.deepEqual(slow.bundles.new, normal.bundles.new.slice(0, 10));
-  const back = refreshReviewPicks(undefined, [...dueCards(100, 'c'), ...freshCards(40)], has, RNOW, plan);
+  const back = refreshReviewPicks(undefined, [...dueCards(130, 'c'), ...freshCards(40)], has, RNOW, plan);
   assert.deepEqual(back.rule, { newCards: 20, resumed: true });
   assert.equal(back.bundles.new.length, 20);
 });

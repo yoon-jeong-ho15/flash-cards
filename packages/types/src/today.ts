@@ -97,7 +97,7 @@ export const LIST_REVIEW_MIN_STABILITY = 21;
 /** A due card forgotten this many times is weak, until it is stable enough for a list review. */
 export const WEAK_MIN_LAPSES = 2;
 /** Most cards reviewed in one day, all review bundles together. The rest stay due and come first the next day. */
-export const DAILY_REVIEW_LIMIT = 50;
+export const DAILY_REVIEW_LIMIT = 80;
 
 /** Everything on the today tab: the review bundles, and a few cards that have never been quizzed. */
 export type TodayBundleKind = ReviewBundleKind | 'new';
