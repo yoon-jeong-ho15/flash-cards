@@ -14,7 +14,6 @@ interface DashboardViewProps {
   /** Opens one of today's bundles. */
   onStartToday: (view: ViewMode) => void;
   /** Opens the screen that holds the exam date. */
-  onOpenExamSettings: () => void;
 }
 
 /** The "today" tab: today's reviews and new cards, or the first step while there are no cards. */
@@ -22,7 +21,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onCreateSet,
   onNavigateSet,
   onStartToday,
-  onOpenExamSettings,
 }) => {
   const { sets, cards } = useActiveLibrary();
   const user = useFlashcardStore((state) => state.user);
@@ -55,7 +53,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       </div>
 
       {cards.length > 0 ? (
-        <TodayBundles onStart={onStartToday} onOpenExamSettings={onOpenExamSettings} />
+        <TodayBundles onStart={onStartToday} />
       ) : (
         <section className="surface flex flex-col gap-3.5 p-5">
           <div className="flex flex-col gap-1">

@@ -11,7 +11,6 @@ import { Icon } from "./Icon";
 import { Button, Progress, confirm, useBusyAction } from "./kit";
 import { DisplaySettings } from "./DisplaySettings";
 import { ArchivedFolders } from "./ArchivedFolders";
-import { ExamDateSettings } from "./ExamDateSettings";
 import { useScreenNow } from "./useScreenNow";
 
 export function Account() {
@@ -79,7 +78,6 @@ export function Account() {
         )}
       </View>
       <DisplaySettings />
-      <ExamDateSettings key={state.user?.uid ?? "guest"} />
       <View style={{ gap: 10 }}>
         <Text style={s.h2}>지금까지 쌓은 배움</Text>
         <View style={[s.box, { gap: 12 }]}>

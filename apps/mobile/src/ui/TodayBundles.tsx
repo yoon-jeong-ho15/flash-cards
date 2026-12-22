@@ -4,14 +4,12 @@ import Svg, { Circle } from 'react-native-svg';
 import {
   TODAY_BUNDLE_LABEL, todayFolders, type MoreKind, type TodayBlock, type TodayBlockKey, type TodayBundleKind,
 } from '@flashcards/types';
-import { ExamNotice } from './ExamNotice';
 import { Icon } from './Icon';
 import { useBusyAction } from './kit';
 import type { Navigation, Route } from './navigation';
 import { todayTones } from './palette';
 import { radius, useUI } from './theme';
 import { Text } from './Typography';
-import { useExamPlan } from './useExamPlan';
 import { useScreenNow } from './useScreenNow';
 import { useTodayPicks } from './useTodayPicks';
 
@@ -117,18 +115,16 @@ function TodayPanel({ folder, block, busy, onStart, onMore }: TodayPanelProps) {
   );
 }
 
-/** The whole today tab: the exam countdown, then each folder's reviews and new cards. */
+/** The whole today tab: each folder's reviews and new cards. */
 export function TodayBundles({ nav }: { nav: Navigation }) {
   const { s } = useUI();
   const { picks, groups, addMore } = useTodayPicks();
-  const { plan } = useExamPlan();
   const now = useScreenNow();
   const [busy, run] = useBusyAction();
-  const folders = useMemo(() => (picks ? todayFolders(picks, groups, plan, now) : []), [picks, groups, plan, now]);
+  const folders = useMemo(() => (picks ? todayFolders(picks, groups, now) : []), [picks, groups, now]);
   if (!picks) return null;
   return (
     <>
-      <ExamNotice picks={picks} plan={plan} nav={nav} />
       {folders.length === 0 && (
         <View style={s.box}><Text style={s.muted}>오늘 볼 카드가 없어요. 폴더 설정에서 하루 장수를 확인해 보세요.</Text></View>
       )}

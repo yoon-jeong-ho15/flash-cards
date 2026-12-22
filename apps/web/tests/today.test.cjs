@@ -25,7 +25,6 @@ const { hookRenderer } = require('./hookRenderer.cjs');
 
 const HOUR = 3600000;
 const DAY = 24 * HOUR;
-const EXAM = '2027-01-20';
 const has = (card) => !card.noList;
 const ids = (list) => list.map((c) => c.id);
 const RNOW = new Date(2027, 0, 10, 12).getTime();
@@ -44,10 +43,10 @@ const sets = [{ id: 's1', folderId: 'f1' }, { id: 's2', folderId: 'f2' }, { id: 
 const folder = (id, dailyNew, dailyReview) => ({ id, title: id, createdAt: 1, dailyNew, dailyReview });
 /** One folder f1 holding the cards. */
 const one = (cards, dailyNew = 20, dailyReview = 100) => todayGroups([folder('f1', dailyNew, dailyReview)], sets, cards);
-const refresh = (saved, groups, now = RNOW, plan) => refreshTodayPicks(saved, groups, has, now, plan);
+const refresh = (saved, groups, now = RNOW) => refreshTodayPicks(saved, groups, has, now);
 const reviewIds = (picks, key = 'f1') => [...picks.folders[key].bundles.choice, ...picks.folders[key].bundles.list];
-const blocks = (picks, groups, now = RNOW, plan = {}) =>
-  Object.fromEntries(todayFolders(picks, groups, plan, now).map((item) => [item.key, Object.fromEntries(item.blocks.map((b) => [b.key, b]))]));
+const blocks = (picks, groups, now = RNOW) =>
+  Object.fromEntries(todayFolders(picks, groups, now).map((item) => [item.key, Object.fromEntries(item.blocks.map((b) => [b.key, b]))]));
 
 test("bundlePool returns every card of the bundle's sets", () => {
   const cards = [
@@ -55,6 +54,11 @@ test("bundlePool returns every card of the bundle's sets", () => {
     { id: '2a', setId: 's2' }, { id: '2b', setId: 's2' }, { id: '3a', setId: 's3' },
   ];
   assert.deepEqual(ids(bundlePool(cards, ['1b', '2a'])), ['1a', '1b', '1c', '2a', '2b']);
+});
+
+test('addDays counts on the calendar', () => {
+  assert.equal(addDays('2027-02-27', 2), '2027-03-01');
+  assert.equal(addDays('2027-03-13', 2), '2027-03-15'); // US daylight saving starts in between
 });
 
 test('localDay uses the device time zone', () => {
@@ -152,7 +156,7 @@ test('the new-card block goes away once the last unseen card is answered', () =>
 
 test('a large review backlog never lowers the new cards', () => {
   const cards = [...many(900, (i) => seen(`c${i}`, 40)), ...many(60, (i) => fresh(`n${i}`))];
-  const picks = refresh(undefined, one(cards), RNOW, { slowNew: true });
+  const picks = refresh(undefined, one(cards));
   assert.equal(picks.folders.f1.bundles.new.length, 20);
   const answered = one(answer(cards, picks.folders.f1.bundles.new));
   assert.equal(blocks(picks, answered).f1.fresh.more.label, '20장 더 풀기');
@@ -232,7 +236,7 @@ test('0 cards a day hides a block, and a folder without blocks', () => {
   const picks = refresh(undefined, one(cards, 20, 100));
   const noNew = refresh(picks, one(cards, 0, 100));
   assert.deepEqual(Object.keys(blocks(noNew, one(cards, 0, 100)).f1), ['review']);
-  assert.deepEqual(todayFolders(refresh(noNew, one(cards, 0, 0)), one(cards, 0, 0), {}, RNOW), []);
+  assert.deepEqual(todayFolders(refresh(noNew, one(cards, 0, 0)), one(cards, 0, 0), RNOW), []);
 });
 
 test('a card moved to another folder today stays in the block it was picked for', () => {
@@ -266,6 +270,8 @@ test('isTodayPicks accepts only picks per folder', () => {
   const picks = refresh(undefined, one([seen('a', 9)]));
   assert.equal(isTodayPicks(JSON.parse(JSON.stringify(picks))), true);
   assert.equal(isTodayPicks({ day: TODAY, bundles: { choice: ['a'], list: [] }, done: [] }), false);
+  // Saved by a version that still had an exam date.
+  assert.equal(isTodayPicks({ ...picks, sprintExam: '2027-01-20' }), true);
   const bad = (patch) => isTodayPicks({ day: TODAY, folders: { f1: { ...picks.folders.f1, ...patch } } });
   assert.deepEqual([bad({}), bad({ bundles: { weak: [] } }), bad({ bundles: { new: [1] } }), bad({ done: ['weak'] }), bad({ newPerDay: '5' })],
     [true, false, false, false, false]);
@@ -304,28 +310,6 @@ test('markTodayDone ignores another day and unknown folders', () => {
   assert.equal(markTodayDone(done, 'f1', 'choice', TODAY), done);
 });
 
-// ---- the exam ----
-test('a sprint reviews what is likeliest forgotten on the exam day and keeps the new cards', () => {
-  // Now 'fading' is remembered less, but 'fragile' will have dropped below it by the exam.
-  const cards = [seen('fading', 40, 40), seen('fragile', 1, 3), ...many(30, (i) => fresh(`n${i}`))];
-  assert.deepEqual(ids(reviewOrder(cards, RNOW).map((item) => item.card)), ['fading', 'fragile']);
-  const picks = refresh(undefined, one(cards, 20, 1), RNOW, { examDate: EXAM });
-  assert.equal(picks.sprintExam, EXAM);
-  assert.deepEqual(reviewIds(picks), ['fragile']);
-  assert.equal(picks.folders.f1.bundles.new.length, 20);
-  assert.equal(refresh(undefined, one(cards), RNOW, { examDate: TODAY }).folders.f1.bundles.new.length, 20);
-  assert.equal(refresh(undefined, one(cards), RNOW, { examDate: '2027-01-09' }).sprintExam, undefined);
-});
-
-test('changing the plan never changes today', () => {
-  const cards = [seen('a', 5), ...many(40, (i) => fresh(`n${i}`))];
-  const normal = refresh(undefined, one(cards));
-  assert.equal(refresh(normal, one(cards), RNOW, { examDate: EXAM }), normal);
-  const sprint = refresh(undefined, one(cards), RNOW, { examDate: EXAM });
-  assert.equal(refresh(sprint, one(cards)), sprint);
-  assert.equal(refresh(sprint, one(cards), RNOW + DAY).sprintExam, undefined);
-});
-
 // ---- web storage and hook ----
 // Objects made inside the harness's VM have other prototypes; compare their JSON.
 const same = (a, b) => assert.deepEqual(JSON.parse(JSON.stringify(a ?? null)), JSON.parse(JSON.stringify(b ?? null)));
@@ -338,9 +322,8 @@ function todayHook(state) {
     [path.join(createHarness().root, 'store/useFlashcardStore.ts')]: { useFlashcardStore: mockStore },
   });
   const storage = h.load(path.join(h.root, 'services/todayStorage.ts'));
-  const plans = h.load(path.join(h.root, 'services/examPlanStorage.ts'));
   const { useTodayPicks } = h.load(path.join(h.root, 'hooks/useTodayPicks.ts'));
-  return { ...h, ...storage, ...plans, render: () => renderer.render(() => useTodayPicks()) };
+  return { ...h, ...storage, render: () => renderer.render(() => useTodayPicks()) };
 }
 // The hook picks against the real clock.
 const known = (id, extra) => ({ ...seen(id, 0), memory: { ...seen(id, 0).memory, lastReview: Date.now() - 9 * DAY, due: Date.now() - DAY }, ...extra });
@@ -392,15 +375,6 @@ test('markDone records only the current day', () => {
   markDone('f1', 'choice', picks.day);
   same(h.render().picks.folders.f1.done, ['choice']);
   same(h.loadTodayPicks('u1').folders.f1.done, ['choice']);
-});
-
-test('useTodayPicks follows the exam plan', () => {
-  const h = todayHook(signedIn());
-  const examDate = addDays(localDay(Date.now()), 5);
-  h.saveExamPlan('u1', { examDate });
-  const { picks } = h.render();
-  assert.equal(picks.sprintExam, examDate);
-  same(picks.folders.f1.bundles.new, ['n']);
 });
 
 test('addMore stores the next cards for the quiz screen, or says why it could not', () => {

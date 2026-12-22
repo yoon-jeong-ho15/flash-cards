@@ -11,7 +11,6 @@ import { useTheme, type ThemePreference } from '@/lib/theme';
 import { cn } from '@/lib/utils';
 import { showConfirm } from '../../lib/dialog';
 import { ArchivedFolders } from './ArchivedFolders';
-import { ExamDateSettings } from './ExamDateSettings';
 import { useScreenNow } from '../../hooks/useScreenNow';
 
 const syncLabels = {
@@ -125,8 +124,6 @@ export function AccountView() {
             </div>
           </div>
         </section>
-
-        <ExamDateSettings key={user?.uid ?? 'guest'} />
 
         <section aria-labelledby="learning-summary" className="mt-2 flex flex-col gap-2.5">
           <h2 id="learning-summary" className="text-h2">지금까지 쌓은 배움</h2>

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AppState } from 'react-native';
 import {
-  drawMore, examPlanFromStored, isTodayPicks, markTodayDone, refreshTodayPicks, todayGroups,
+  drawMore, isTodayPicks, markTodayDone, refreshTodayPicks, todayGroups,
   type MoreKind, type TodayBundleKind, type TodayGroup, type TodayPicks,
 } from '@flashcards/types';
 import { hasListItems, sortSets } from '@flashcards/shared';
@@ -34,8 +34,8 @@ export function useTodayPicks(): {
     return () => subscription.remove();
   }, []);
   const picks = useMemo(
-    () => (ready ? refreshTodayPicks(saved, groups, hasListItems, Date.now(), examPlanFromStored(preferences.examPlan)) : null),
-    // activeAt re-checks the date after the app was in the background. The plan only shapes a new day's picks.
+    () => (ready ? refreshTodayPicks(saved, groups, hasListItems, Date.now()) : null),
+    // activeAt re-checks the date after the app was in the background.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [ready, saved, groups, activeAt],
   );

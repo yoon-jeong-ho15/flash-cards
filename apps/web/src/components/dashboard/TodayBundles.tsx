@@ -10,10 +10,8 @@ import {
   type ViewMode,
 } from '@flashcards/types';
 import { useTodayPicks } from '../../hooks/useTodayPicks';
-import { useExamPlan } from '../../hooks/useExamPlan';
 import { useScreenNow } from '../../hooks/useScreenNow';
 import { showAlert } from '../../lib/dialog';
-import { ExamNotice } from './ExamNotice';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 
@@ -160,15 +158,13 @@ const TodayPanel: React.FC<TodayPanelProps> = ({ folder, block, onStart, onMore 
 
 interface TodayBundlesProps {
   onStart: (view: ViewMode) => void;
-  onOpenExamSettings: () => void;
 }
 
-/** The whole today tab: the exam countdown, then each folder's reviews and new cards. */
-export const TodayBundles: React.FC<TodayBundlesProps> = ({ onStart, onOpenExamSettings }) => {
+/** The whole today tab: each folder's reviews and new cards. */
+export const TodayBundles: React.FC<TodayBundlesProps> = ({ onStart }) => {
   const { picks, groups, addMore } = useTodayPicks();
-  const { plan } = useExamPlan();
   const now = useScreenNow();
-  const folders = useMemo(() => (picks ? todayFolders(picks, groups, plan, now) : []), [picks, groups, plan, now]);
+  const folders = useMemo(() => (picks ? todayFolders(picks, groups, now) : []), [picks, groups, now]);
 
   if (!picks)
     return (
@@ -185,7 +181,6 @@ export const TodayBundles: React.FC<TodayBundlesProps> = ({ onStart, onOpenExamS
 
   return (
     <>
-      <ExamNotice picks={picks} plan={plan} onOpenSettings={onOpenExamSettings} />
       {folders.length === 0 && (
         <p className="surface break-keep p-5 text-[15px] leading-6 text-muted-foreground">오늘 볼 카드가 없어요. 폴더 설정에서 하루 장수를 확인해 보세요.</p>
       )}
