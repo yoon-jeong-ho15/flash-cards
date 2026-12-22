@@ -1,20 +1,35 @@
-import { useCallback, useEffect, useState } from 'react';
-import { markTodayDone, refreshReviewPicks, type ReviewPicks, type TodayBundleKind } from '@flashcards/types';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  drawMore, markTodayDone, refreshTodayPicks, todayGroups,
+  type MoreKind, type TodayBundleKind, type TodayGroup, type TodayPicks,
+} from '@flashcards/types';
+import { hasListItems, sortSets } from '@flashcards/shared';
 import { useFlashcardStore } from '../store/useFlashcardStore';
 import { useActiveLibrary } from './useActiveLibrary';
-import { loadExamPlan, saveExamPlan } from '../services/examPlanStorage';
+import { useSetSortPreference } from './useSetSortPreference';
+import { loadExamPlan } from '../services/examPlanStorage';
 import { loadTodayPicks, saveTodayPicks } from '../services/todayStorage';
-import { hasListItems } from '@flashcards/shared';
+
+/** 'none': nothing to add, or the day changed. 'failed': the browser could not store the cards. */
+export type MoreResult = 'ready' | 'none' | 'failed';
 
 /**
- * Today's bundles for the signed-in account (or guest). Null until cards are loaded, so an early,
+ * Today's cards per folder for the signed-in account (or guest). Null until cards are loaded, so an early,
  * empty pick is never stored. Checks the date again whenever the tab comes back into view.
  */
-export function useTodayPicks(): { picks: ReviewPicks | null; markDone: (kind: TodayBundleKind, day: string) => void } {
+export function useTodayPicks(): {
+  picks: TodayPicks | null;
+  groups: TodayGroup[];
+  markDone: (group: string, kind: TodayBundleKind, day: string) => void;
+  /** Picks the next extra cards of a folder and stores them, ready for the quiz screen. */
+  addMore: (group: string, kind: MoreKind) => MoreResult;
+} {
   const ready = useFlashcardStore((state) => state.isAuthInitialized && (!state.user || state.isInitialSyncComplete));
   const uid = useFlashcardStore((state) => state.user?.uid);
-  const { cards } = useActiveLibrary();
-  const [picks, setPicks] = useState<ReviewPicks | null>(null);
+  const { folders, sets, cards } = useActiveLibrary();
+  const [folderSort] = useSetSortPreference('flashcard_folder_sort');
+  const groups = useMemo(() => todayGroups(sortSets(folders, folderSort), sets, cards), [folders, folderSort, sets, cards]);
+  const [picks, setPicks] = useState<TodayPicks | null>(null);
   const [visibleAt, setVisibleAt] = useState(0);
 
   useEffect(() => {
@@ -23,13 +38,10 @@ export function useTodayPicks(): { picks: ReviewPicks | null; markDone: (kind: T
       return;
     }
     const saved = loadTodayPicks(uid);
-    const plan = loadExamPlan(uid);
-    const next = refreshReviewPicks(saved, cards, hasListItems, Date.now(), plan);
+    const next = refreshTodayPicks(saved, groups, hasListItems, Date.now(), loadExamPlan(uid));
     if (next !== saved) saveTodayPicks(uid, next);
-    // Caught up: back to the usual new cards. Only on the day's first pick, so slowing down again later sticks.
-    if (next.rule?.resumed && next.day !== saved?.day) saveExamPlan(uid, { ...plan, slowNew: undefined });
     setPicks(next);
-  }, [ready, uid, cards, visibleAt]);
+  }, [ready, uid, groups, visibleAt]);
 
   useEffect(() => {
     const onVisible = () => {
@@ -43,14 +55,28 @@ export function useTodayPicks(): { picks: ReviewPicks | null; markDone: (kind: T
     };
   }, []);
 
-  const markDone = useCallback((kind: TodayBundleKind, day: string) => {
+  const markDone = useCallback((group: string, kind: TodayBundleKind, day: string) => {
     const saved = loadTodayPicks(uid);
     if (!saved) return;
-    const next = markTodayDone(saved, kind, day);
+    const next = markTodayDone(saved, group, kind, day);
     if (next === saved) return;
     saveTodayPicks(uid, next);
     setPicks(next);
   }, [uid]);
 
-  return { picks, markDone };
+  const addMore = useCallback((key: string, kind: MoreKind): MoreResult => {
+    const saved = loadTodayPicks(uid) ?? picks;
+    const group = groups.find((item) => item.key === key);
+    const next = saved && group ? drawMore(saved, group, kind, cards, Date.now()) : null;
+    if (!next) {
+      setVisibleAt(Date.now());
+      return 'none';
+    }
+    if (next === saved) return 'ready';
+    if (!saveTodayPicks(uid, next)) return 'failed';
+    setPicks(next);
+    return 'ready';
+  }, [uid, picks, groups, cards]);
+
+  return { picks, groups, markDone, addMore };
 }

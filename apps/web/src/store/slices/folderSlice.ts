@@ -3,10 +3,10 @@ import { FlashcardStoreState, FolderSlice } from '../types';
 
 export const createFolderSlice: StateCreator<FlashcardStoreState, [], [], FolderSlice> = (_set, get) => ({
   folders: [],
-  addFolder: async (title, description) => {
+  addFolder: async (title, description, amounts) => {
     const id = `folder-${crypto.randomUUID()}`;
     await get().applyChanges(state => ({ folders: [...state.folders, { id, title: title.trim(),
-      description: description?.trim(), createdAt: Date.now(), userId: state.user?.uid }] }));
+      description: description?.trim(), ...amounts, createdAt: Date.now(), userId: state.user?.uid }] }));
     return id;
   },
   updateFolder: (id, updates) => get().applyChanges(state => {

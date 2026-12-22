@@ -219,7 +219,7 @@ function FolderQuizScreen({ route, navigation }: NativeStackScreenProps<StackPar
 function TodayQuizScreen({ route, navigation }: NativeStackScreenProps<StackParams, 'today-quiz'>) {
   const { colors } = useUI();
   return <Frame edges={['top', 'bottom', 'left', 'right']} background={colors.studyBg} immersive>
-    <TodaySession bundle={route.params.bundle} onExit={() => navigation.goBack()} />
+    <TodaySession group={route.params.group} bundle={route.params.bundle} onExit={() => navigation.goBack()} />
   </Frame>;
 }
 /** The editor keeps unsaved drafts safe from back gestures, the hardware back button and the close button alike. */

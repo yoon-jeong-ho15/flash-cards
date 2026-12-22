@@ -12,4 +12,4 @@ export type ViewMode =
   | { type: 'study'; setId: string; notRememberedOnly?: boolean; shuffle?: boolean }
   | { type: 'quiz'; setId: string; mode?: QuizMode }
   | { type: 'folder-quiz'; folderId: string; mode: QuizMode }
-  | { type: 'today-quiz'; bundle: TodayBundleKind };
+  | { type: 'today-quiz'; group: string; bundle: TodayBundleKind };

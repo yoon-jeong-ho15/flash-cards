@@ -13,17 +13,17 @@ const activeCards = () => {
 };
 
 /**
- * Runs one of today's bundles on the existing quiz screens: 리스트 고르기 for `list`, 4지선다 for the others.
+ * Runs one of a folder's bundles of today on the existing quiz screens: 리스트 고르기 for `list`, 4지선다 for the others.
  * The day and card ids are fixed when the screen opens, so a session finished after midnight never marks
  * the new day's bundle done.
  */
-export function TodaySession({ bundle, onExit }: { bundle: TodayBundleKind; onExit: () => void }) {
+export function TodaySession({ group, bundle, onExit }: { group: string; bundle: TodayBundleKind; onExit: () => void }) {
   const { picks, markDone } = useTodayPicks();
   const [session, setSession] = useState<TodaySessionIds | null>(null);
-  if (picks && !session) setSession(startTodaySession(picks, bundle, activeCards()));
+  if (picks && !session) setSession(startTodaySession(picks, group, bundle, activeCards()));
   const finish = useCallback(() => {
-    if (session) markDone(bundle, session.day);
-  }, [bundle, markDone, session]);
+    if (session) markDone(group, bundle, session.day);
+  }, [group, bundle, markDone, session]);
 
   if (!session) return null;
   if (!session.ids.length) return <NoticeDialog title="오늘 볼 카드가 없어요" buttons={[{ text: '오늘로 돌아가기', onPress: onExit }]} />;

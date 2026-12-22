@@ -16,7 +16,7 @@ const routes = [
   { path: '/sets/:setId/edit', id: 'edit-set' },
   { path: '/sets/:setId/study', id: 'study' },
   { path: '/sets/:setId/quiz', id: 'quiz' },
-  { path: '/today/:bundle/quiz', id: 'today-quiz' },
+  { path: '/today/:group/:bundle/quiz', id: 'today-quiz' },
 ];
 
 // The URL is the only source of navigation state. ViewMode remains a UI adapter
@@ -24,7 +24,7 @@ const routes = [
 export function resolveView(pathname: string, search = ''): ViewMode | null {
   const match = matchRoutes(routes, pathname)?.[0];
   if (!match) return null;
-  const { setId, folderId, bundle } = match.params;
+  const { setId, folderId, group, bundle } = match.params;
   const query = new URLSearchParams(search);
   switch (match.route.id) {
     case 'dashboard': return { type: 'dashboard' };
@@ -40,7 +40,7 @@ export function resolveView(pathname: string, search = ''): ViewMode | null {
     case 'study': return { type: 'study', setId: setId!, notRememberedOnly: query.get('onlyDifficult') === '1', shuffle: query.get('shuffle') === '1' };
     case 'quiz': return { type: 'quiz', setId: setId!, mode: query.get('mode') === 'list' ? 'list' : undefined };
     case 'today-quiz':
-      return isTodayBundleKind(bundle) ? { type: 'today-quiz', bundle } : null;
+      return isTodayBundleKind(bundle) ? { type: 'today-quiz', group: group!, bundle } : null;
     default: return null;
   }
 }
@@ -79,7 +79,7 @@ export function viewUrl(view: ViewMode): string {
       if (view.mode === 'list') query.set('mode', 'list');
       break;
     case 'today-quiz':
-      path = `/today/${view.bundle}/quiz`;
+      path = `/today/${encodeURIComponent(view.group)}/${view.bundle}/quiz`;
       break;
   }
   return query.size ? `${path}?${query}` : path;

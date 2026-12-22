@@ -1,6 +1,7 @@
 import React, { useState, useRef } from 'react';
 import { useFlashcardStore } from '../../store/useFlashcardStore';
 import { Folder } from 'lucide-react';
+import { DAILY_AMOUNT_ERROR, DEFAULT_DAILY_NEW, DEFAULT_DAILY_REVIEW, MAX_DAILY_AMOUNT, parseDailyAmount } from '@flashcards/types';
 import { Modal } from '../common/Modal';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -23,7 +24,10 @@ export const FolderModal: React.FC<FolderModalProps> = ({
   const initial = folders.find(folder => folder.id === folderId);
   const [title, setTitle] = useState(initial?.title || '');
   const [description, setDescription] = useState(initial?.description || '');
+  const [dailyNew, setDailyNew] = useState(String(initial?.dailyNew ?? DEFAULT_DAILY_NEW));
+  const [dailyReview, setDailyReview] = useState(String(initial?.dailyReview ?? DEFAULT_DAILY_REVIEW));
   const [error, setError] = useState<string | null>(null);
+  const [amountError, setAmountError] = useState(false);
   const saving = useRef(false);
   const [isSaving, setIsSaving] = useState(false);
 
@@ -35,16 +39,23 @@ export const FolderModal: React.FC<FolderModalProps> = ({
       return;
     }
 
+    const amounts = { dailyNew: parseDailyAmount(dailyNew), dailyReview: parseDailyAmount(dailyReview) };
+    if (amounts.dailyNew === null || amounts.dailyReview === null) {
+      setAmountError(true);
+      return;
+    }
+    const settings = { dailyNew: amounts.dailyNew, dailyReview: amounts.dailyReview };
+
     if (saving.current) return;
     saving.current = true;
     setIsSaving(true);
     try {
       let savedId: string;
       if (folderId) {
-        await updateFolder(folderId, { title: trimmedTitle, description: description.trim() });
+        await updateFolder(folderId, { title: trimmedTitle, description: description.trim(), ...settings });
         savedId = folderId;
       } else {
-        savedId = await addFolder(trimmedTitle, description.trim());
+        savedId = await addFolder(trimmedTitle, description.trim(), settings);
       }
 
       if (onSaved) onSaved(savedId);
@@ -65,7 +76,7 @@ export const FolderModal: React.FC<FolderModalProps> = ({
       icon={<Folder className="w-5 h-5 text-primary" />}
       maxWidth="md"
     >
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form noValidate onSubmit={handleSubmit} className="space-y-4">
         <div>
           <Label htmlFor="folder-title" required>폴더 이름</Label>
           <Input
@@ -94,6 +105,43 @@ export const FolderModal: React.FC<FolderModalProps> = ({
             placeholder="폴더에 대한 간단한 설명"
           />
         </div>
+
+        <fieldset className="space-y-2">
+          <legend className="text-sm font-semibold">오늘의 학습</legend>
+          <div className="grid grid-cols-2 gap-3">
+            {([
+              ['folder-daily-new', '하루 새 카드', dailyNew, setDailyNew],
+              ['folder-daily-review', '하루 복습', dailyReview, setDailyReview],
+            ] as const).map(([id, label, value, setValue]) => (
+              <div key={id}>
+                <Label htmlFor={id}>{label}</Label>
+                <Input
+                  id={id}
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  max={MAX_DAILY_AMOUNT}
+                  step={1}
+                  required
+                  value={value}
+                  aria-invalid={amountError && parseDailyAmount(value) === null}
+                  aria-describedby={amountError ? 'folder-amount-error' : 'folder-amount-help'}
+                  onChange={(e) => {
+                    setValue(e.target.value);
+                    setAmountError(false);
+                  }}
+                />
+              </div>
+            ))}
+          </div>
+          {amountError ? (
+            <p id="folder-amount-error" role="alert" className="text-xs font-medium text-destructive">{DAILY_AMOUNT_ERROR}</p>
+          ) : (
+            <p id="folder-amount-help" className="break-keep text-xs leading-5 text-muted-foreground">
+              0장이면 오늘 페이지에 나오지 않아요. 오늘 이미 시작했다면 내일부터 바뀌어요.
+            </p>
+          )}
+        </fieldset>
 
         <div className="flex items-center justify-end gap-2 pt-4 border-t border-border">
           <Button variant="outline" size="sm" onClick={onClose}>

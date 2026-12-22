@@ -371,6 +371,7 @@ export const App: React.FC = () => {
               {readyView?.type === 'today-quiz' && (
                 <TodaySession
                   key={location.pathname}
+                  group={readyView.group}
                   bundle={readyView.bundle}
                   onExit={navigateHome}
                 />
