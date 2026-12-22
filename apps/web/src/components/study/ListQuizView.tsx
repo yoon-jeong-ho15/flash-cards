@@ -8,6 +8,7 @@ import { ImageWithSkeleton } from '../common/ImageWithSkeleton';
 import { EmptyState } from '../common/EmptyState';
 import { Button } from '@/components/ui/button';
 import { DontKnowButton } from './DontKnowButton';
+import { PreviousQuestionButton } from './PreviousQuestionButton';
 import { QuizCardEdit } from './QuizCardEdit';
 import { QuizHeader } from './QuizHeader';
 import { QuizResult } from './QuizResult';
@@ -40,11 +41,12 @@ export const ListQuizView: React.FC<ListQuizViewProps> = ({ setId, folderId, tod
     correctCount,
     wrong,
     submit: submitAnswer,
-    next: advance,
+    next,
+    previous,
     retryWrong,
     restartAll,
   } = useQuizSession(listQuiz, { cards, onlyIds, onFinished });
-  // Picks for the question on screen, before they are submitted.
+  // Picks not submitted yet; looking back at earlier questions keeps them.
   const [picked, setPicked] = useState<number[]>([]);
   const need = question ? listAnswerCount(question) : 0;
 
@@ -61,11 +63,12 @@ export const ListQuizView: React.FC<ListQuizViewProps> = ({ setId, folderId, tod
   const submit = () => {
     if (!question || submitted || picked.length !== need) return;
     submitAnswer(picked);
-  };
-  const next = () => {
-    if (!submitted) return;
     setPicked([]);
-    advance();
+  };
+  const giveUp = () => {
+    if (submitted) return;
+    submitAnswer(listQuiz.dontKnow);
+    setPicked([]);
   };
 
   useEffect(() => {
@@ -77,7 +80,13 @@ export const ListQuizView: React.FC<ListQuizViewProps> = ({ setId, folderId, tod
         onExit();
       } else if (event.key === '0') {
         event.preventDefault();
-        submitAnswer(listQuiz.dontKnow);
+        giveUp();
+      } else if (event.key === 'ArrowLeft' && question) {
+        event.preventDefault();
+        previous();
+      } else if (event.key === 'Enter' && (event.target as Element).closest?.('[data-previous-question]')) {
+        // Enter on "이전 문제" presses that button instead of submitting or moving on.
+        return;
       } else if (event.key === 'Enter' && !submitted && (event.target as Element).closest?.('[data-dont-know]')) {
         // Enter on "모르겠어요" presses that button instead of submitting the picks.
         return;
@@ -120,6 +129,7 @@ export const ListQuizView: React.FC<ListQuizViewProps> = ({ setId, folderId, tod
         wrongCount={wrong.length}
         summary={wrong.length ? `${questions.length}문제 중 ${correctCount}문제의 항목을 모두 골랐어요.` : '모든 문제의 항목을 빠짐없이 골랐어요.'}
         backLabel={backLabel}
+        onPrevious={previous}
         onRetryWrong={() => again(retryWrong)}
         onRestartAll={() => again(restartAll)}
         onExit={onExit}
@@ -280,7 +290,8 @@ export const ListQuizView: React.FC<ListQuizViewProps> = ({ setId, folderId, tod
           })}
         </div>
         <div className="sticky bottom-0 mt-auto flex gap-2.5 bg-study pb-1 pt-2">
-          <DontKnowButton answered={Boolean(submitted)} onClick={() => submitAnswer(listQuiz.dontKnow)} />
+          <PreviousQuestionButton disabled={index === 0} onClick={previous} />
+          <DontKnowButton answered={Boolean(submitted)} onClick={giveUp} />
           {submitted ? (
             <Button onClick={next} className="min-w-0 flex-[3]" rightIcon={<ArrowRight className="h-[18px] w-[18px]" />}>
               {isLast ? '결과 보기' : '다음 문제'}

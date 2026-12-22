@@ -8,6 +8,7 @@ import { isListQuestionOutdated, listQuiz, plainText } from "@flashcards/shared"
 import { Attachment, Button, NoticeDialog } from "./kit";
 import { Icon } from "./Icon";
 import { CardPreview } from "./CardPreview";
+import { PreviousQuestionButton } from "./PreviousQuestionButton";
 import { QuizCardEdit } from "./QuizCardEdit";
 import { QuizHeader } from "./QuizHeader";
 import { QuizResult } from "./QuizResult";
@@ -46,11 +47,12 @@ export function ListQuiz({
     correctCount,
     wrong,
     submit: submitAnswer,
-    next: advance,
+    next,
+    previous,
     retryWrong,
     restartAll,
   } = useQuizSession(listQuiz, { cards: own, onlyIds, onFinished });
-  // Picks for the question on screen, before they are submitted.
+  // Picks not submitted yet; looking back at earlier questions keeps them.
   const [picked, setPicked] = useState<number[]>([]);
   const need = question ? listAnswerCount(question) : 0;
 
@@ -73,14 +75,12 @@ export function ListQuiz({
       isListAnswerCorrect(question, picked) ? Haptics.NotificationFeedbackType.Success : Haptics.NotificationFeedbackType.Error,
     ).catch(() => {});
     submitAnswer(picked);
+    setPicked([]);
   };
   const giveUp = () => {
     void Haptics.selectionAsync().catch(() => {});
     submitAnswer(listQuiz.dontKnow);
-  };
-  const next = () => {
     setPicked([]);
-    advance();
   };
 
   if (title === undefined)
@@ -104,6 +104,7 @@ export function ListQuiz({
         wrongCount={wrong.length}
         summary={wrong.length ? `${questions.length}문제 중 ${correctCount}문제의 항목을 모두 골랐어요.` : "모든 문제의 항목을 빠짐없이 골랐어요."}
         backLabel={backLabel}
+        onPrevious={previous}
         onRetryWrong={() => again(retryWrong)}
         onRestartAll={() => again(restartAll)}
         onExit={onExit}
@@ -238,6 +239,7 @@ export function ListQuiz({
         </View>
       </ScrollView>
       <View style={styles.dock}>
+        <PreviousQuestionButton disabled={index === 0} onPress={previous} />
         <View style={styles.dockSide}>
           <Button title="모르겠어요" tone="secondary" disabled={Boolean(submitted)} onPress={giveUp} />
         </View>

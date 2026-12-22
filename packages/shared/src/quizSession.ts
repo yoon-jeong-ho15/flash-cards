@@ -56,3 +56,9 @@ export const answerQuiz = <Q, A>(session: QuizSession<Q, A>, cardId: string, ans
   session.answers[cardId] !== undefined
     ? session
     : { ...session, answers: { ...session.answers, [cardId]: answer } };
+
+/** Steps back to the question before; from the result, `total` (the questions left) makes that the last one. */
+export const previousQuestion = <Q, A>(session: QuizSession<Q, A>, total: number): QuizSession<Q, A> => ({
+  ...session,
+  index: Math.max(0, Math.min(session.index, total) - 1),
+});

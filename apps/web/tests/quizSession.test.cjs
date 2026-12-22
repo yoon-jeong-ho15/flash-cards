@@ -85,3 +85,35 @@ test('restarting a bundle asks only the bundle, and deleted cards drop out of th
     assert.deepEqual([view.questions.length, view.correctCount, view.wrong.length], [1, 1, 0]);
   } finally { quiz.cleanup(); }
 });
+
+test('going back shows the earlier question with its answer, and changes neither the answer nor the score', () => {
+  const quiz = mount({ cards: cards('a', 'b') });
+  try {
+    quiz.view().previous();
+    assert.equal(quiz.view().index, 0, 'there is nothing before the first question');
+    play(quiz, 'wrong');
+    quiz.view().previous();
+    let view = quiz.view();
+    assert.deepEqual([view.question.cardId, view.answer], ['a', 'wrong']);
+    view.submit('right');
+    assert.equal(quiz.view().answer, 'wrong');
+    quiz.view().next();
+    view = quiz.view();
+    assert.deepEqual([view.question.cardId, view.answer], ['b', undefined]);
+    assert.deepEqual(quiz.reviews, [['a', false]]);
+  } finally { quiz.cleanup(); }
+});
+
+test('the result goes back to the last question, also after a card was deleted', () => {
+  let finishes = 0;
+  const quiz = mount({ cards: cards('a', 'b', 'c'), onFinished: () => finishes++ });
+  try {
+    play(quiz, 'right', 'right', 'right');
+    quiz.props.cards = cards('a', 'b');
+    quiz.view().previous();
+    assert.equal(quiz.view().question.cardId, 'b');
+    quiz.view().next();
+    assert.equal(quiz.view().finished, true);
+    assert.equal(finishes, 1);
+  } finally { quiz.cleanup(); }
+});

@@ -7,6 +7,7 @@ import { ImageWithSkeleton } from '../common/ImageWithSkeleton';
 import { EmptyState } from '../common/EmptyState';
 import { Button } from '@/components/ui/button';
 import { DontKnowButton } from './DontKnowButton';
+import { PreviousQuestionButton } from './PreviousQuestionButton';
 import { QuizCardEdit } from './QuizCardEdit';
 import { QuizHeader } from './QuizHeader';
 import { QuizResult } from './QuizResult';
@@ -41,6 +42,7 @@ export const QuizView: React.FC<QuizViewProps> = ({ setId, folderId, today, onEx
     wrong,
     submit,
     next,
+    previous,
     retryWrong,
     restartAll,
   } = useQuizSession(choiceQuiz, { cards, onlyIds, onFinished });
@@ -62,6 +64,12 @@ export const QuizView: React.FC<QuizViewProps> = ({ setId, folderId, today, onEx
       } else if (event.key === '0') {
         event.preventDefault();
         submit(choiceQuiz.dontKnow);
+      } else if (event.key === 'ArrowLeft') {
+        event.preventDefault();
+        previous();
+      } else if (event.key === 'Enter' && (event.target as Element).closest?.('[data-previous-question]')) {
+        // Enter on "이전 문제" presses that button instead of moving on.
+        return;
       } else if ((event.key === 'Enter' || event.key === 'ArrowRight') && chosen) {
         // Enter on a focused choice must not also re-trigger it.
         event.preventDefault();
@@ -100,6 +108,7 @@ export const QuizView: React.FC<QuizViewProps> = ({ setId, folderId, today, onEx
         wrongCount={wrong.length}
         summary={wrong.length ? `${questions.length}문제 중 ${correctCount}문제를 맞혔어요.` : '모든 문제의 정답을 골랐어요.'}
         backLabel={backLabel}
+        onPrevious={previous}
         onRetryWrong={retryWrong}
         onRestartAll={restartAll}
         onExit={onExit}
@@ -228,6 +237,7 @@ export const QuizView: React.FC<QuizViewProps> = ({ setId, folderId, today, onEx
           })}
         </div>
         <div className="mt-auto flex gap-2.5 pt-2">
+          <PreviousQuestionButton disabled={index === 0} onClick={previous} />
           <DontKnowButton answered={Boolean(chosen)} onClick={() => submit(choiceQuiz.dontKnow)} />
           <Button
             onClick={next}

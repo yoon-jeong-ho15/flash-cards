@@ -12,6 +12,8 @@ interface QuizResultProps {
   /** One line under the headline. */
   summary: string;
   backLabel: string;
+  /** Back to the last question, to look at it again or edit its card. */
+  onPrevious: () => void;
   onRetryWrong: () => void;
   onRestartAll: () => void;
   onExit: () => void;
@@ -28,6 +30,7 @@ export function QuizResult({
   wrongCount,
   summary,
   backLabel,
+  onPrevious,
   onRetryWrong,
   onRestartAll,
   onExit,
@@ -76,6 +79,9 @@ export function QuizResult({
         </Button>
         <Button variant="secondary" className="bg-card hover:bg-accent" onClick={onRestartAll}>
           전체 다시 풀기
+        </Button>
+        <Button variant="secondary" className="bg-card hover:bg-accent" onClick={onPrevious}>
+          마지막 문제로 돌아가기
         </Button>
         <Button variant="secondary" className="bg-card hover:bg-accent" onClick={onExit}>
           {backLabel}
