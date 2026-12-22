@@ -5,7 +5,7 @@ const { createHarness } = require('./support.cjs');
 
 const { load } = createHarness();
 const packages = path.resolve(__dirname, '../../../packages');
-const { sortCards } = load(path.join(packages, 'shared/src/index.ts'));
+const { folderToneKeys, folderTones, sortCards } = load(path.join(packages, 'shared/src/index.ts'));
 const { todayFolders, reconcileSession, startSession } = load(path.join(packages, 'types/src/index.ts'));
 const plain = (value) => JSON.parse(JSON.stringify(value));
 
@@ -57,4 +57,28 @@ test('a study session keeps its identity while all its cards exist', () => {
   assert.equal(reconcileSession(session, [...cards]), session);
   const moved = reconcileSession(session, cards.slice(1));
   assert.deepEqual([moved.index, moved.ids[moved.index]], [0, 'b']);
+});
+
+test('folder tones keep a chosen color and give the other folders colors nobody uses yet', () => {
+  const folder = (id, createdAt, color) => ({ id, title: id, createdAt, color });
+  const tones = folderTones([folder('c', 3), folder('a', 1), folder('b', 2, 'blue'), folder('d', 4, 'gone')]);
+  assert.equal(tones.get('b'), 'blue');
+  // An unknown color counts as not chosen.
+  assert.equal(new Set(tones.values()).size, 4);
+  assert.ok([...tones.values()].every((tone) => folderToneKeys.includes(tone)));
+});
+
+test('folder tones do not depend on the list order and stay when a folder is added', () => {
+  const folders = [1, 2, 3].map((n) => ({ id: `f${n}`, title: '', createdAt: n }));
+  const before = [...folderTones(folders)].sort();
+  assert.deepEqual([...folderTones([...folders].reverse())].sort(), before);
+  const after = folderTones([{ id: 'new', title: '', createdAt: 9 }, ...folders]);
+  for (const [id, tone] of before) assert.equal(after.get(id), tone);
+});
+
+test('folder tones repeat only after every automatic color is used', () => {
+  const tones = [...folderTones(Array.from({ length: 9 }, (_, n) => ({ id: `f${n}`, title: '', createdAt: n }))).values()];
+  assert.equal(new Set(tones.slice(0, 7)).size, 7);
+  // Slate is the neutral color of cards outside every folder.
+  assert.ok(!tones.includes('slate'));
 });

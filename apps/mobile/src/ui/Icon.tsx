@@ -21,6 +21,7 @@ export const iconNames = {
   pencil: "pencil",
   trash: "trash-2",
   rotate: "rotate-ccw",
+  repeat: "repeat-2",
   thumb: "thumbs-up",
   user: "user-round",
   play: "play",

@@ -1,3 +1,5 @@
+import type { FolderTone } from '@flashcards/shared';
+
 // Neutral surfaces with a single iris accent. Green and orange are reserved for learning feedback
 // (remembered / review again) and warnings; sets get their color from their covers (see cover.ts).
 export const lightColors = {
@@ -79,14 +81,36 @@ export const darkColors: typeof lightColors = {
 };
 export type Palette = typeof lightColors;
 
-/** The color blocks of the today tab: iris for reviews, apricot for new cards. Mirrors `--hero` and `--fresh` on the web. */
-export const todayTones = {
+export interface TonePalette {
+  /** The folder's surface. */
+  tint: string;
+  /** Progress track and quiet buttons. */
+  track: string;
+  /** Icon, progress and main buttons. */
+  accent: string;
+  onAccent: string;
+}
+
+/** Folder colors of the today tab. Mirrors `data-tone` in apps/web/src/index.css. */
+export const tonePalettes: Record<'light' | 'dark', Record<FolderTone, TonePalette>> = {
   light: {
-    review: { bg: "#4F46E5", ink: "#FFFFFF", muted: "#E0DEFF", track: "#3A32B8", bar: "#FFFFFF", button: "#FFFFFF", onButton: "#17171C", shape1: "#6259EA", shape2: "#7F77F0", shape3: "#FDE3CF" },
-    fresh: { bg: "#FDE3CF", ink: "#17171C", muted: "#6B4A35", track: "#F3C6A5", bar: "#17171C", button: "#17171C", onButton: "#FFFFFF", shape1: "#F8CDAE", shape2: "#F2A877", shape3: "#FDE3CF" },
+    slate: { tint: "#E9ECF1", track: "#D3D9E2", accent: "#4F5B6E", onAccent: "#FFFFFF" },
+    blue: { tint: "#E0EAF7", track: "#C3D5EC", accent: "#2F5F99", onAccent: "#FFFFFF" },
+    teal: { tint: "#DCEFEE", track: "#B9DCDA", accent: "#1F6B68", onAccent: "#FFFFFF" },
+    sage: { tint: "#E2F0E2", track: "#C2DDC3", accent: "#3B6B43", onAccent: "#FFFFFF" },
+    sand: { tint: "#F8EDCF", track: "#EAD8A3", accent: "#7A5A0F", onAccent: "#FFFFFF" },
+    clay: { tint: "#FBE5D8", track: "#F0C9B3", accent: "#9A4A26", onAccent: "#FFFFFF" },
+    rose: { tint: "#FAE3E9", track: "#EFC4CF", accent: "#9C3D5A", onAccent: "#FFFFFF" },
+    mauve: { tint: "#ECE5F8", track: "#D5C8EE", accent: "#66479E", onAccent: "#FFFFFF" },
   },
   dark: {
-    review: { bg: "#2F2A63", ink: "#F2F2F5", muted: "#BDB9E6", track: "#4F4877", bar: "#ABA4FF", button: "#F2F2F5", onButton: "#2F2A63", shape1: "#3A3478", shape2: "#4B4498", shape3: "#D99A70" },
-    fresh: { bg: "#3D2A1F", ink: "#F2F2F5", muted: "#D0B5A3", track: "#5E4231", bar: "#F2A877", button: "#F2A877", onButton: "#2B1A10", shape1: "#4E3526", shape2: "#7A5238", shape3: "#3D2A1F" },
+    slate: { tint: "#24282F", track: "#3B424D", accent: "#AEBACB", onAccent: "#1A1E25" },
+    blue: { tint: "#1D2A3B", track: "#33496A", accent: "#93BCEB", onAccent: "#0F1E30" },
+    teal: { tint: "#1A2F2E", track: "#2E504E", accent: "#84CCC7", onAccent: "#0C2423" },
+    sage: { tint: "#203022", track: "#38533B", accent: "#9CCFA2", onAccent: "#10240F" },
+    sand: { tint: "#332B17", track: "#574A28", accent: "#E0C26E", onAccent: "#271E05" },
+    clay: { tint: "#38261D", track: "#5E4030", accent: "#F0A883", onAccent: "#2D1509" },
+    rose: { tint: "#38222A", track: "#5E3946", accent: "#F0A0B5", onAccent: "#2F0F1A" },
+    mauve: { tint: "#2C2440", track: "#493D69", accent: "#C0A8EE", onAccent: "#1D1236" },
   },
 };
