@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import { answerQuiz, quizProgress, startQuizSession, type QuizKind } from '@flashcards/shared';
+import { answerQuiz, previousQuestion, quizProgress, startQuizSession, type QuizKind } from '@flashcards/shared';
 import { claimFirstAnswer } from '@flashcards/types';
 import type { Card } from '../types';
 import { useFlashcardStore } from '../store/useFlashcardStore';
@@ -53,6 +53,8 @@ export function useQuizSession<Q extends { cardId: string }, A>(
     answers: session.answers,
     submit,
     next,
+    /** Shows the question before, with its answer; that answer and its score stand. */
+    previous: () => setSession((session) => previousQuestion(session, questions.length)),
     /** Asks only the wrong ones again, as the next round. */
     retryWrong: () => setSession(startQuizSession(kind, cards, wrong.map((q) => q.cardId), session.round + 1)),
     /** Starts over with everything, back at round 1. */

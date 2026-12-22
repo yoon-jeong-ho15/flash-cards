@@ -999,6 +999,42 @@ for (const name of ['Quiz', 'ListQuiz']) {
   });
 }
 
+for (const name of ['Quiz', 'ListQuiz']) {
+  test(`${name} goes back to an answered question to edit its card, also from the result`, async () => {
+    const { store } = storeHarness();
+    await store.switchUser(null);
+    const setId = await store.saveSet(undefined, { title: '퀴즈' }, ['one', 'two'].map(term =>
+      ({ termRichText: `<p>${term}</p>`, definitionRichText: `<p>- ${term}A</p><p>- ${term}B</p>` })));
+    const screen = screenHarness(store, name);
+    const props = { setId, onExit() {} };
+    const pencil = tree => nodes(tree).find(node => node.type?.name === 'QuizCardEdit');
+    const back = tree => component(tree, 'PreviousQuestionButton').props;
+    const checked = tree => nodes(tree).filter(node => node.props?.accessibilityState?.checked).length;
+    try {
+      assert.equal(back(screen.render(props)).disabled, true, 'nothing comes before the first question');
+      button(screen.render(props), '모르겠어요').onPress();
+      await tick();
+      const first = pencil(screen.render(props)).props.card.id;
+      button(screen.render(props), '다음 문제').onPress();
+      if (name === 'ListQuiz') nodes(screen.render(props)).find(node => node.props?.accessibilityRole === 'checkbox').props.onPress();
+      back(screen.render(props)).onPress();
+      let tree = screen.render(props);
+      assert.ok(text(tree).includes('문제 1/2'));
+      assert.equal(pencil(tree).props.card.id, first);
+      assert.equal(button(tree, '모르겠어요').disabled, true, 'the answer stands');
+      button(tree, '다음 문제').onPress();
+      tree = screen.render(props);
+      assert.equal(checked(tree), name === 'ListQuiz' ? 1 : 0, 'unsubmitted picks are kept');
+      button(tree, '모르겠어요').onPress();
+      await tick();
+      button(screen.render(props), '결과 보기').onPress();
+      button(screen.render(props), '마지막 문제로 돌아가기').onPress();
+      tree = screen.render(props);
+      assert.ok(text(tree).includes('문제 2/2') && pencil(tree));
+    } finally { screen.cleanup(); }
+  });
+}
+
 test('saving an edit keeps the memory recorded while the editor was open', async () => {
   const { store } = storeHarness();
   await store.switchUser(null);

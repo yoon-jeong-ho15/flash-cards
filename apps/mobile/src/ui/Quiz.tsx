@@ -8,6 +8,7 @@ import { choiceQuiz, plainText } from "@flashcards/shared";
 import { Attachment, Button, NoticeDialog } from "./kit";
 import { Icon } from "./Icon";
 import { CardPreview } from "./CardPreview";
+import { PreviousQuestionButton } from "./PreviousQuestionButton";
 import { QuizCardEdit } from "./QuizCardEdit";
 import { QuizHeader } from "./QuizHeader";
 import { QuizResult } from "./QuizResult";
@@ -47,6 +48,7 @@ export function Quiz({
     wrong,
     submit,
     next,
+    previous,
     retryWrong,
     restartAll,
   } = useQuizSession(choiceQuiz, { cards: own, onlyIds, onFinished });
@@ -85,6 +87,7 @@ export function Quiz({
         wrongCount={wrong.length}
         summary={wrong.length ? `${questions.length}문제 중 ${correctCount}문제를 맞혔어요.` : "모든 문제의 정답을 골랐어요."}
         backLabel={backLabel}
+        onPrevious={previous}
         onRetryWrong={retryWrong}
         onRestartAll={restartAll}
         onExit={onExit}
@@ -197,6 +200,7 @@ export function Quiz({
         </View>
       </ScrollView>
       <View style={styles.dock}>
+        <PreviousQuestionButton disabled={index === 0} onPress={previous} />
         <View style={styles.dockSide}>
           <Button title="모르겠어요" tone="secondary" disabled={Boolean(chosen)} onPress={giveUp} />
         </View>
