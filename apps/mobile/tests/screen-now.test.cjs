@@ -95,12 +95,6 @@ test('useTodayPicks discards picks from before folders and picks again', async (
   assert.deepEqual(plain(h.saves), [{ today: plain(picks) }]);
 });
 
-test('useTodayPicks uses the exam plan', async () => {
-  const exam = new Date(); exam.setDate(exam.getDate() + 5);
-  const { picks } = (await todayPicksFixture({ examPlan: { examDate: dayOf(exam), slowNew: true } }, [reviewed('a')])).render();
-  assert.equal(picks.sprintExam, dayOf(exam));
-});
-
 test('addMore saves the next cards once the folder is done', async () => {
   const h = await todayPicksFixture({}, Array.from({ length: 30 }, (_, i) => reviewed(`c${i}`)), { dailyReview: 1 });
   const { picks, addMore } = h.render();
@@ -113,62 +107,4 @@ test('addMore saves the next cards once the folder is done', async () => {
   const saves = h.saves.length;
   assert.equal(await addMore('f1', 'more-review'), true);
   assert.equal(h.saves.length, saves);
-});
-
-// Renders an exam screen on a small store; `find` returns the elements of a stubbed type.
-async function examScreen(file, name, preferences = {}, props = {}) {
-  const { react, render } = scheduler();
-  react.createElement = (type, elementProps, ...children) => ({ type, props: { ...elementProps, children } });
-  const state = { preferences };
-  const style = new Proxy({}, { get: () => ({}) });
-  globalThis.__stubs = {
-    react,
-    'react-native': { View: 'View', Pressable: 'Pressable' },
-    kit: { Button: 'Button', Field: 'Field', useBusyAction: () => [false, action => action()] },
-    theme: { useUI: () => ({ colors: {}, s: style }) },
-    Typography: { Text: 'Text' },
-    Icon: { Icon: 'Icon' },
-    runtime: { useStore: () => state, store: { getState: () => state, setPreferences: async patch => { state.preferences = { ...state.preferences, ...patch }; } } },
-  };
-  const Screen = compile(await bundle(file))[name];
-  const walk = (node, out = []) => { if (Array.isArray(node)) node.forEach(child => walk(child, out)); else if (node?.props) { out.push(node); walk(node.props.children, out); } return out; };
-  const find = type => walk(render(() => Screen(props))).filter(node => node.type === type);
-  return { state, find, button: title => find('Button').find(node => node.props.title === title),
-    texts: () => find('Text').map(node => node.props.children.flat().join('')),
-    type: values => values.forEach((value, i) => find('Field')[i].props.onChangeText(value)) };
-}
-const settle = () => new Promise(resolve => setImmediate(resolve));
-
-test('the exam date screen explains wrong dates, saves and clears', async () => {
-  const h = await examScreen('ui/ExamDateSettings.tsx', 'ExamDateSettings', { examPlan: { slowNew: true } });
-  h.button('저장').props.onPress();
-  assert.ok(h.texts().includes('없는 날짜예요. 다시 확인해 주세요.'));
-  h.type(['2099', '2', '30']);
-  h.button('저장').props.onPress();
-  assert.ok(h.texts().includes('없는 날짜예요. 다시 확인해 주세요.'));
-  h.type(['2020', '4', '15']);
-  h.button('저장').props.onPress();
-  assert.ok(h.texts().includes('오늘이나 이후 날짜를 입력해 주세요.'));
-  assert.deepEqual(plain(h.state.preferences.examPlan), { slowNew: true });
-
-  h.type(['2099', '4', '5']);
-  h.button('저장').props.onPress();
-  await settle();
-  assert.deepEqual(plain(h.state.preferences.examPlan), { examDate: '2099-04-05' });
-  assert.ok(!h.texts().includes('오늘이나 이후 날짜를 입력해 주세요.'));
-
-  h.button('지우기').props.onPress();
-  await settle();
-  assert.deepEqual(plain(h.state.preferences.examPlan), {});
-  assert.deepEqual(h.find('Field').map(node => node.props.value), ['', '', '']);
-  assert.equal(h.button('지우기'), undefined);
-});
-
-test('the exam notice counts down and opens the settings', async () => {
-  const visited = [];
-  const picks = { day: '2099-01-01', folders: {} };
-  const h = await examScreen('ui/ExamNotice.tsx', 'ExamNotice', {}, { picks, plan: { examDate: '2099-04-05' }, nav: { go: route => visited.push(route.type) } });
-  assert.deepEqual(h.texts(), ['시험까지 94일']);
-  h.find('Pressable')[0].props.onPress();
-  assert.deepEqual(visited, ['account']);
 });

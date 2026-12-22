@@ -7,7 +7,6 @@ import { hasListItems, sortSets } from '@flashcards/shared';
 import { useFlashcardStore } from '../store/useFlashcardStore';
 import { useActiveLibrary } from './useActiveLibrary';
 import { useSetSortPreference } from './useSetSortPreference';
-import { loadExamPlan } from '../services/examPlanStorage';
 import { loadTodayPicks, saveTodayPicks } from '../services/todayStorage';
 
 /** 'none': nothing to add, or the day changed. 'failed': the browser could not store the cards. */
@@ -38,7 +37,7 @@ export function useTodayPicks(): {
       return;
     }
     const saved = loadTodayPicks(uid);
-    const next = refreshTodayPicks(saved, groups, hasListItems, Date.now(), loadExamPlan(uid));
+    const next = refreshTodayPicks(saved, groups, hasListItems, Date.now());
     if (next !== saved) saveTodayPicks(uid, next);
     setPicks(next);
   }, [ready, uid, groups, visibleAt]);

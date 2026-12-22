@@ -1,3 +1,4 @@
+import type { FolderTone } from '@flashcards/shared';
 import type { IconName } from './Icon';
 
 /** Low-saturation folder colors; mid-tones so they stay readable in light and dark themes. */
@@ -10,7 +11,7 @@ export const folderColors = [
   { key: 'clay', label: '클레이', hex: '#B58E7C' },
   { key: 'rose', label: '더스티 로즈', hex: '#B08A95' },
   { key: 'mauve', label: '모브', hex: '#9A8AB0' },
-] as const;
+] as const satisfies readonly { key: FolderTone; label: string; hex: string }[];
 
 export const folderIcons = [
   'folder', 'book', 'graduation', 'languages', 'flask', 'code',

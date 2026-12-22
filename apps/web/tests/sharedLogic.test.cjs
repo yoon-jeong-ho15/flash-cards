@@ -5,7 +5,7 @@ const { createHarness } = require('./support.cjs');
 
 const { load } = createHarness();
 const packages = path.resolve(__dirname, '../../../packages');
-const { sortCards } = load(path.join(packages, 'shared/src/index.ts'));
+const { folderToneKeys, folderTones, sortCards } = load(path.join(packages, 'shared/src/index.ts'));
 const { todayFolders, reconcileSession, startSession } = load(path.join(packages, 'types/src/index.ts'));
 const plain = (value) => JSON.parse(JSON.stringify(value));
 
@@ -18,7 +18,7 @@ const answeredOn = (day) => {
 const group = (cards, extra) => ({ key: 'f1', title: '행정학', newPerDay: 20, reviewPerDay: 100, cards, ...extra });
 const picksOf = (bundles, done = []) => ({ day: DAY, folders: { f1: { newPerDay: 20, reviewPerDay: 100, bundles, done } } });
 const NOW = new Date(2026, 11, 21, 12).getTime();
-const blocksOf = (picks, cards, plan = {}, extra) => plain(todayFolders(picks, [group(cards, extra)], plan, NOW))[0]?.blocks ?? [];
+const blocksOf = (picks, cards, extra) => plain(todayFolders(picks, [group(cards, extra)], NOW))[0]?.blocks ?? [];
 
 test('cards sort by order, then id, with unordered cards last and the input untouched', () => {
   const cards = [{ id: 'd' }, { id: 'b', order: 1 }, { id: 'c', order: 0 }, { id: 'a', order: 1 }, { id: 'A0' }];
@@ -44,13 +44,11 @@ test('today blocks count what is left and name each quiz', () => {
 test('the new-card block tells when the new cards run out', () => {
   const cards = Array.from({ length: 120 }, (_, i) => ({ id: `n${i}` }));
   const today = cards.slice(0, 20).map((card) => card.id);
-  const note = (plan, extra, bundles = { new: today }) => blocksOf(picksOf(bundles), cards, plan, extra)[0].note;
+  const note = (extra, bundles = { new: today }) => blocksOf(picksOf(bundles), cards, extra)[0].note;
   assert.equal(note({}), '새 카드는 12월 26일쯤 끝나요');
-  assert.equal(note({ examDate: '2027-03-27' }, { newPerDay: 10 }), '새 카드는 12월 31일쯤 끝나요');
-  // Dec 22 and 23 are left before the exam: 40 of the other 100 cards fit.
-  assert.equal(note({ examDate: '2026-12-24' }), '이 속도면 시험 전까지 새 카드 60장이 남아요');
-  assert.equal(note({}, {}, { new: today, 'more-new': cards.slice(20, 40).map((card) => card.id) }), '새 카드는 12월 25일쯤 끝나요');
-  assert.equal(note({}, {}, { new: cards.map((card) => card.id) }), '새 카드는 오늘 끝나요');
+  assert.equal(note({ newPerDay: 10 }), '새 카드는 12월 31일쯤 끝나요');
+  assert.equal(note({}, { new: today, 'more-new': cards.slice(20, 40).map((card) => card.id) }), '새 카드는 12월 25일쯤 끝나요');
+  assert.equal(note({}, { new: cards.map((card) => card.id) }), '새 카드는 오늘 끝나요');
 });
 
 test('a study session keeps its identity while all its cards exist', () => {
@@ -59,4 +57,28 @@ test('a study session keeps its identity while all its cards exist', () => {
   assert.equal(reconcileSession(session, [...cards]), session);
   const moved = reconcileSession(session, cards.slice(1));
   assert.deepEqual([moved.index, moved.ids[moved.index]], [0, 'b']);
+});
+
+test('folder tones keep a chosen color and give the other folders colors nobody uses yet', () => {
+  const folder = (id, createdAt, color) => ({ id, title: id, createdAt, color });
+  const tones = folderTones([folder('c', 3), folder('a', 1), folder('b', 2, 'blue'), folder('d', 4, 'gone')]);
+  assert.equal(tones.get('b'), 'blue');
+  // An unknown color counts as not chosen.
+  assert.equal(new Set(tones.values()).size, 4);
+  assert.ok([...tones.values()].every((tone) => folderToneKeys.includes(tone)));
+});
+
+test('folder tones do not depend on the list order and stay when a folder is added', () => {
+  const folders = [1, 2, 3].map((n) => ({ id: `f${n}`, title: '', createdAt: n }));
+  const before = [...folderTones(folders)].sort();
+  assert.deepEqual([...folderTones([...folders].reverse())].sort(), before);
+  const after = folderTones([{ id: 'new', title: '', createdAt: 9 }, ...folders]);
+  for (const [id, tone] of before) assert.equal(after.get(id), tone);
+});
+
+test('folder tones repeat only after every automatic color is used', () => {
+  const tones = [...folderTones(Array.from({ length: 9 }, (_, n) => ({ id: `f${n}`, title: '', createdAt: n }))).values()];
+  assert.equal(new Set(tones.slice(0, 7)).size, 7);
+  // Slate is the neutral color of cards outside every folder.
+  assert.ok(!tones.includes('slate'));
 });

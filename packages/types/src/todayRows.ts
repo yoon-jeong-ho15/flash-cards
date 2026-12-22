@@ -1,5 +1,4 @@
 import { addDays } from './day.ts';
-import { daysLeft, type ExamPlan } from './examPlan.ts';
 import { effectiveMemory } from './memory.ts';
 import type { Card } from './models.ts';
 import {
@@ -94,19 +93,16 @@ function todayBlock(key: TodayBlockKey, picks: TodayPicks, group: TodayGroup, ca
   };
 }
 
-/** When the new cards run out at the folder's pace, or how many stay unseen until the day before the exam. */
-function newCardOutlook(plan: ExamPlan, day: string, afterToday: number, perDay: number): string | undefined {
+/** When the new cards run out at the folder's pace. */
+function newCardOutlook(day: string, afterToday: number, perDay: number): string | undefined {
   if (afterToday <= 0) return '새 카드는 오늘 끝나요';
   if (perDay <= 0) return undefined;
-  const left = daysLeft(plan, day);
-  const unseen = left === undefined ? 0 : afterToday - Math.max(0, left - 1) * perDay;
-  if (unseen > 0) return `이 속도면 시험 전까지 새 카드 ${unseen}장이 남아요`;
   const [, month, date] = addDays(day, Math.ceil(afterToday / perDay)).split('-').map(Number);
   return `새 카드는 ${month}월 ${date}일쯤 끝나요`;
 }
 
 /** The today tab: per folder a review block and a new-card block. Blocks without cards and empty folders are left out. */
-export function todayFolders(picks: TodayPicks, groups: TodayGroup[], plan: ExamPlan, now: number): TodayFolder[] {
+export function todayFolders(picks: TodayPicks, groups: TodayGroup[], now: number): TodayFolder[] {
   // Every card, not the folder's own: a card moved to another folder today stays in its block.
   const cards = groups.flatMap((group) => group.cards);
   return groups
@@ -122,7 +118,7 @@ export function todayFolders(picks: TodayPicks, groups: TodayGroup[], plan: Exam
         title: group.title,
         blocks: [
           ...(review ? [review] : []),
-          ...(showFresh ? [{ ...fresh, note: newCardOutlook(plan, picks.day, unseen - leftToday, group.newPerDay) }] : []),
+          ...(showFresh ? [{ ...fresh, note: newCardOutlook(picks.day, unseen - leftToday, group.newPerDay) }] : []),
         ],
       };
     })

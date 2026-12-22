@@ -1,5 +1,4 @@
-import { dayTime, localDay } from './day.ts';
-import { isSprint, type ExamPlan } from './examPlan.ts';
+import { localDay } from './day.ts';
 import { effectiveMemory, recallProbability } from './memory.ts';
 import type { Card, CardMemory, CardSet, Folder } from './models.ts';
 
@@ -83,8 +82,6 @@ export interface FolderPicks {
 export interface TodayPicks {
   /** Device-local 'YYYY-MM-DD' the cards were picked for. */
   day: string;
-  /** The exam day the reviews were picked for; missing on a normal day. */
-  sprintExam?: string;
   /** By group key. */
   folders: Record<string, FolderPicks>;
 }
@@ -116,7 +113,6 @@ const isFolderPicks = (value: unknown): boolean =>
 export const isTodayPicks = (value: unknown): value is TodayPicks =>
   isRecord(value) &&
   typeof value.day === 'string' &&
-  (value.sprintExam === undefined || typeof value.sprintExam === 'string') &&
   isRecord(value.folders) &&
   Object.values(value.folders).every(isFolderPicks);
 
@@ -128,20 +124,16 @@ const answeredOn = (card: Pick<Card, 'memory'>, day: string): boolean =>
 
 // ---- picking ----
 
-/** The hour (device-local) of the exam day that a sprint predicts recall for. */
-const EXAM_HOUR = 9;
-
 /**
- * Cards quizzed before but not answered today, the least likely to be recalled first: now, or at the exam in a
- * sprint. Overdue cards come first by themselves, and the next to be forgotten follow them.
+ * Cards quizzed before but not answered today, the least likely to be recalled now first. Overdue cards come
+ * first by themselves, and the next to be forgotten follow them.
  */
-export function reviewOrder(cards: Card[], now: number, sprintExam?: string): { card: Card; memory: CardMemory }[] {
+export function reviewOrder(cards: Card[], now: number): { card: Card; memory: CardMemory }[] {
   const today = localDay(now);
-  const at = sprintExam ? Math.max(now, dayTime(sprintExam, EXAM_HOUR)) : now;
   const candidates: { card: Card; memory: CardMemory; recall: number }[] = [];
   for (const card of cards) {
     const memory = effectiveMemory(card);
-    if (memory && !answeredOn(card, today)) candidates.push({ card, memory, recall: recallProbability(memory, at) ?? 0 });
+    if (memory && !answeredOn(card, today)) candidates.push({ card, memory, recall: recallProbability(memory, now) ?? 0 });
   }
   return candidates.sort((a, b) => a.recall - b.recall || byId(a.card, b.card));
 }
@@ -174,11 +166,10 @@ function pickReviews(
   cards: Card[],
   hasListItems: (card: Card) => boolean,
   now: number,
-  count: number,
-  sprintExam?: string
+  count: number
 ): { choice: string[]; list: string[] } {
   const picked: { choice: string[]; list: string[] } = { choice: [], list: [] };
-  for (const { card, memory } of reviewOrder(cards, now, sprintExam).slice(0, count))
+  for (const { card, memory } of reviewOrder(cards, now).slice(0, count))
     picked[memory.stability >= LIST_REVIEW_MIN_STABILITY && hasListItems(card) ? 'list' : 'choice'].push(card.id);
   return picked;
 }
@@ -226,19 +217,17 @@ function refreshFolder(
 
 /**
  * Today's picks for every group: fresh on a new day; on the same day only blocks that are empty or whose setting
- * changed, and that are not started, are picked again. `plan` only shapes a new day.
+ * changed, and that are not started, are picked again.
  * Returns `saved` itself when nothing changes, so callers can skip saving.
  */
 export function refreshTodayPicks(
   saved: TodayPicks | undefined,
   groups: TodayGroup[],
   hasListItems: (card: Card) => boolean,
-  now: number,
-  plan: ExamPlan = {}
+  now: number
 ): TodayPicks {
   const day = localDay(now);
-  const current: TodayPicks =
-    saved?.day === day ? saved : { day, folders: {}, ...(isSprint(plan, day) && { sprintExam: plan.examDate }) };
+  const current: TodayPicks = saved?.day === day ? saved : { day, folders: {} };
   const answered = new Set(
     groups.flatMap((group) => group.cards.filter((card) => answeredOn(card, day)).map((card) => card.id))
   );
@@ -252,7 +241,7 @@ export function refreshTodayPicks(
     const next = refreshFolder(
       before, group, (id) => answered.has(id),
       () => pickNewCards(free(['new']), day, group.newPerDay),
-      () => pickReviews(free(['choice', 'list']), hasListItems, now, group.reviewPerDay, current.sprintExam)
+      () => pickReviews(free(['choice', 'list']), hasListItems, now, group.reviewPerDay)
     );
     if (next === before) continue;
     folders[group.key] = next;
@@ -330,7 +319,7 @@ export function bundlePool<T extends Pick<Card, 'id' | 'setId'>>(cards: T[], ids
 export function nextMoreIds(picks: TodayPicks, group: TodayGroup, kind: MoreKind, now: number): string[] {
   const free = without(group.cards, pickedIds(picks.folders));
   if (kind === 'more-new') return pickNewCards(free, picks.day, MORE_CARDS);
-  return reviewOrder(free, now, picks.sprintExam).slice(0, MORE_CARDS).map(({ card }) => card.id);
+  return reviewOrder(free, now).slice(0, MORE_CARDS).map(({ card }) => card.id);
 }
 
 /**

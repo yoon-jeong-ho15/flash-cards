@@ -44,26 +44,6 @@
     --ring: 79 70 229;
     --overlay: 11 11 16;
     --study: 239 238 249;
-    --hero: 79 70 229;
-    --hero-foreground: 255 255 255;
-    --hero-muted: 224 222 255;
-    --hero-track: 58 50 184;
-    --hero-bar: 255 255 255;
-    --hero-button: 255 255 255;
-    --hero-button-foreground: 23 23 28;
-    --hero-shape-1: 98 89 234;
-    --hero-shape-2: 127 119 240;
-    --hero-shape-3: 253 227 207;
-    --fresh: 253 227 207;
-    --fresh-foreground: 23 23 28;
-    --fresh-muted: 107 74 53;
-    --fresh-track: 243 198 165;
-    --fresh-bar: 23 23 28;
-    --fresh-button: 23 23 28;
-    --fresh-button-foreground: 255 255 255;
-    --fresh-shape-1: 248 205 174;
-    --fresh-shape-2: 242 168 119;
-    --fresh-shape-3: 253 227 207;
     --cover-0: 253 227 207;
     --cover-1: 220 232 255;
     --cover-2: 221 242 223;
@@ -119,26 +99,6 @@
     --ring: 171 164 255;
     --overlay: 0 0 0;
     --study: 29 28 43;
-    --hero: 47 42 99;
-    --hero-foreground: 242 242 245;
-    --hero-muted: 189 185 230;
-    --hero-track: 79 72 119;
-    --hero-bar: 171 164 255;
-    --hero-button: 242 242 245;
-    --hero-button-foreground: 47 42 99;
-    --hero-shape-1: 58 52 120;
-    --hero-shape-2: 75 68 152;
-    --hero-shape-3: 217 154 112;
-    --fresh: 61 42 31;
-    --fresh-foreground: 242 242 245;
-    --fresh-muted: 208 181 163;
-    --fresh-track: 94 66 49;
-    --fresh-bar: 242 168 119;
-    --fresh-button: 242 168 119;
-    --fresh-button-foreground: 43 26 16;
-    --fresh-shape-1: 78 53 38;
-    --fresh-shape-2: 122 82 56;
-    --fresh-shape-3: 61 42 31;
     --cover-0: 74 52 38;
     --cover-1: 38 52 77;
     --cover-2: 38 61 43;
@@ -152,6 +112,24 @@
     --scrollbar: 69 69 77;
     color-scheme: dark;
   }
+
+  /* Folder colors of the today tab. Mirrors `tonePalettes` in apps/mobile/src/ui/palette.ts. */
+  [data-tone='slate'] { --tone-tint: 233 236 241; --tone-track: 211 217 226; --tone: 79 91 110; --tone-foreground: 255 255 255; }
+  [data-tone='blue'] { --tone-tint: 224 234 247; --tone-track: 195 213 236; --tone: 47 95 153; --tone-foreground: 255 255 255; }
+  [data-tone='teal'] { --tone-tint: 220 239 238; --tone-track: 185 220 218; --tone: 31 107 104; --tone-foreground: 255 255 255; }
+  [data-tone='sage'] { --tone-tint: 226 240 226; --tone-track: 194 221 195; --tone: 59 107 67; --tone-foreground: 255 255 255; }
+  [data-tone='sand'] { --tone-tint: 248 237 207; --tone-track: 234 216 163; --tone: 122 90 15; --tone-foreground: 255 255 255; }
+  [data-tone='clay'] { --tone-tint: 251 229 216; --tone-track: 240 201 179; --tone: 154 74 38; --tone-foreground: 255 255 255; }
+  [data-tone='rose'] { --tone-tint: 250 227 233; --tone-track: 239 196 207; --tone: 156 61 90; --tone-foreground: 255 255 255; }
+  [data-tone='mauve'] { --tone-tint: 236 229 248; --tone-track: 213 200 238; --tone: 102 71 158; --tone-foreground: 255 255 255; }
+  .dark [data-tone='slate'] { --tone-tint: 36 40 47; --tone-track: 59 66 77; --tone: 174 186 203; --tone-foreground: 26 30 37; }
+  .dark [data-tone='blue'] { --tone-tint: 29 42 59; --tone-track: 51 73 106; --tone: 147 188 235; --tone-foreground: 15 30 48; }
+  .dark [data-tone='teal'] { --tone-tint: 26 47 46; --tone-track: 46 80 78; --tone: 132 204 199; --tone-foreground: 12 36 35; }
+  .dark [data-tone='sage'] { --tone-tint: 32 48 34; --tone-track: 56 83 59; --tone: 156 207 162; --tone-foreground: 16 36 15; }
+  .dark [data-tone='sand'] { --tone-tint: 51 43 23; --tone-track: 87 74 40; --tone: 224 194 110; --tone-foreground: 39 30 5; }
+  .dark [data-tone='clay'] { --tone-tint: 56 38 29; --tone-track: 94 64 48; --tone: 240 168 131; --tone-foreground: 45 21 9; }
+  .dark [data-tone='rose'] { --tone-tint: 56 34 42; --tone-track: 94 57 70; --tone: 240 160 181; --tone-foreground: 47 15 26; }
+  .dark [data-tone='mauve'] { --tone-tint: 44 36 64; --tone-track: 73 61 105; --tone: 192 168 238; --tone-foreground: 29 18 54; }
 
   * {
     border-color: rgb(var(--border));

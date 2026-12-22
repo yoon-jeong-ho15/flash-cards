@@ -2,6 +2,7 @@ export * from './bounded';
 export * from './cardOrder';
 export * from './cloudSync';
 export * from './cover';
+export * from './folderTone';
 export * from './imageSync';
 export * from './quizKinds';
 export * from './quizSession';

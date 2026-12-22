@@ -417,19 +417,6 @@ test("today's picks persist per account in preferences", async () => {
   await restarted.switchUser(user('b'));
   assert.equal(restarted.getState().preferences.today, undefined);
 });
-test('the exam plan persists per account in preferences and leaves cards alone', async () => {
-  const { store, map } = harness(); await store.switchUser(user('a'));
-  await store.saveSet(undefined, { title: '세트' }, [item('A')]);
-  const { cards, outbox } = store.getState();
-  const examPlan = { examDate: '2027-04-15' };
-  await store.setPreferences({ examPlan });
-  assert.equal(store.getState().cards, cards);
-  assert.equal(store.getState().outbox, outbox);
-  const restarted = harness({}, map).store; await restarted.switchUser(user('a'));
-  assert.deepEqual(restarted.getState().preferences.examPlan, examPlan);
-  await restarted.switchUser(user('b'));
-  assert.equal(restarted.getState().preferences.examPlan, undefined);
-});
 test('a legacy-only card is not queued after load', async () => {
   const { store, map } = harness(); await store.switchUser(user('a'));
   await store.saveSet(undefined, { title: '세트' }, [item('A')]);
