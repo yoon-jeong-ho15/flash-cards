@@ -6,7 +6,7 @@ const { createHarness } = require('./support.cjs');
 const { load } = createHarness();
 const packages = path.resolve(__dirname, '../../../packages');
 const { sortCards } = load(path.join(packages, 'shared/src/index.ts'));
-const { todayRows, todayExamNotice, reconcileSession, startSession } = load(path.join(packages, 'types/src/index.ts'));
+const { todayFolders, reconcileSession, startSession } = load(path.join(packages, 'types/src/index.ts'));
 const plain = (value) => JSON.parse(JSON.stringify(value));
 
 const DAY = '2026-12-21';
@@ -15,7 +15,10 @@ const answeredOn = (day) => {
   const lastReview = new Date(y, m - 1, d, 12).getTime();
   return { stability: 3, difficulty: 5, due: lastReview, lastReview, reps: 1, lapses: 0 };
 };
-const picksOf = (bundles, done = []) => ({ day: DAY, bundles: { choice: [], list: [], ...bundles }, done });
+const group = (cards, extra) => ({ key: 'f1', title: '행정학', newPerDay: 20, reviewPerDay: 100, cards, ...extra });
+const picksOf = (bundles, done = []) => ({ day: DAY, folders: { f1: { newPerDay: 20, reviewPerDay: 100, bundles, done } } });
+const NOW = new Date(2026, 11, 21, 12).getTime();
+const blocksOf = (picks, cards, plan = {}, extra) => plain(todayFolders(picks, [group(cards, extra)], plan, NOW))[0]?.blocks ?? [];
 
 test('cards sort by order, then id, with unordered cards last and the input untouched', () => {
   const cards = [{ id: 'd' }, { id: 'b', order: 1 }, { id: 'c', order: 0 }, { id: 'a', order: 1 }, { id: 'A0' }];
@@ -23,33 +26,31 @@ test('cards sort by order, then id, with unordered cards last and the input unto
   assert.equal(cards[0].id, 'd');
 });
 
-test('today rows count what is left, name each quiz and hide empty bundles', () => {
+test('today blocks count what is left and name each quiz', () => {
   const cards = [
-    { id: 'a', memory: answeredOn(DAY) },
-    { id: 'b', memory: answeredOn('2026-12-10') },
-    { id: 'c', memory: answeredOn('2026-12-10') },
-    { id: 'n' },
+    { id: 'a', memory: answeredOn(DAY) }, { id: 'b', memory: answeredOn('2026-12-10') },
+    { id: 'c', memory: answeredOn(DAY) }, { id: 'n' }, { id: 'm' },
   ];
-  const [review, weak, fresh] = plain(todayRows(picksOf({ choice: ['a', 'b'], weak: ['c'], new: ['n'] }, ['weak']), cards));
-  assert.deepEqual([review.total, review.left, review.done, review.status], [2, 1, false, '2장 중 1장을 풀었어요']);
-  assert.deepEqual(review.bundles, [{ kind: 'choice', done: false, label: '4지선다 1장', action: '이어서 하기' }]);
-  assert.deepEqual([weak.done, weak.status, weak.bundles[0].label, weak.bundles[0].action], [true, '1장을 모두 풀었어요', '4지선다 1장', '다시 하기']);
-  assert.deepEqual([fresh.status, fresh.bundles[0].action], ['아직 시작하지 않았어요', '시작']);
+  const [review, fresh] = blocksOf(picksOf({ choice: ['a', 'b'], list: ['c'], new: ['n'] }), cards);
+  assert.deepEqual([review.title, review.total, review.left, review.done, review.status], ['오늘의 복습', 3, 1, false, '3장 중 2장을 풀었어요']);
+  assert.deepEqual(review.bundles, [
+    { kind: 'choice', done: false, label: '4지선다 1장', action: '이어서 하기' },
+    { kind: 'list', done: true, label: '리스트 고르기 1장', action: '다시 하기' },
+  ]);
+  assert.equal(review.more, undefined);
+  assert.deepEqual([fresh.title, fresh.status, fresh.bundles[0].action], ['오늘의 새 카드', '아직 시작하지 않았어요', '시작']);
 });
 
-test('empty today rows say why', () => {
-  const statuses = (picks, cards) => plain(todayRows(picks, cards).map((row) => row.status));
-  assert.deepEqual(statuses(picksOf({}), []), ['퀴즈를 풀면 복습 일정이 생겨요', '오늘 복습할 약점 카드가 없어요', '모든 카드를 한 번씩 풀었어요']);
-  const sprint = { ...picksOf({}), rule: { newCards: 0, sprintExam: '2026-12-25' } };
-  const [review, , fresh] = statuses(sprint, [{ id: 'a', memory: answeredOn(DAY) }]);
-  assert.deepEqual([review, fresh], ['오늘 복습할 카드가 없어요', '시험 전까지는 복습에 집중해요']);
-});
-
-test('the exam notice counts due cards left out of the picks', () => {
-  const cards = [{ id: 'a', memory: answeredOn('2026-12-10') }, { id: 'b', memory: answeredOn('2026-12-10') }, { id: 'n' }];
-  const notice = todayExamNotice({}, picksOf({ choice: ['a'], new: ['n'] }), cards);
-  assert.equal(notice.backlog, 1);
-  assert.equal(notice.askSlow, false);
+test('the new-card block tells when the new cards run out', () => {
+  const cards = Array.from({ length: 120 }, (_, i) => ({ id: `n${i}` }));
+  const today = cards.slice(0, 20).map((card) => card.id);
+  const note = (plan, extra, bundles = { new: today }) => blocksOf(picksOf(bundles), cards, plan, extra)[0].note;
+  assert.equal(note({}), '새 카드는 12월 26일쯤 끝나요');
+  assert.equal(note({ examDate: '2027-03-27' }, { newPerDay: 10 }), '새 카드는 12월 31일쯤 끝나요');
+  // Dec 22 and 23 are left before the exam: 40 of the other 100 cards fit.
+  assert.equal(note({ examDate: '2026-12-24' }), '이 속도면 시험 전까지 새 카드 60장이 남아요');
+  assert.equal(note({}, {}, { new: today, 'more-new': cards.slice(20, 40).map((card) => card.id) }), '새 카드는 12월 25일쯤 끝나요');
+  assert.equal(note({}, {}, { new: cards.map((card) => card.id) }), '새 카드는 오늘 끝나요');
 });
 
 test('a study session keeps its identity while all its cards exist', () => {

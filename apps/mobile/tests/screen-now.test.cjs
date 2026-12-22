@@ -64,68 +64,55 @@ test('useScreenNow keeps one value across renders and moves on at foreground or 
   } finally { h.restore(); }
 });
 
-test('useTodayPicks discards an old-shape preferences.today and picks again', async () => {
-  const { react, render } = scheduler();
-  const day = new Date();
-  const old = { day: `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`, bundles: { weak: ['x'], stale: [], new: [], polish: [] }, done: ['weak'] };
-  const dueCard = { id: 'a', setId: 's1', termRichText: 'a', definitionRichText: 'a', memory: { stability: 5, difficulty: 5, due: Date.now() - 86400000, lastReview: Date.now() - 5 * 86400000, reps: 2, lapses: 0 } };
-  const state = { ready: true, preferences: { today: old } };
-  const saves = [];
-  globalThis.__stubs = {
-    react,
-    'react-native': { AppState: { addEventListener: () => ({ remove() {} }) } },
-    '@react-navigation/native': {},
-    kit: { showError() {} },
-    useActiveLibrary: { useActiveLibrary: () => ({ cards: [dueCard] }) },
-    runtime: { useStore: () => state, store: { setPreferences: async patch => { saves.push(patch); }, getState: () => state } },
-  };
-  const { useTodayPicks } = compile(await bundle('ui/useTodayPicks.ts'));
-  const { picks } = render(() => useTodayPicks());
-  assert.deepEqual(JSON.parse(JSON.stringify(picks.bundles)), { choice: ['a'], list: [], new: [], weak: [] });
-  assert.deepEqual(picks.done, []);
-  assert.equal(saves.length, 1);
-  assert.deepEqual(JSON.parse(JSON.stringify(saves[0].today.bundles)), { choice: ['a'], list: [], new: [], weak: [] });
-});
-
 // useTodayPicks on a store with the given preferences and cards; `saves` holds every preference write.
-async function todayPicksFixture(preferences, cards) {
+async function todayPicksFixture(preferences, cards, folder = {}) {
   const { react, render } = scheduler();
   const state = { ready: true, preferences };
   const saves = [];
+  const library = { folders: [{ id: 'f1', title: 'f', createdAt: 1, ...folder }], sets: [{ id: 's1', folderId: 'f1' }], cards };
   globalThis.__stubs = {
     react,
     'react-native': { AppState: { addEventListener: () => ({ remove() {} }) } },
     '@react-navigation/native': {},
     kit: { showError() {} },
-    useActiveLibrary: { useActiveLibrary: () => ({ cards }) },
-    runtime: { useStore: () => state, store: { setPreferences: async patch => { saves.push(patch); }, getState: () => state } },
+    useActiveLibrary: { useActiveLibrary: () => library },
+    runtime: { useStore: () => state, store: { getState: () => state,
+      setPreferences: async patch => { saves.push(patch); state.preferences = { ...state.preferences, ...patch }; } } },
   };
   const { useTodayPicks } = compile(await bundle('ui/useTodayPicks.ts'));
-  return { saves, render: () => render(() => useTodayPicks()) };
+  return { saves, state, library, render: () => render(() => useTodayPicks()) };
 }
 const plain = value => JSON.parse(JSON.stringify(value));
 const DAY = 86400000;
-const reviewed = id => ({ id, setId: 's1', termRichText: id, definitionRichText: id, memory: { stability: 5, difficulty: 5, due: Date.now() + 30 * DAY, lastReview: Date.now() - 2 * DAY, reps: 2, lapses: 0 } });
+const reviewed = (id, days = 2) => ({ id, setId: 's1', termRichText: id, definitionRichText: id, memory: { stability: 5, difficulty: 5, due: Date.now() + DAY, lastReview: Date.now() - days * DAY, reps: 2, lapses: 0 } });
+const dayOf = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+
+test('useTodayPicks discards picks from before folders and picks again', async () => {
+  const old = { day: dayOf(new Date()), bundles: { choice: ['x'], list: [], new: [] }, done: ['choice'] };
+  const h = await todayPicksFixture({ today: old }, [reviewed('a')]);
+  const { picks } = h.render();
+  assert.deepEqual(plain(picks.folders), { f1: { newPerDay: 10, reviewPerDay: 50, bundles: { choice: ['a'], list: [], new: [] }, done: [] } });
+  assert.deepEqual(plain(h.saves), [{ today: plain(picks) }]);
+});
 
 test('useTodayPicks uses the exam plan', async () => {
   const exam = new Date(); exam.setDate(exam.getDate() + 5);
-  const examDate = `${exam.getFullYear()}-${String(exam.getMonth() + 1).padStart(2, '0')}-${String(exam.getDate()).padStart(2, '0')}`;
-  const { picks } = (await todayPicksFixture({ examPlan: { examDate } }, [reviewed('a')])).render();
-  assert.equal(picks.rule.sprintExam, examDate);
-  assert.deepEqual(plain(picks.bundles.choice), ['a']);
+  const { picks } = (await todayPicksFixture({ examPlan: { examDate: dayOf(exam), slowNew: true } }, [reviewed('a')])).render();
+  assert.equal(picks.sprintExam, dayOf(exam));
 });
 
-test('useTodayPicks returns to 20 new cards once', async () => {
-  const h = await todayPicksFixture({ examPlan: { slowNew: true, examDate: '2099-01-01' } }, [reviewed('a')]);
-  const { picks } = h.render();
-  assert.deepEqual(plain(picks.rule), { newCards: 20, resumed: true });
-  assert.equal(h.saves.length, 1);
-  assert.deepEqual(plain(h.saves[0]), { today: plain(picks), examPlan: { examDate: '2099-01-01' } });
-
-  // Slowing down again the same day waits for tomorrow instead of being undone.
-  const again = await todayPicksFixture({ today: plain(picks), examPlan: { slowNew: true } }, [reviewed('a')]);
-  again.render();
-  assert.equal(again.saves.length, 0);
+test('addMore saves the next cards once the folder is done', async () => {
+  const h = await todayPicksFixture({}, Array.from({ length: 30 }, (_, i) => reviewed(`c${i}`)), { dailyReview: 1 });
+  const { picks, addMore } = h.render();
+  assert.equal(picks.folders.f1.bundles.choice.length, 1);
+  assert.equal(await addMore('f1', 'more-new'), false);
+  assert.equal(await addMore('f1', 'more-review'), true);
+  const batch = h.state.preferences.today.folders.f1.bundles['more-review'];
+  assert.equal(batch.length, 20);
+  assert.ok(!batch.includes(picks.folders.f1.bundles.choice[0]));
+  const saves = h.saves.length;
+  assert.equal(await addMore('f1', 'more-review'), true);
+  assert.equal(h.saves.length, saves);
 });
 
 // Renders an exam screen on a small store; `find` returns the elements of a stubbed type.
@@ -167,39 +154,21 @@ test('the exam date screen explains wrong dates, saves and clears', async () => 
   h.type(['2099', '4', '5']);
   h.button('저장').props.onPress();
   await settle();
-  assert.deepEqual(plain(h.state.preferences.examPlan), { slowNew: true, examDate: '2099-04-05' });
+  assert.deepEqual(plain(h.state.preferences.examPlan), { examDate: '2099-04-05' });
   assert.ok(!h.texts().includes('오늘이나 이후 날짜를 입력해 주세요.'));
 
   h.button('지우기').props.onPress();
   await settle();
-  assert.deepEqual(plain(h.state.preferences.examPlan), { slowNew: true });
+  assert.deepEqual(plain(h.state.preferences.examPlan), {});
   assert.deepEqual(h.find('Field').map(node => node.props.value), ['', '', '']);
   assert.equal(h.button('지우기'), undefined);
 });
 
-test('the exam notice opens the settings and saves the answer about new cards', async () => {
-  const now = Date.now();
-  const day = new Date(now);
-  const today = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`;
-  const due = Array.from({ length: 151 }, (_, i) => ({ ...reviewed(`d${i}`), memory: { ...reviewed('x').memory, due: now - DAY } }));
-  const fresh = [{ id: 'n', setId: 's1', termRichText: 'n', definitionRichText: 'n' }];
-  const picks = { day: today, bundles: { choice: [], list: [], weak: [], new: [] }, done: [], rule: { newCards: 20 } };
+test('the exam notice counts down and opens the settings', async () => {
   const visited = [];
-  const open = () => examScreen('ui/ExamNotice.tsx', 'ExamNotice', {}, { picks, cards: [...due, ...fresh], nav: { go: route => visited.push(route.type) } });
-
-  const slow = await open();
-  assert.ok(slow.texts().includes('밀린 복습이 151장이에요'));
-  slow.find('Pressable')[0].props.onPress();
+  const picks = { day: '2099-01-01', folders: {} };
+  const h = await examScreen('ui/ExamNotice.tsx', 'ExamNotice', {}, { picks, plan: { examDate: '2099-04-05' }, nav: { go: route => visited.push(route.type) } });
+  assert.deepEqual(h.texts(), ['시험까지 94일']);
+  h.find('Pressable')[0].props.onPress();
   assert.deepEqual(visited, ['account']);
-  slow.button('10장으로 줄이기').props.onPress();
-  await settle();
-  assert.deepEqual(plain(slow.state.preferences.examPlan), { slowNew: true });
-  assert.ok(slow.texts().includes('내일부터 새 카드를 10장씩 풀어요'));
-  assert.equal(slow.button('그대로 할게요'), undefined);
-
-  const keep = await open();
-  keep.button('그대로 할게요').props.onPress();
-  await settle();
-  assert.deepEqual(Object.keys(keep.state.preferences.examPlan), ['slowAskAfter']);
-  assert.equal(keep.button('그대로 할게요'), undefined);
 });

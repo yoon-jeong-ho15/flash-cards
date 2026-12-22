@@ -2,7 +2,7 @@ import {
   decideMissingCardSync, effectiveMemory, gradeOf, hasProgress, PROGRESS_FIELDS, reviewMemory, sameProgress,
   shouldPromoteCardToLearnedOnly, upgradeStoredCard, type QuizAnswer, type RecordSyncWrites,
 } from '@flashcards/types';
-import { accountKey, emptySnapshot, type Card, type CardInput, type Data, type SetInput, type Draft, type Kind,
+import { accountKey, emptySnapshot, type Card, type CardInput, type Data, type SetInput, type Draft, type Folder, type Kind,
   type Operation, type Preferences, type Snapshot, type State, type Storage, type Transport, type UserProfile } from './types';
 import { mergeCardImage, mapSources } from './imageSync';
 import { hasContent } from './content';
@@ -151,12 +151,12 @@ export class FlashcardStore {
       return result;
     }).then(result => { void this.sync(false); return result; });
   }
-  saveFolder = (id: string | undefined, title: string, description: string, style: { color?: string | null; icon?: string | null } = {}) => this.mutate(s => {
+  saveFolder = (id: string | undefined, title: string, description: string, style: { color?: string | null; icon?: string | null } = {}, amounts: Pick<Folder, 'dailyNew' | 'dailyReview'> = {}) => this.mutate(s => {
     if (!title.trim()) throw new Error('폴더 제목을 입력해 주세요.');
     if (id && !s.folders.some(f => f.id === id)) throw new Error('폴더를 찾을 수 없습니다.');
     const folderId = id || `folder-${this.uuid()}`;
-    return { data: { ...s, folders: id ? s.folders.map(f => f.id === id ? { ...f, title: title.trim(), description: description.trim(), color: style.color || undefined, icon: style.icon || undefined } : f) :
-      [...s.folders, { id: folderId, title: title.trim(), description: description.trim(), color: style.color || undefined, icon: style.icon || undefined, createdAt: Date.now(), userId: s.user?.uid }] }, result: folderId };
+    return { data: { ...s, folders: id ? s.folders.map(f => f.id === id ? { ...f, title: title.trim(), description: description.trim(), color: style.color || undefined, icon: style.icon || undefined, ...amounts } : f) :
+      [...s.folders, { id: folderId, title: title.trim(), description: description.trim(), color: style.color || undefined, icon: style.icon || undefined, ...amounts, createdAt: Date.now(), userId: s.user?.uid }] }, result: folderId };
   });
   /** Archiving hides the folder and its sets from the library and today's study; nothing is deleted. */
   setFolderArchived = (id: string, archived: boolean) => this.mutate(s => {

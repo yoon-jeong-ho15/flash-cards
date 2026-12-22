@@ -56,6 +56,9 @@ export interface Folder {
   /** Key of a preset icon. */
   icon?: string;
   createdAt: number;
+  /** New cards and reviews a day on the today tab; the defaults apply when missing. */
+  dailyNew?: number;
+  dailyReview?: number;
   /** When the folder was archived (ms). Archived folders and their sets stay out of the library and today's study. */
   archivedAt?: number;
 }

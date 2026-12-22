@@ -15,22 +15,24 @@ const QuizView = lazy(() => import('./QuizView').then((module) => ({ default: mo
 const ListQuizView = lazy(() => import('./ListQuizView').then((module) => ({ default: module.ListQuizView })));
 
 interface TodaySessionProps {
+  /** The folder's key in today's picks. */
+  group: string;
   bundle: TodayBundleKind;
   onExit: () => void;
 }
 
 /**
- * Runs one of today's bundles on the existing quiz screens: 리스트 고르기 for `list`, 4지선다 for the others.
+ * Runs one of a folder's bundles of today on the existing quiz screens: 리스트 고르기 for `list`, 4지선다 for the others.
  * The day and card ids are fixed when the screen opens, so a session finished after midnight never marks
  * the new day's bundle done.
  */
-export const TodaySession: React.FC<TodaySessionProps> = ({ bundle, onExit }) => {
+export const TodaySession: React.FC<TodaySessionProps> = ({ group, bundle, onExit }) => {
   const { picks, markDone } = useTodayPicks();
   const [session, setSession] = useState<TodaySessionIds | null>(null);
-  if (picks && !session) setSession(startTodaySession(picks, bundle, activeCards()));
+  if (picks && !session) setSession(startTodaySession(picks, group, bundle, activeCards()));
   const finish = useCallback(() => {
-    if (session) markDone(bundle, session.day);
-  }, [bundle, markDone, session]);
+    if (session) markDone(group, bundle, session.day);
+  }, [group, bundle, markDone, session]);
 
   if (!session) return null;
   if (!session.ids.length)

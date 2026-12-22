@@ -1,5 +1,5 @@
 import {
-  PROGRESS_FIELDS, progressFromStored, progressWriteFields,
+  PROGRESS_FIELDS, isDailyAmount, progressFromStored, progressWriteFields,
   type Card, type CardSet, type Folder, type RecordSyncWrites, type SyncWriteResult,
 } from '@flashcards/types';
 import { bounded } from './bounded';
@@ -91,6 +91,9 @@ function readFolder(stored: DocSnapshot, userId: string): Folder {
     id, userId, title: v.title || '', description: v.description || '',
     color: v.color || undefined, icon: v.icon || undefined, createdAt: Number(v.createdAt || 0),
     archivedAt: typeof v.archivedAt === 'number' ? v.archivedAt : undefined,
+    // Left out when unset: a key with undefined would be written as null and clear another device's setting.
+    ...(isDailyAmount(v.dailyNew) && { dailyNew: v.dailyNew }),
+    ...(isDailyAmount(v.dailyReview) && { dailyReview: v.dailyReview }),
   };
 }
 

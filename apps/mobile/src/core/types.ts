@@ -1,5 +1,5 @@
 import type { RecordSyncWrites } from '@flashcards/types';
-import type { Card, CardMemory, CardSet, Folder, UserProfile, SetSortOption, ReviewPicks, ExamPlan } from '@flashcards/types';
+import type { Card, CardMemory, CardSet, Folder, UserProfile, SetSortOption, TodayPicks, ExamPlan } from '@flashcards/types';
 export type { Card, CardSet, Folder, UserProfile, SetSortOption };
 
 export interface Data { folders: Folder[]; sets: CardSet[]; cards: Card[] }
@@ -32,8 +32,8 @@ export interface Preferences {
   setSort?: SetSortOption;
   folderSetSort?: SetSortOption;
   folderSort?: SetSortOption;
-  /** Today's bundles on this device for this account (see ReviewPicks). */
-  today?: ReviewPicks;
+  /** Today's bundles on this device for this account (see TodayPicks). */
+  today?: TodayPicks;
   /** The exam plan on this device for this account. Read it through examPlanFromStored. */
   examPlan?: ExamPlan;
 }

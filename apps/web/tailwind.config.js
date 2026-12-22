@@ -85,21 +85,6 @@ export default {
             3: token("hero-shape-3"),
           },
         },
-        weak: {
-          DEFAULT: token("weak"),
-          foreground: token("weak-foreground"),
-          muted: token("weak-muted"),
-          track: token("weak-track"),
-          bar: token("weak-bar"),
-          button: {
-            DEFAULT: token("weak-button"),
-            foreground: token("weak-button-foreground"),
-          },
-          shape: {
-            1: token("weak-shape-1"),
-            2: token("weak-shape-2"),
-          },
-        },
         fresh: {
           DEFAULT: token("fresh"),
           foreground: token("fresh-foreground"),

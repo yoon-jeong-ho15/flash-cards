@@ -91,3 +91,39 @@ test('restoring an archived folder clears archivedAt on the server',async()=>{
   assert.equal(server.flashcard_folders.f1.archivedAt,null);
   assert.equal(h.store.getState().folders[0].archivedAt,undefined);
 });
+
+test('folder amounts reach the server, and a folder without them never clears them',async()=>{
+  const local={id:'f1',userId:'a',title:'folder',createdAt:1};
+  const folder={...local,dailyNew:40,dailyReview:'x'};
+  const server={flashcard_folders:{f1:folder},flashcard_sets:{},flashcard_cards:{}};
+  const firestore={
+    collection:(_db,name)=>name,query:name=>name,where:()=>{},doc:(_db,name,id)=>({name,id}),
+    getDocsFromServer:async name=>({docs:Object.values(server[name]).map(item=>({id:item.id,data:()=>item}))}),
+    deleteField:()=>DELETE_FIELD,
+    // Merge writes keep every server field that is not sent.
+    writeBatch:()=>{const writes=[];return{set:(ref,data)=>writes.push([ref,data]),
+      commit:async()=>{for(const [ref,data] of writes)server[ref.name][ref.id]={...server[ref.name][ref.id],...data};}};},
+  };
+  const storage=new Map([['flashcards_account_v1:user:a',
+    JSON.stringify({...seed.snapshot(),folders:[local],sets:[],cards:[]})]]);
+  const h=createHarness({},storage,{
+    [path.resolve(__dirname,'../src/services/flashcardService.ts')]:null,
+    [path.resolve(__dirname,'../src/lib/firebase.ts')]:{db:{},auth:{currentUser:{uid:'a'}},isFirebaseConfigured:true},
+    'firebase/firestore':firestore,
+  });
+  h.navigator.onLine=false;
+  h.store.getState().setUser({uid:'a'});
+  // This device has not read the amounts set elsewhere yet.
+  await h.store.getState().updateFolder('f1',{title:'renamed'});
+  h.navigator.onLine=true;
+  await h.store.getState().initCloudSync();
+  assert.equal(server.flashcard_folders.f1.title,'renamed');
+  assert.equal(server.flashcard_folders.f1.dailyNew,40);
+  const [read]=h.store.getState().folders;
+  assert.equal(read.dailyNew,40);
+  assert.equal('dailyReview' in read,false);
+  await h.store.getState().updateFolder('f1',{dailyNew:0,dailyReview:100});
+  await h.store.getState().initCloudSync();
+  assert.equal(server.flashcard_folders.f1.dailyNew,0);
+  assert.equal(server.flashcard_folders.f1.dailyReview,100);
+});

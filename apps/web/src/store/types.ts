@@ -70,8 +70,8 @@ export interface SyncSlice {
 
 export interface FolderSlice {
   folders: Folder[];
-  addFolder: (title: string, description?: string) => Promise<string>;
-  updateFolder: (id: string, updates: Partial<Pick<Folder, 'title' | 'description'>>) => Promise<void>;
+  addFolder: (title: string, description?: string, amounts?: Pick<Folder, 'dailyNew' | 'dailyReview'>) => Promise<string>;
+  updateFolder: (id: string, updates: Partial<Pick<Folder, 'title' | 'description' | 'dailyNew' | 'dailyReview'>>) => Promise<void>;
   deleteFolder: (id: string, deleteContainedSets?: boolean) => Promise<void>;
   /** Archiving hides the folder and its sets from the library and today's study; nothing is deleted. */
   setFolderArchived: (id: string, archived: boolean) => Promise<void>;

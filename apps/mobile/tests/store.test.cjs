@@ -401,9 +401,16 @@ test('resetProgress removes the score fields and a reset card does not reload as
   const restarted = harness({}, map).store; await restarted.switchUser(user('a'));
   assert.equal(restarted.getState().cards[0].familiarity, undefined);
 });
+test('a folder keeps its daily amounts when only its text is saved', async () => {
+  const { store } = harness(); await store.switchUser(user('a'));
+  const id = await store.saveFolder(undefined, '행정학', '', {}, { dailyNew: 40, dailyReview: 100 });
+  await store.saveFolder(id, '행정학 기본', '');
+  const [folder] = store.getState().folders;
+  assert.deepEqual([folder.title, folder.dailyNew, folder.dailyReview], ['행정학 기본', 40, 100]);
+});
 test("today's picks persist per account in preferences", async () => {
   const { store, map } = harness(); await store.switchUser(user('a'));
-  const today = { day: '2026-12-17', bundles: { choice: ['c1'], list: ['c2'] }, done: ['choice'] };
+  const today = { day: '2026-12-17', folders: { f1: { newPerDay: 10, reviewPerDay: 50, bundles: { choice: ['c1'], list: ['c2'] }, done: ['choice'] } } };
   await store.setPreferences({ today });
   const restarted = harness({}, map).store; await restarted.switchUser(user('a'));
   assert.deepEqual(restarted.getState().preferences.today, today);
@@ -414,7 +421,7 @@ test('the exam plan persists per account in preferences and leaves cards alone',
   const { store, map } = harness(); await store.switchUser(user('a'));
   await store.saveSet(undefined, { title: '세트' }, [item('A')]);
   const { cards, outbox } = store.getState();
-  const examPlan = { examDate: '2027-04-15', slowNew: true };
+  const examPlan = { examDate: '2027-04-15' };
   await store.setPreferences({ examPlan });
   assert.equal(store.getState().cards, cards);
   assert.equal(store.getState().outbox, outbox);

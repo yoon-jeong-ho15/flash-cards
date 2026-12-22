@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { DAILY_AMOUNT_ERROR, DEFAULT_DAILY_NEW, DEFAULT_DAILY_REVIEW, parseDailyAmount } from "@flashcards/types";
 import { store, useStore } from "../platform/runtime";
 import { Pressable, View } from "react-native";
 import { Icon } from "./Icon";
@@ -32,12 +33,21 @@ export function FolderForm({
   const [description, setDescription] = useState(original?.description || "");
   const [color, setColor] = useState<string | undefined>(original?.color);
   const [icon, setIcon] = useState<string | undefined>(original?.icon);
+  const [dailyNew, setDailyNew] = useState(String(original?.dailyNew ?? DEFAULT_DAILY_NEW));
+  const [dailyReview, setDailyReview] = useState(String(original?.dailyReview ?? DEFAULT_DAILY_REVIEW));
+  const [amountError, setAmountError] = useState(false);
   const [busy, run] = useBusyAction();
   const { colors, s } = useUI();
   const accent = folderColors.find((c) => c.key === color)?.hex;
 
   const save = () => {
-    void run(() => store.saveFolder(id, title, description, { color, icon }).then(onSaved));
+    const amounts = { dailyNew: parseDailyAmount(dailyNew), dailyReview: parseDailyAmount(dailyReview) };
+    if (amounts.dailyNew === null || amounts.dailyReview === null) {
+      setAmountError(true);
+      return;
+    }
+    const settings = { dailyNew: amounts.dailyNew, dailyReview: amounts.dailyReview };
+    void run(() => store.saveFolder(id, title, description, { color, icon }, settings).then(onSaved));
   };
 
   const fields = (
@@ -55,6 +65,27 @@ export function FolderForm({
         onChangeText={setDescription}
         multiline
       />
+      <View style={{ gap: space.sm }}>
+        <View style={{ flexDirection: "row", gap: space.md }}>
+          {([
+            ["하루 새 카드", dailyNew, setDailyNew],
+            ["하루 복습", dailyReview, setDailyReview],
+          ] as const).map(([label, value, setValue]) => (
+            <View key={label} style={{ flex: 1 }}>
+              <Field
+                label={label}
+                value={value}
+                onChangeText={(text) => { setValue(text); setAmountError(false); }}
+                keyboardType="number-pad"
+                maxLength={3}
+              />
+            </View>
+          ))}
+        </View>
+        <Text accessibilityLiveRegion="polite" style={amountError ? s.error : s.muted}>
+          {amountError ? DAILY_AMOUNT_ERROR : "0장이면 오늘 페이지에 나오지 않아요. 오늘 이미 시작했다면 내일부터 바뀌어요."}
+        </Text>
+      </View>
       <View style={{ gap: space.sm }}>
         <Text style={[s.label, { color: colors.ink }]}>폴더 색상</Text>
         <View style={[s.row, { gap: space.sm }]}>
