@@ -9,27 +9,26 @@ export type RecordSyncWrites = (results: SyncWriteResult[]) => Promise<void>;
 
 export interface MissingCardSyncInput {
   sameRevision: boolean;
-  currentLearnedOnly: boolean;
+  currentProgressOnly: boolean;
 }
 
 export type MissingCardSyncDecision = 'remove' | 'preserve-copy';
 
 /**
  * Decides whether a remotely missing card should be removed locally or preserved as a new unsent copy.
- * `currentLearnedOnly` keeps its historical name: it now means the card is queued as a progress-only
- * (familiarity) write.
+ * `currentProgressOnly` means the card is queued as a progress-only write.
  */
 export function decideMissingCardSync({
   sameRevision,
-  currentLearnedOnly,
+  currentProgressOnly,
 }: MissingCardSyncInput): MissingCardSyncDecision {
-  return sameRevision || currentLearnedOnly ? 'remove' : 'preserve-copy';
+  return sameRevision || currentProgressOnly ? 'remove' : 'preserve-copy';
 }
 
-export interface CardLearnedFollowUpInput {
+export interface ProgressOnlyFollowUpInput {
   sameRevision: boolean;
-  sentLearnedOnly: boolean;
-  currentLearnedOnly: boolean;
+  sentProgressOnly: boolean;
+  currentProgressOnly: boolean;
   sentRevision?: number;
   sentContentRevision?: number;
   currentRevision?: number;
@@ -38,19 +37,18 @@ export interface CardLearnedFollowUpInput {
 
 /**
  * Decides whether a card changed during a confirmed body write only needs a progress-only follow-up
- * (familiarity/familiarityAt), not another full write. The name and the `*LearnedOnly` inputs keep
- * their historical wording so stored queues and callers stay compatible.
+ * (its memory state), not another full write.
  */
-export function shouldPromoteCardToLearnedOnly({
+export function needsOnlyProgressFollowUp({
   sameRevision,
-  sentLearnedOnly,
-  currentLearnedOnly,
+  sentProgressOnly,
+  currentProgressOnly,
   sentRevision,
   sentContentRevision,
   currentRevision,
   currentContentRevision,
-}: CardLearnedFollowUpInput): boolean {
-  if (sameRevision || sentLearnedOnly || currentLearnedOnly) return false;
+}: ProgressOnlyFollowUpInput): boolean {
+  if (sameRevision || sentProgressOnly || currentProgressOnly) return false;
   const sentContent = sentContentRevision ?? sentRevision;
   const currentContent = currentContentRevision ?? currentRevision;
   return sentContent !== undefined && currentContent === sentContent;

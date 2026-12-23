@@ -1,5 +1,5 @@
 import {
-  decideMissingCardSync, hasProgress, PROGRESS_FIELDS, sameProgress, shouldPromoteCardToLearnedOnly, type SyncWriteResult,
+  decideMissingCardSync, hasProgress, PROGRESS_FIELDS, sameProgress, needsOnlyProgressFollowUp, type SyncWriteResult,
 } from '@flashcards/types';
 import type { Card, Data, Kind, Operation, Snapshot } from './types';
 
@@ -71,10 +71,10 @@ function remainingOperation(sent: Operation, current: Operation, outcome: SyncWr
   if (current.revision === sent.revision) return undefined;
   const nowExisting = current.writeState === 'attempted' && !sent.deleted;
   const operation = nowExisting ? { ...current, writeState: 'existing' as const } : current;
-  if (outcome === 'written' && sent.kind === 'cards' && !sent.deleted && !current.deleted && shouldPromoteCardToLearnedOnly({
+  if (outcome === 'written' && sent.kind === 'cards' && !sent.deleted && !current.deleted && needsOnlyProgressFollowUp({
     sameRevision: false,
-    sentLearnedOnly: Boolean(sent.learnedOnly),
-    currentLearnedOnly: Boolean(current.learnedOnly),
+    sentProgressOnly: Boolean(sent.learnedOnly),
+    currentProgressOnly: Boolean(current.learnedOnly),
     sentRevision: sent.revision,
     sentContentRevision: sent.contentRevision,
     currentRevision: current.revision,
@@ -112,7 +112,7 @@ export function applyWriteResults(latest: Snapshot, sent: Snapshot, results: Syn
     delete outbox[key];
     if (decideMissingCardSync({
       sameRevision: current.revision === operation.revision,
-      currentLearnedOnly: Boolean(current.learnedOnly),
+      currentProgressOnly: Boolean(current.learnedOnly),
     }) === 'remove') {
       cards = cards.filter(card => card.id !== operation.id);
       return;
