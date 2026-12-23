@@ -685,6 +685,17 @@ test('fixed library lists preserve items, sorting and active filters when the sh
   }
 });
 
+test('a card found by search is numbered by its place in the set', async () => {
+  const f = await fixture();
+  const screen = screenHarness(f.store, 'Search');
+  try {
+    const footer = nodes(screen.render({ nav: { go() {}, back() {} }, initialQuery: 'banana' }))
+      .find(node => node.type === 'FlatList').props.ListFooterComponent;
+    accessible(footer, 'button', '영어 세트의 2번 카드 열기');
+    assert.ok(nodes(footer).some(node => node.type === 'Text' && text(node) === '영어 · 02'));
+  } finally { screen.cleanup(); }
+});
+
 test('switchable study, search and card collections preserve items, order and active filters in both layouts', async t => {
   const f = await layoutFixture();
   const nav = { go() {}, back() {} };
