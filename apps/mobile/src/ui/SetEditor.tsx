@@ -1,182 +1,23 @@
-import { useUI } from './theme';
-import { Text } from './Typography';
-import React, { useEffect, useRef, useState } from "react";
-import { Pressable, ScrollView, View } from 'react-native';
-import { randomUUID } from "expo-crypto";
-import type { CardInput } from "../core/types";
-import { orderedCards, plainText } from "../core/content";
-import { store, useStore } from "../platform/runtime";
-import { Button, Field, NoticeDialog, Sheet, attempt, showDialog, showError } from "./kit";
-import { CardComposer, type ComposerHandle } from "./CardComposer";
+import React, { useState } from "react";
+import { Pressable, ScrollView, View } from "react-native";
+import { CardActionsSheet } from "./CardActionsSheet";
+import { CardComposer } from "./CardComposer";
 import { CardOrderSheet } from "./CardOrderSheet";
-import { FolderPicker } from "./FolderPicker";
+import { CardOutline } from "./CardOutline";
 import { Icon } from "./Icon";
-import { useSetDraft } from "./useSetDraft";
+import { Button, NoticeDialog } from "./kit";
+import { SetDetailsFields } from "./SetDetailsFields";
+import { ChangedElsewhereNotice, StoredDraftNotice } from "./SetEditorNotices";
+import { useUI } from "./theme";
+import { Text } from "./Typography";
+import { useSetEditor, type SetEditorOptions, type SetEditorState } from "./useSetEditor";
 
-const emptyCard = (): CardInput => ({
-  id: `temp-${randomUUID()}`,
-  termRichText: "",
-  definitionRichText: "",
-});
-const orderKey = (card: CardInput, index: number) => card.id || `index-${index}`;
-export function SetEditor({
-  setId,
-  folderId,
-  focusCardId,
-  appendCard = false,
-  onClose,
-  onSaved,
-  guard,
-}: {
-  setId?: string;
-  folderId?: string;
-  focusCardId?: string;
-  appendCard?: boolean;
-  onClose: () => void;
-  onSaved: (id: string) => void;
-  guard: React.MutableRefObject<(() => void) | null>;
-}) {
-  const { colors, s } = useUI();
-  const state = useStore();
-  const original = state.sets.find((d) => d.id === setId);
-  const originalCards = orderedCards(state.cards, setId || "");
-  const fingerprint = JSON.stringify([original, originalCards]);
-  const [baseline, setBaseline] = useState(fingerprint);
-  const {
-    draft,
-    change,
-    ready,
-    busy: draftBusy,
-    savedAt,
-    draftError,
-    restore,
-    dirty,
-    read,
-    applyRestore,
-    discardRestore,
-    discardAndLeave,
-    saveAndLeave,
-    saveSet,
-  } = useSetDraft(setId, folderId, () => ({
-    title: original?.title || "",
-    description: original?.description || "",
-    folderId: original?.folderId || folderId || null,
-    cards: originalCards.length
-      ? appendCard
-        ? [...originalCards, emptyCard()]
-        : originalCards
-      : [emptyCard(), emptyCard()],
-    savedAt: 0,
-  }));
-  const [selected, setSelected] = useState(() =>
-    appendCard && !focusCardId
-      ? originalCards.length
-      : Math.max(
-          0,
-          draft.cards.findIndex((c) => c.id === focusCardId),
-        ),
-  );
-  const [changingCard, setChangingCard] = useState(false);
-  // Bumping this re-asks the restore question when an answer could not be applied.
-  const [restoreAttempt, setRestoreAttempt] = useState(0);
-  const busy = changingCard || draftBusy;
-  const [picker, setPicker] = useState(false);
-  const [details, setDetails] = useState(false);
-  const [cardActions, setCardActions] = useState(false);
-  const [ordering, setOrdering] = useState(false);
-  const outline = useRef<React.ComponentRef<typeof ScrollView>>(null);
-  useEffect(() => {
-    if (ready)
-      outline.current?.scrollTo({
-        x: Math.max(0, selected * 62 - 62),
-        animated: true,
-      });
-  }, [selected, ready]);
-  const composer = useRef<ComposerHandle>(null);
-  const external = Boolean(setId && fingerprint !== baseline);
-  const updateSelectedCard = (card: CardInput) =>
-    change((current) => {
-      const cards = [...current.cards];
-      cards[selected] = card;
-      return { cards };
-    });
-  const flush = async () => {
-    if (!composer.current) throw new Error("편집기를 불러오는 중입니다.");
-    return updateSelectedCard(await composer.current.flush());
-  };
-  const leave = () => {
-    if (busy) return;
-    if (!dirty) {
-      onClose();
-      return;
-    }
-    showDialog(
-      "편집을 마칠까요?",
-      "작성 중인 내용을 임시 저장하거나 버릴 수 있습니다.",
-      [
-        { text: "계속 편집", style: "cancel" },
-        {
-          text: "변경 버리기",
-          style: "destructive",
-          onPress: () => { void attempt(() => discardAndLeave(onClose)); },
-        },
-        {
-          text: "임시 저장 후 나가기",
-          onPress: () => { void attempt(() => saveAndLeave(flush, onClose)); },
-        },
-      ],
-    );
-  };
-  useEffect(() => {
-    guard.current = leave;
-    return () => {
-      guard.current = null;
-    };
-  });
-  const transform = async (
-    action: (cards: CardInput[]) => { cards: CardInput[]; selected: number },
-  ) => {
-    setChangingCard(true);
-    try {
-      const value = await flush();
-      const next = action(value.cards);
-      change({ cards: next.cards });
-      setSelected(next.selected);
-      return true;
-    } catch (error) {
-      showError(error);
-      return false;
-    } finally {
-      setChangingCard(false);
-    }
-  };
-  const save = async () => {
-    if (external) {
-      showDialog(
-        "원본이 변경되었습니다",
-        "최신 원본을 다시 불러오거나 아래의 변경 덮어쓰기 버튼으로 저장해 주세요.",
-      );
-      return;
-    }
-    await saveConfirmed();
-  };
-  const saveConfirmed = () =>
-    attempt(() =>
-      saveSet(
-        flush,
-        (value) => store.saveSet(
-          setId,
-          {
-            title: value.title,
-            description: value.description,
-            folderId: value.folderId,
-          },
-          value.cards,
-        ),
-        onSaved,
-      ),
-    );
-  if (setId && !original)
+export function SetEditor(props: SetEditorOptions) {
+  const { s } = useUI();
+  const { setId, onClose } = props;
+  const editor = useSetEditor(props);
+  const { draft, draftError, busy } = editor;
+  if (editor.deleted)
     return (
       <NoticeDialog
         title="세트가 삭제되었습니다"
@@ -184,33 +25,16 @@ export function SetEditor({
         buttons={[{ text: "돌아가기", onPress: onClose }]}
       />
     );
-  if (restore)
+  if (editor.storedDraft)
     return (
-      <NoticeDialog
-        key={restoreAttempt}
-        title="작성 중이던 세트가 있어요"
-        message={`${new Date(restore.savedAt).toLocaleString("ko-KR")}에 저장된 내용을 복원할까요?`}
-        buttons={[
-          // Closing (button, backdrop, back) leaves the draft stored and returns to the previous screen.
-          { text: "닫기", style: "cancel", onPress: onClose },
-          {
-            text: "임시 저장본 버리기",
-            style: "destructive",
-            onPress: () => {
-              void attempt(discardRestore).finally(() => setRestoreAttempt((n) => n + 1));
-            },
-          },
-          {
-            text: "임시 저장본 복원",
-            onPress: () => {
-              if (applyRestore()) setSelected(0);
-              else setRestoreAttempt((n) => n + 1);
-            },
-          },
-        ]}
+      <StoredDraftNotice
+        draft={editor.storedDraft}
+        onRestore={editor.restoreDraft}
+        onDiscard={editor.discardStoredDraft}
+        onClose={onClose}
       />
     );
-  if (!ready)
+  if (!editor.ready)
     return (
       <View style={s.page}>
         <Text style={s.muted}>
@@ -220,22 +44,11 @@ export function SetEditor({
           <Button
             title="임시 저장 확인 다시 시도"
             icon="sync"
-            onPress={() => { void read(); }}
+            onPress={() => { void editor.retryReadDraft(); }}
           />
         )}
       </View>
     );
-  const card = draft.cards[selected];
-  const addCard = () => {
-    void transform((cards) => ({
-      cards: [...cards, emptyCard()],
-      selected: cards.length,
-    }));
-  };
-  const selectCard = (index: number) => {
-    void transform((cards) => ({ cards, selected: index }));
-  };
-
   return (
     <>
       <ScrollView
@@ -252,244 +65,13 @@ export function SetEditor({
           accessibilityLiveRegion="polite"
           style={draftError ? s.error : s.muted}
         >
-          {draftError ||
-            (savedAt
-              ? "임시 저장됨"
-              : "자동 저장")}
+          {draftError || (editor.savedAt ? "임시 저장됨" : "자동 저장")}
         </Text>
-        {external && (
-          <View style={s.box}>
-            <Text style={s.error}>
-              다른 화면이나 기기에서 원본이 변경되었습니다.
-            </Text>
-            <Button
-              title="최신 원본 다시 불러오기"
-              icon="sync"
-              tone="secondary"
-              onPress={() =>
-                showDialog(
-                  "원본을 불러올까요?",
-                  "현재 편집 내용을 최신 원본으로 교체합니다.",
-                  [
-                    { text: "취소", style: "cancel" },
-                    {
-                      text: "불러오기",
-                      onPress: () => {
-                        change({
-                          title: original?.title || "",
-                          description: original?.description || "",
-                          folderId: original?.folderId || null,
-                          cards: originalCards.length
-                            ? originalCards
-                            : [emptyCard()],
-                          savedAt: 0,
-                        });
-                        setSelected(0);
-                        setBaseline(fingerprint);
-                      },
-                    },
-                  ],
-                )
-              }
-            />
-            <Button
-              title="변경 덮어쓰기"
-              icon="save"
-              tone="danger"
-              busy={busy}
-              onPress={() =>
-                showDialog(
-                  "내 편집 내용으로 덮어쓸까요?",
-                  "다른 기기의 카드 변경 내용을 대체할 수 있습니다.",
-                  [
-                    { text: "취소", style: "cancel" },
-                    {
-                      text: "저장",
-                      onPress: () => {
-                        void saveConfirmed();
-                      },
-                    },
-                  ],
-                )
-              }
-            />
-          </View>
+        {editor.changedElsewhere && (
+          <ChangedElsewhereNotice busy={busy} onReload={editor.reloadOriginal} onOverwrite={editor.overwrite} />
         )}
-        <View style={[s.box, { gap: 12 }]}>
-          <Field
-            label="학습 세트 제목"
-            placeholder="예: 이번 주에 외울 영어 표현"
-            value={draft.title}
-            onChangeText={(title) => change({ title })}
-            maxLength={200}
-          />
-          <Pressable
-            accessibilityRole="button"
-            accessibilityState={{ expanded: details }}
-            onPress={() => setDetails(!details)}
-            style={[s.row, { minHeight: 44, justifyContent: "space-between" }]}
-          >
-            <Text style={[s.muted, { flex: 1 }]}>
-              {details ? "상세 정보 접기" : "설명과 폴더 추가하기"}
-            </Text>
-            <Icon
-              name={details ? "close" : "plus"}
-              size={16}
-              color={colors.icon}
-            />
-          </Pressable>
-          {details && (
-            <>
-              <Field
-                label="세트 설명"
-                placeholder="어떤 내용을 배우는 세트인가요?"
-                value={draft.description}
-                onChangeText={(description) => change({ description })}
-                multiline
-              />
-              <Button
-                title={`폴더 · ${state.folders.find((f) => f.id === draft.folderId)?.title || "미분류"}`}
-                icon="folder"
-                tone="secondary"
-                onPress={() => setPicker(true)}
-              />
-            </>
-          )}
-        </View>
-        <View style={[s.row, { justifyContent: "space-between" }]}>
-          <Text style={s.h2}>
-            나의 카드{" "}
-            <Text style={{ color: colors.primary }}>{draft.cards.length}</Text>
-          </Text>
-        </View>
-        <ScrollView
-          ref={outline}
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={{ gap: 8 }}
-          onContentSizeChange={() => {
-            if (selected === draft.cards.length - 1)
-              outline.current?.scrollToEnd({ animated: true });
-          }}
-        >
-          {draft.cards.map((c, index) => (
-            <Pressable
-              key={c.id}
-              accessibilityRole="button"
-              accessibilityLabel={`카드 ${index + 1}, ${plainText(c.termRichText).slice(0, 20) || "새 카드"}`}
-              accessibilityState={{
-                selected: index === selected,
-                disabled: busy,
-              }}
-              disabled={busy}
-              onPress={() => selectCard(index)}
-              style={{
-                minWidth: 44,
-                minHeight: 44,
-                paddingHorizontal: 12,
-                borderRadius: 10,
-                borderWidth: 1,
-                borderColor:
-                  index === selected ? colors.primary : colors.border,
-                backgroundColor: index === selected ? colors.pale : colors.card,
-                alignItems: "center",
-                justifyContent: "center",
-              }}
-            >
-              <Text
-                style={{
-                  fontSize: 15,
-                  fontWeight: "600",
-                  color: index === selected ? colors.primary : colors.muted,
-                }}
-              >
-                {String(index + 1).padStart(2, "0")}
-              </Text>
-            </Pressable>
-          ))}
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="카드 추가"
-            disabled={busy}
-            onPress={addCard}
-            style={{
-              width: 44,
-              minHeight: 44,
-              borderRadius: 10,
-              borderWidth: 1,
-              borderStyle: "dashed",
-              borderColor: colors.input,
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-          >
-            <Icon name="plus" size={20} />
-          </Pressable>
-        </ScrollView>
-        {card && (
-          <View style={[s.box, { padding: 12, gap: 10 }]}>
-            <View style={[s.row, { justifyContent: "space-between" }]}>
-              <View style={s.row}>
-                <View
-                  style={{
-                    width: 6,
-                    height: 6,
-                    backgroundColor: colors.primary,
-                    borderRadius: 3,
-                  }}
-                />
-                <Text style={s.label}>
-                  CARD {String(selected + 1).padStart(2, "0")}
-                </Text>
-              </View>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="카드 순서 및 관리"
-                onPress={() => setCardActions(true)}
-                disabled={busy}
-                style={{
-                  minHeight: 44,
-                  minWidth: 44,
-                  alignItems: "center",
-                  justifyContent: "center",
-                }}
-              >
-                <Icon name="more" color={colors.icon} />
-              </Pressable>
-            </View>
-            <CardComposer
-              ref={composer}
-              key={card.id}
-              card={card}
-              onChange={updateSelectedCard}
-            />
-          </View>
-        )}
-        <View style={[s.row, { flexWrap: "nowrap" }]}>
-          <View style={{ flex: 1 }}>
-          <Button
-            title="이전 카드"
-            icon="back"
-            tone="secondary"
-            disabled={busy || selected === 0}
-            onPress={() => selectCard(selected - 1)}
-          />
-          </View>
-          <View style={{ flex: 1 }}>
-          <Button
-            title="다음 카드"
-            icon={selected === draft.cards.length - 1 ? "plus" : "arrow"}
-            iconPosition="end"
-            tone="secondary"
-            disabled={busy}
-            onPress={() =>
-              selected === draft.cards.length - 1
-                ? addCard()
-                : selectCard(selected + 1)
-            }
-          />
-          </View>
-        </View>
+        <SetDetailsFields draft={draft} onChange={editor.change} />
+        <CardsSection editor={editor} />
         <Text style={[s.muted, { textAlign: "center", fontSize: 11 }]}>
           빈 카드는 저장하지 않습니다.
         </Text>
@@ -501,7 +83,7 @@ export function SetEditor({
             icon="plus"
             tone="secondary"
             disabled={busy}
-            onPress={addCard}
+            onPress={() => { void editor.addCard(); }}
           />
         </View>
         <View style={{ flex: 1.3 }}>
@@ -510,112 +92,115 @@ export function SetEditor({
             icon="save"
             busy={busy}
             disabled={!draft.title.trim()}
-            onPress={() => {
-              void save();
-            }}
+            onPress={() => { void editor.save(); }}
           />
         </View>
       </View>
-      {cardActions && (
-        <Sheet
-          title={`카드 ${selected + 1} 관리`}
-          onClose={() => setCardActions(false)}
-        >
-          <Button
-            title="카드 순서 변경"
-            icon="arrow-up"
-            tone="secondary"
-            disabled={busy || draft.cards.length < 2}
-            onPress={() => {
-              setCardActions(false);
-              void transform((cards) => ({ cards, selected })).then((ok) => {
-                if (ok) setOrdering(true);
-              });
-            }}
+    </>
+  );
+}
+
+/** The strip of cards, the selected card's editor, and what can be done with it. */
+function CardsSection({ editor }: { editor: SetEditorState }) {
+  const { colors, s } = useUI();
+  const { draft, busy, selected } = editor;
+  const [managing, setManaging] = useState(false);
+  const [ordering, setOrdering] = useState(false);
+  const card = draft.cards[selected];
+  const isLastCard = selected === draft.cards.length - 1;
+  const addCard = () => { void editor.addCard(); };
+  const selectCard = (index: number) => { void editor.selectCard(index); };
+  return (
+    <>
+      <View style={[s.row, { justifyContent: "space-between" }]}>
+        <Text style={s.h2}>
+          나의 카드{" "}
+          <Text style={{ color: colors.primary }}>{draft.cards.length}</Text>
+        </Text>
+      </View>
+      <CardOutline cards={draft.cards} selected={selected} disabled={busy} onSelect={selectCard} onAdd={addCard} />
+      {card && (
+        <View style={[s.box, { padding: 12, gap: 10 }]}>
+          <View style={[s.row, { justifyContent: "space-between" }]}>
+            <View style={s.row}>
+              <View
+                style={{
+                  width: 6,
+                  height: 6,
+                  backgroundColor: colors.primary,
+                  borderRadius: 3,
+                }}
+              />
+              <Text style={s.label}>
+                CARD {String(selected + 1).padStart(2, "0")}
+              </Text>
+            </View>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="카드 순서 및 관리"
+              onPress={() => setManaging(true)}
+              disabled={busy}
+              style={{
+                minHeight: 44,
+                minWidth: 44,
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              <Icon name="more" color={colors.icon} />
+            </Pressable>
+          </View>
+          <CardComposer
+            ref={editor.composer}
+            key={card.id}
+            card={card}
+            onChange={editor.updateSelectedCard}
           />
+        </View>
+      )}
+      <View style={[s.row, { flexWrap: "nowrap" }]}>
+        <View style={{ flex: 1 }}>
           <Button
-            title="카드 복제"
-            icon="copy"
+            title="이전 카드"
+            icon="back"
+            tone="secondary"
+            disabled={busy || selected === 0}
+            onPress={() => selectCard(selected - 1)}
+          />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Button
+            title="다음 카드"
+            icon={isLastCard ? "plus" : "arrow"}
+            iconPosition="end"
             tone="secondary"
             disabled={busy}
-            onPress={() => {
-              setCardActions(false);
-              void transform((cards) => {
-                const copy = [...cards];
-                copy.splice(selected + 1, 0, {
-                  ...copy[selected],
-                  id: `temp-${randomUUID()}`,
-                });
-                return { cards: copy, selected: selected + 1 };
-              });
-            }}
+            onPress={() => isLastCard ? addCard() : selectCard(selected + 1)}
           />
-          <Button
-            title="이 뒤에 빈 카드 삽입"
-            icon="insert"
-            tone="secondary"
-            disabled={busy}
-            onPress={() => {
-              setCardActions(false);
-              void transform((cards) => {
-                const copy = [...cards];
-                copy.splice(selected + 1, 0, emptyCard());
-                return { cards: copy, selected: selected + 1 };
-              });
-            }}
-          />
-          <Button
-            title="카드 삭제"
-            icon="trash"
-            tone="danger"
-            disabled={busy || draft.cards.length <= 1}
-            onPress={() =>
-              showDialog(
-                "카드를 삭제할까요?",
-                "세트를 저장하면 이 카드가 삭제됩니다.",
-                [
-                  { text: "취소", style: "cancel" },
-                  {
-                    text: "삭제",
-                    style: "destructive",
-                    onPress: () => {
-                      setCardActions(false);
-                      void transform((cards) => ({
-                        cards: cards.filter((_, i) => i !== selected),
-                        selected: Math.max(0, selected - 1),
-                      }));
-                    },
-                  },
-                ],
-              )
-            }
-          />
-        </Sheet>
+        </View>
+      </View>
+      {managing && (
+        <CardActionsSheet
+          number={selected + 1}
+          cardCount={draft.cards.length}
+          busy={busy}
+          onOrder={() => {
+            // Selecting the same card takes the editor's text into the draft before the cards are listed.
+            void editor.selectCard(selected).then((ok) => { if (ok) setOrdering(true); });
+          }}
+          onDuplicate={() => { void editor.duplicateCard(); }}
+          onInsert={() => { void editor.insertCard(); }}
+          onDelete={() => { void editor.deleteCard(); }}
+          onClose={() => setManaging(false)}
+        />
       )}
       {ordering && (
         <CardOrderSheet
-          cards={draft.cards.map((c, index) => ({ ...c, id: orderKey(c, index) }))}
+          cards={editor.cardsToOrder()}
           setTitle={draft.title || "새 세트"}
           hint="세트를 저장하면 바뀐 순서가 반영돼요."
           onClose={() => setOrdering(false)}
-          onSave={async (ids) => {
-            const current = orderKey(draft.cards[selected], selected);
-            change((value) => {
-              const keyed = new Map(value.cards.map((c, index) => [orderKey(c, index), c]));
-              return { cards: ids.flatMap((id) => keyed.get(id) ?? []) };
-            });
-            setSelected(Math.max(0, ids.indexOf(current)));
-          }}
-        />
-      )}
-      {picker && (
-        <FolderPicker
-          value={draft.folderId}
-          onClose={() => setPicker(false)}
-          onSelect={(value) => {
-            change({ folderId: value });
-            setPicker(false);
-          }}
+          onSave={async (ids) => editor.reorderCards(ids)}
         />
       )}
     </>

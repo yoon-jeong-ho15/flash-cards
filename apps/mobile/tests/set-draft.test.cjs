@@ -15,7 +15,7 @@ const source = esbuild.buildSync({
   write: false,
   external: [
     'react', 'react-native', 'expo-crypto', '../platform/runtime',
-    './theme', './Typography', './kit', './CardComposer', './FolderPicker', './Icon',
+    './theme', './Typography', './kit', './CardComposer', './CardOrderSheet', './FolderPicker', './Icon',
   ],
 }).outputFiles[0].text;
 
@@ -42,6 +42,8 @@ async function fixture(t) {
   const listeners = new Set();
   let nextTimer = 0;
   let nextCard;
+  let nextUUID = 0;
+  let orderSheet;
   let composer;
   const passthrough = ({ children }) => children;
   const hidden = () => null;
@@ -79,13 +81,15 @@ async function fixture(t) {
   const mocks = {
     react: React,
     'react-native': {
-      View: passthrough, ScrollView: passthrough, Pressable: passthrough,
+      View: passthrough, ScrollView: passthrough,
+      Pressable: ({ accessibilityLabel, disabled, onPress, children }) =>
+        React.createElement('button', { 'aria-label': accessibilityLabel, disabled, onClick: onPress }, children),
       AppState: { addEventListener: (_event, listener) => {
         listeners.add(listener);
         return { remove: () => listeners.delete(listener) };
       } },
     },
-    'expo-crypto': { randomUUID: () => 'temp' },
+    'expo-crypto': { randomUUID: () => `new${++nextUUID}` },
     '../platform/runtime': {
       store,
       useStore: () => React.useSyncExternalStore(store.subscribe, store.getState, store.getState),
@@ -93,7 +97,7 @@ async function fixture(t) {
     './theme': { useUI: () => ({ colors: {}, s: {} }) },
     './Typography': { Text: passthrough },
     './kit': {
-      Button, NoticeDialog, Empty: hidden, Field: hidden, Sheet: hidden,
+      Button, NoticeDialog, Empty: hidden, Field: hidden, Sheet: passthrough,
       showDialog: (_title, _message, buttons) => alerts.push(buttons),
       showError: (error) => errors.push(error.message),
       attempt: async (action) => {
@@ -101,6 +105,7 @@ async function fixture(t) {
       },
     },
     './CardComposer': { CardComposer },
+    './CardOrderSheet': { CardOrderSheet: (props) => { orderSheet = props; return null; } },
     './FolderPicker': { FolderPicker: hidden },
     './Icon': { Icon: hidden },
   };
@@ -139,8 +144,9 @@ async function fixture(t) {
     stop,
     press: (label) => act(async () => {
       const button = [...dom.window.document.querySelectorAll('button')]
-        .find((button) => button.textContent === label);
+        .find((button) => button.getAttribute('aria-label') === label || button.textContent === label);
       assert.ok(button, label);
+      assert.equal(button.disabled, false, `${label} is enabled`);
       button.click();
       await tick();
     }),
@@ -150,6 +156,17 @@ async function fixture(t) {
       assert.ok(action, label);
       action.onPress();
       await tick();
+    }),
+    /** Answers the dialog on screen. */
+    answer: (label) => act(async () => {
+      const action = alerts.at(-1)?.find((button) => button.text === label);
+      assert.ok(action, label);
+      action.onPress?.();
+      await tick();
+    }),
+    reorder: (order) => act(async () => {
+      await orderSheet.onSave(order(orderSheet.cards.map((card) => card.id)));
+      orderSheet.onClose();
     }),
     changeCard: (term) => act(() => composer.onChange({ ...composer.card, ...item(term) })),
     editorCard: () => composer.card,
@@ -308,4 +325,102 @@ test('failed final save persists the flushed edits for recovery before closing t
   await h.mount();
   await h.press('임시 저장본 복원');
   assert.equal(h.editorCard().termRichText, '<p>keep after failure</p>');
+});
+
+/** Opens the editor on a set of cards A, B and C and reads the saved card order back. */
+async function threeCardEditor(t) {
+  const h = await fixture(t);
+  await h.store.saveSet(h.setId, { title: 'Original' }, ['A', 'B', 'C'].map((term) => item(term)));
+  await h.mount();
+  return {
+    ...h,
+    manage: async (action) => { await h.press('카드 순서 및 관리'); await h.press(action); },
+    current: () => h.editorCard().termRichText.replace(/<[^>]+>/g, ''),
+    savedTerms: async () => {
+      await h.press('세트 저장');
+      assert.deepEqual(h.errors, []);
+      return [...h.store.getState().cards].sort((a, b) => a.order - b.order)
+        .map((card) => card.termRichText.replace(/<[^>]+>/g, ''));
+    },
+  };
+}
+
+test('moving between cards keeps the edit still held by the editor', async (t) => {
+  const h = await threeCardEditor(t);
+  h.flushWith('A edited');
+  await h.press('다음 카드');
+  assert.equal(h.current(), 'B');
+  h.flushWith('B');
+  await h.press('카드 3, C');
+  assert.equal(h.current(), 'C');
+  h.flushWith('C');
+  await h.press('이전 카드');
+  assert.equal(h.current(), 'B');
+  h.flushWith('B');
+  assert.deepEqual(await h.savedTerms(), ['A edited', 'B', 'C']);
+});
+
+test('the next button adds a card after the last one', async (t) => {
+  const h = await threeCardEditor(t);
+  await h.press('카드 3, C');
+  await h.press('다음 카드');
+  assert.equal(h.current(), '');
+  h.changeCard('D');
+  assert.deepEqual(await h.savedTerms(), ['A', 'B', 'C', 'D']);
+});
+
+test('a card is added at the end, inserted after the current one, or copied', async (t) => {
+  const h = await threeCardEditor(t);
+  await h.press('카드 추가');
+  h.changeCard('end');
+  await h.press('카드 1, A');
+  await h.manage('이 뒤에 빈 카드 삽입');
+  h.changeCard('inserted');
+  await h.press('카드 3, B');
+  await h.manage('카드 복제');
+  assert.equal(h.current(), 'B');
+  h.changeCard('B copy');
+  assert.deepEqual(await h.savedTerms(), ['A', 'inserted', 'B', 'B copy', 'C', 'end']);
+});
+
+test('deleting a card asks first and selects the one before it', async (t) => {
+  const h = await threeCardEditor(t);
+  await h.press('카드 2, B');
+  await h.manage('카드 삭제');
+  assert.equal(h.current(), 'B');
+  await h.answer('삭제');
+  assert.equal(h.current(), 'A');
+  assert.deepEqual(await h.savedTerms(), ['A', 'C']);
+});
+
+test('reordering keeps the same card selected', async (t) => {
+  const h = await threeCardEditor(t);
+  await h.press('카드 2, B');
+  await h.manage('카드 순서 변경');
+  await h.reorder(([a, b, c]) => [c, a, b]);
+  assert.equal(h.current(), 'B');
+  assert.deepEqual(await h.savedTerms(), ['C', 'A', 'B']);
+});
+
+test('a set changed elsewhere is not overwritten unless asked', async (t) => {
+  const h = await threeCardEditor(t);
+  h.changeCard('mine');
+  const [first] = h.store.getState().cards;
+  await act(() => h.store.updateCard(first.id, item('theirs')));
+  await h.press('세트 저장');
+  assert.equal(h.store.getState().cards.find((card) => card.id === first.id).termRichText, '<p>theirs</p>');
+  await h.press('변경 덮어쓰기');
+  await h.answer('저장');
+  assert.equal(h.store.getState().cards.find((card) => card.id === first.id).termRichText, '<p>mine</p>');
+});
+
+test('reloading a set changed elsewhere replaces the edits and allows saving again', async (t) => {
+  const h = await threeCardEditor(t);
+  h.changeCard('mine');
+  const [first] = h.store.getState().cards;
+  await act(() => h.store.updateCard(first.id, item('theirs')));
+  await h.press('최신 원본 다시 불러오기');
+  await h.answer('불러오기');
+  assert.equal(h.current(), 'theirs');
+  assert.deepEqual(await h.savedTerms(), ['theirs', 'B', 'C']);
 });
