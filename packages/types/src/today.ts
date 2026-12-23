@@ -1,6 +1,7 @@
 import { localDay } from './day.ts';
 import { effectiveMemory, recallProbability } from './memory.ts';
 import type { Card, CardMemory, CardSet, Folder } from './models.ts';
+import { QUIZ_MODE_LABEL } from './quiz.ts';
 
 // ---- daily amounts (a folder's settings) ----
 
@@ -60,8 +61,8 @@ export type TodayBundleKind = 'choice' | 'list' | 'new' | 'more-review' | 'more-
 export type MoreKind = 'more-review' | 'more-new';
 
 export const TODAY_BUNDLE_LABEL: Record<TodayBundleKind, string> = {
-  choice: '4지선다 복습',
-  list: '리스트 고르기 복습',
+  choice: `${QUIZ_MODE_LABEL.choice} 복습`,
+  list: `${QUIZ_MODE_LABEL.list} 복습`,
   new: '오늘의 새 카드',
   'more-review': '추가 복습',
   'more-new': '추가 새 카드',

@@ -22,7 +22,7 @@ interface TodaySessionProps {
 }
 
 /**
- * Runs one of a folder's bundles of today on the existing quiz screens: 리스트 고르기 for `list`, 4지선다 for the others.
+ * Runs one of a folder's bundles of today on the existing quiz screens: 항목 모두 고르기 for `list`, 4지선다 for the others.
  * The day and card ids are fixed when the screen opens, so a session finished after midnight never marks
  * the new day's bundle done.
  */

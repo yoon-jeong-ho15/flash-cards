@@ -128,10 +128,6 @@ export function useStudyRounds({
     setStored((previous) => ({ ...previous, finished: false }));
   }, []);
 
-  const openFinishModal = useCallback(() => {
-    setStored((previous) => ({ ...previous, finished: true }));
-  }, []);
-
   return {
     sessionCards,
     currentIndex,
@@ -153,6 +149,5 @@ export function useStudyRounds({
     handleRestartAgain,
     handleRestartAll,
     closeFinishModal,
-    openFinishModal,
   };
 }

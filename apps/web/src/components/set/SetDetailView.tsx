@@ -1,6 +1,7 @@
 import { CollectionLayoutToggle } from '../common/CollectionLayoutToggle';
 import { useCollectionLayout } from '../../hooks/useCollectionLayout';
 import {
+  QUIZ_MODE_LABEL,
   RECALL_FILTER_OPTIONS,
   canStudyNotRememberedOnly,
   cardMatchesRecall,
@@ -35,7 +36,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { coverColor } from '@/lib/learning';
+import { coverColor } from '@/lib/cover';
 import type { QuizMode } from '../../types';
 import { useScreenNow } from '../../hooks/useScreenNow';
 
@@ -120,7 +121,7 @@ export const SetDetailView: React.FC<SetDetailViewProps> = ({
   const start = () => setChoosingOrder(true);
   const startLabel = setCards.length ? `${studyCount}장 학습 시작` : '학습 시작';
   const canQuiz = quizModes.choice || quizModes.list;
-  const quizTitle = canQuiz ? '4지선다 또는 항목 모두 고르기 테스트' : '테스트를 만들 카드가 부족해요';
+  const quizTitle = canQuiz ? `${QUIZ_MODE_LABEL.choice} 또는 ${QUIZ_MODE_LABEL.list} 테스트` : '테스트를 만들 카드가 부족해요';
   return (
     <div className="page-container flex flex-col gap-3 pb-0">
       <section

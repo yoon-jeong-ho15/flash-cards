@@ -1,4 +1,4 @@
-import { coverColor, coverGlyph } from '@/lib/learning';
+import { coverColor, coverGlyph } from '@/lib/cover';
 import { cn } from '@/lib/utils';
 import { Folder, Layers } from 'lucide-react';
 

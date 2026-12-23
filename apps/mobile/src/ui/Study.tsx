@@ -40,7 +40,7 @@ export function Study({
   const source = folderId !== undefined ? folders.find((f) => f.id === folderId) : cardSet;
   const backLabel = folderId !== undefined ? "폴더로 돌아가기" : "세트로 돌아가기";
   const acrossSets = folderId !== undefined;
-  const own = useMemo(
+  const sourceCards = useMemo(
     () =>
       folderId !== undefined
         ? shuffle
@@ -56,7 +56,7 @@ export function Study({
   );
   const [session, setSession] = useState(() =>
     startSession(
-      own,
+      sourceCards,
       shuffle,
       folderId === undefined && Boolean(notRememberedOnly),
     ),
@@ -84,13 +84,13 @@ export function Study({
       void store.setPreferences({ lastStudiedSetId: setId }).catch(showError);
   }, [setId]);
   useEffect(() => {
-    setSession((previous) => reconcileSession(previous, own));
-  }, [own]);
-  const current = own.find((c) => c.id === session.ids[session.index]);
+    setSession((previous) => reconcileSession(previous, sourceCards));
+  }, [sourceCards]);
+  const current = sourceCards.find((c) => c.id === session.ids[session.index]);
   const currentSet = sets.find((d) => d.id === current?.setId);
-  const againCards = own.filter((c) => session.again.includes(c.id));
+  const againCards = sourceCards.filter((c) => session.again.includes(c.id));
   const againCount = againCards.length;
-  const recall = recallTally(own, Date.now());
+  const recall = recallTally(sourceCards, Date.now());
   const rated = recall.average !== undefined;
   const averagePercent = rated ? Math.min(100, Math.max(0, Math.round(recall.average!))) : 0;
   const recallColor = tallyColors(colors, recall).color;
@@ -105,7 +105,7 @@ export function Study({
         buttons={[{ text: "학습 나가기", onPress: onExit }]}
       />
     );
-  if (!own.length)
+  if (!sourceCards.length)
     return (
       <NoticeDialog
         title="학습할 카드가 없어요"
@@ -202,7 +202,7 @@ export function Study({
             title="전체 카드 다시 학습"
             icon="rotate"
             tone="secondary"
-            disabled={!own.length}
+            disabled={!sourceCards.length}
             onPress={() => restart(false)}
           />
           {Boolean(current) && (

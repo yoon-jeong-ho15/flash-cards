@@ -3,7 +3,7 @@ import { Text } from './Typography';
 import * as Haptics from 'expo-haptics';
 import React, { useState } from "react";
 import { Pressable, StyleSheet, View } from 'react-native';
-import { isListAnswerCorrect, listAnswerCount, type TodaySource } from "@flashcards/types";
+import { QUIZ_MODE_LABEL, isListAnswerCorrect, listAnswerCount, type TodaySource } from "@flashcards/types";
 import { isListQuestionOutdated, listQuiz, plainText } from "@flashcards/shared";
 import { Button } from "./kit";
 import { Icon } from "./Icon";
@@ -66,7 +66,7 @@ export function ListQuiz({
     <QuizScreen
       source={source}
       quiz={quiz}
-      mode="항목 모두 고르기"
+      mode={QUIZ_MODE_LABEL.list}
       requirement="뒷면에 항목을 한 줄씩 적은 카드가 여러 장 있어야 테스트를 만들 수 있어요."
       summary={wrong.length ? `${questions.length}문제 중 ${correctCount}문제의 항목을 모두 골랐어요.` : "모든 문제의 항목을 빠짐없이 골랐어요."}
       onDontKnow={giveUp}

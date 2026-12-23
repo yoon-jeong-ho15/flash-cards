@@ -25,7 +25,6 @@ export function SetLibrary({
 }: {
   nav: Navigation;
   folderId?: string;
-  onFolders?: () => void;
 }) {
   const { colors, s } = useUI();
   const styles = useThemedStyles(createStyles);

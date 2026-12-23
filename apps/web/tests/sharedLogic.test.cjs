@@ -35,7 +35,7 @@ test('today blocks count what is left and name each quiz', () => {
   assert.deepEqual([review.title, review.total, review.left, review.done, review.status], ['오늘의 복습', 3, 1, false, '3장 중 2장을 풀었어요']);
   assert.deepEqual(review.bundles, [
     { kind: 'choice', done: false, label: '4지선다 1장', action: '이어서 하기' },
-    { kind: 'list', done: true, label: '리스트 고르기 1장', action: '다시 하기' },
+    { kind: 'list', done: true, label: '항목 모두 고르기 1장', action: '다시 하기' },
   ]);
   assert.equal(review.more, undefined);
   assert.deepEqual([fresh.title, fresh.status, fresh.bundles[0].action], ['오늘의 새 카드', '아직 시작하지 않았어요', '시작']);

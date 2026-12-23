@@ -9,6 +9,6 @@ export * from './memory.ts';
 export * from './recall.ts';
 export * from './day.ts';
 export * from './today.ts';
-export * from './todayRows.ts';
+export * from './todayBlocks.ts';
 export * from './shuffle.ts';
 export * from './study.ts';
