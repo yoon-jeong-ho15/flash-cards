@@ -2,6 +2,8 @@ import { shuffled } from './shuffle.ts';
 
 /** 'choice': pick the front from its back among four. 'list': see the front, pick every '-' item of its back. */
 export type QuizMode = 'choice' | 'list';
+/** The name of each kind of quiz wherever it is offered. */
+export const QUIZ_MODE_LABEL: Record<QuizMode, string> = { choice: '4지선다', list: '항목 모두 고르기' };
 
 /** What the learner answered: the choice was right or wrong, or how many of a list's items were picked. */
 export type QuizAnswer =

@@ -5,13 +5,13 @@ import { useCollectionGrid } from './useCollectionGrid';
 import { useUI } from './theme';
 import { Text } from './Typography';
 import React, { useMemo, useState } from "react";
-import { FlatList, Pressable, ScrollView, View } from 'react-native';
+import { FlatList, Pressable, View } from 'react-native';
 import { folderCards, sortSets, tallyOf } from "../core/content";
 import { availableQuizModes } from "@flashcards/shared";
+import { QUIZ_MODE_LABEL } from "@flashcards/types";
 import { useSetTallies } from "./useSetTallies";
 import { useStore } from "../platform/runtime";
 import { Button, Empty, NoticeDialog } from "./kit";
-import { Icon } from "./Icon";
 import type { Navigation } from "./navigation";
 import { useScreenNow } from "./useScreenNow";
 
@@ -84,14 +84,14 @@ export function StudyFolder({
                 }
               />
               <Button
-                title="폴더 전체 4지선다"
+                title={`폴더 전체 ${QUIZ_MODE_LABEL.choice}`}
                 icon="listChecks"
                 tone="secondary"
                 disabled={!quizModes.choice}
                 onPress={() => nav.go({ type: "folder-quiz", folderId, mode: "choice" })}
               />
               <Button
-                title="폴더 전체 항목 모두 고르기"
+                title={`폴더 전체 ${QUIZ_MODE_LABEL.list}`}
                 icon="listTodo"
                 tone="secondary"
                 disabled={!quizModes.list}
@@ -141,91 +141,6 @@ export function StudyFolder({
           }}
         />
       )}
-    </>
-  );
-}
-
-export function SetStudyOptions({
-  setId,
-  nav,
-}: {
-  setId: string;
-  nav: Navigation;
-}) {
-  const { colors, s } = useUI();
-  const { sets, cards } = useStore();
-  const [shuffle, setShuffle] = useState(false);
-  const cardSet = sets.find((item) => item.id === setId);
-  const count = cards.filter((card) => card.setId === setId).length;
-  if (!cardSet)
-    return (
-      <NoticeDialog
-        title="세트를 찾을 수 없어요"
-        buttons={[{ text: "돌아가기", onPress: nav.back }]}
-      />
-    );
-  return (
-    <>
-      <ScrollView
-        contentContainerStyle={s.page}
-        showsVerticalScrollIndicator={false}
-      >
-        <View style={[s.row, { flexWrap: "nowrap", gap: 12 }]}>
-          <CollectionIcon kind="set" size={40} />
-          <View style={{ flex: 1, gap: 4 }}>
-            <Text style={s.title}>{cardSet.title}</Text>
-            <Text style={s.muted}>전체 카드 {count}장</Text>
-          </View>
-        </View>
-        <View style={{ gap: 12 }}>
-          <Text style={s.h2}>학습 순서</Text>
-          {(
-            [
-              [false, "layers", "정방향 학습"],
-              [true, "shuffle", "순서 섞어 학습"],
-            ] as const
-          ).map(([value, icon, title]) => (
-            <Pressable
-              key={title}
-              accessibilityRole="radio"
-              accessibilityLabel={title}
-              accessibilityState={{ checked: shuffle === value }}
-              onPress={() => setShuffle(value)}
-              style={[
-                s.box,
-                {
-                  borderColor:
-                    shuffle === value ? colors.primary : colors.border,
-                  backgroundColor:
-                    shuffle === value ? colors.pale : colors.card,
-                },
-              ]}
-            >
-              <View style={[s.row, { flexWrap: "nowrap", gap: 12 }]}>
-                <Icon name={icon} size={22} />
-                <Text style={[s.h2, { flex: 1 }]}>{title}</Text>
-                {shuffle === value && <Icon name="check" />}
-              </View>
-            </Pressable>
-          ))}
-        </View>
-        {!count && (
-          <Empty
-            title="학습할 카드가 없어요"
-            detail="라이브러리에서 이 세트에 카드를 추가해 주세요."
-          />
-        )}
-      </ScrollView>
-      <View style={s.dock}>
-        <Button
-          title="학습 시작하기"
-          icon="play"
-          disabled={!count}
-          onPress={() =>
-            nav.go({ type: "study", setId, shuffle, notRememberedOnly: false })
-          }
-        />
-      </View>
     </>
   );
 }

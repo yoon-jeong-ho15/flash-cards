@@ -23,7 +23,6 @@ export function FolderLibrary({
 }: {
   nav: Navigation;
   onNewFolder: () => void;
-  onSets?: () => void;
 }) {
   const { colors, s } = useUI();
   const { preferences } = useStore();

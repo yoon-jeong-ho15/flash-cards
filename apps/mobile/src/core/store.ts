@@ -1,13 +1,10 @@
-import {
-  decideMissingCardSync, effectiveMemory, gradeOf, hasProgress, PROGRESS_FIELDS, reviewMemory, sameProgress,
-  shouldPromoteCardToLearnedOnly, upgradeStoredCard, type QuizAnswer, type RecordSyncWrites,
-} from '@flashcards/types';
-import { accountKey, emptySnapshot, type Card, type CardInput, type Data, type SetInput, type Draft, type Folder, type Kind,
-  type Operation, type Preferences, type Snapshot, type State, type Storage, type Transport, type UserProfile } from './types';
+import { effectiveMemory, gradeOf, reviewMemory, upgradeStoredCard, type QuizAnswer, type SyncWriteResult } from '@flashcards/types';
+import { accountKey, emptySnapshot, type Card, type CardInput, type Data, type SetInput, type Draft, type Folder,
+  type ImageUpload, type Preferences, type Snapshot, type State, type Storage, type Transport, type UserProfile } from './types';
 import { mergeCardImage, mapSources } from './imageSync';
 import { hasContent } from './content';
+import { applyWriteResults, enqueueChanges, isProgressField, kinds, markCreationsAttempted, omitDeferredDeletes } from './syncQueue';
 
-const kinds: Kind[] = ['folders', 'sets', 'cards'];
 const conflictMessage = '다른 탭 또는 기기에서 저장한 카드가 반영되었습니다. 충돌한 편집은 이 기기에 보관했습니다.';
 const deleteRetryInterval = 5_000;
 const maxDeleteRetryInterval = 300_000;
@@ -23,7 +20,6 @@ const withSetId = (card: Card & { deckId?: string }): Card => {
   const { deckId, ...rest } = card;
   return { ...rest, setId: rest.setId ?? deckId ?? '' };
 };
-const isProgressField = (key: string) => (PROGRESS_FIELDS as readonly string[]).includes(key);
 const readStoredCard = (stored: Card & { deckId?: string }): Card => upgradeStoredCard(withSetId(stored));
 /** Reads a stored snapshot, upgrading data saved before decks were renamed to sets. */
 export function parseSnapshot(raw: string): Snapshot {
@@ -48,6 +44,18 @@ export function parseSnapshot(raw: string): Snapshot {
   } as Snapshot;
   if (!kinds.every(k => Array.isArray(snapshot[k])) || !snapshot.outbox || !Number.isFinite(snapshot.revision)) throw new Error(unreadable);
   return snapshot;
+}
+
+/** One pass of `sync`, for the account it started with. */
+interface SyncRun {
+  uid: string;
+  /** False once the account changed; the pass then stops without touching the new account. */
+  active: () => boolean;
+  /** Deletes of an absent, possibly created document: later syncs retry them without blocking this one. */
+  deferredDeletes: Map<string, number>;
+  hadConflict: boolean;
+  didSync: boolean;
+  pulling: boolean;
 }
 
 /** Serialized durable mutations. No UI or network write is acknowledged before local persistence. */
@@ -102,47 +110,7 @@ export class FlashcardStore {
       if (!before.ready || session !== before.session) throw new Error('계정이 변경되었습니다. 다시 시도해 주세요.');
       const { data, result } = change(before);
       const revision = before.revision + 1;
-      const outbox = { ...before.outbox };
-      for (const kind of kinds) {
-        if (data[kind] === before[kind]) continue;
-        const old = new Map<string, unknown>(before[kind].map(item => [item.id, item]));
-        const ids = new Set(data[kind].map(item => item.id));
-        for (const item of data[kind]) {
-          const previous = old.get(item.id);
-          if (previous === item) continue;
-          const key = `${kind}:${item.id}`;
-          const queued = outbox[key];
-          const operation: Operation = { kind, id: item.id, revision, deleted: false,
-            writeState: queued ? queued.writeState : previous ? 'existing' : 'unsent' };
-          if (kind === 'cards') {
-            if (previous) {
-              const oldCard = previous as Card;
-              const card = item as Card;
-              const sameContent = (Object.keys({ ...oldCard, ...card }) as (keyof Card)[])
-                .every(key => isProgressField(key) || Object.is(oldCard[key], card[key]));
-              if (sameContent && sameProgress(oldCard, card) && cardChange !== 'progress') continue;
-              if (sameContent && (!queued || queued.learnedOnly)) operation.learnedOnly = true;
-              else if (sameContent && queued) operation.contentRevision = queued.contentRevision ?? queued.revision;
-              else operation.contentRevision = revision;
-              if (queued?.progressChanged || cardChange === 'progress' || !sameProgress(oldCard, card)) {
-                operation.progressChanged = true;
-              }
-            } else {
-              operation.contentRevision = revision;
-              if (queued?.progressChanged || hasProgress(item as Card)) operation.progressChanged = true;
-            }
-          }
-          outbox[key] = operation;
-        }
-        for (const id of old.keys()) {
-          if (ids.has(id)) continue;
-          const key = `${kind}:${id}`;
-          const queued = outbox[key];
-          if (queued?.writeState === 'unsent') delete outbox[key];
-          else outbox[key] = { kind, id, revision, deleted: true,
-            writeState: queued && queued.writeState !== 'existing' ? 'attempted' : 'existing' };
-        }
-      }
+      const outbox = enqueueChanges(before, data, revision, cardChange);
       const next: Snapshot = { folders: data.folders, sets: data.sets, cards: data.cards,
         imageCache: before.imageCache, cardConflicts: before.cardConflicts, revision, outbox, preferences: before.preferences };
       try { await this.persist(next, before.user?.uid); }
@@ -284,217 +252,150 @@ export class FlashcardStore {
     const { session, user } = this.state;
     const uid = user!.uid;
     const active = () => session === this.state.session && uid === this.state.user?.uid;
-    // Retry an absent, possibly created document on later syncs without blocking this one.
-    const deferredDeletes = new Map<string, number>();
-    const isDeferred = ([key, operation]: [string, Operation]) => deferredDeletes.get(key) === operation.revision;
-    this.running = Promise.resolve().then(async () => {
-      let didSync = false;
-      let hadConflict = false;
-      let pulling = false;
-      try {
-        // A previous timeout may still be recording its confirmed revisions.
-        await this.transport.waitForWrites?.();
-        while (active() && this.canSync()) {
-          const snapshot = snapshotOf(this.state);
-          let sent = deferredDeletes.size ? { ...snapshot,
-            outbox: Object.fromEntries(Object.entries(snapshot.outbox).filter(entry => !isDeferred(entry))),
-          } : snapshot;
-          const pending = Object.keys(sent.outbox).length > 0;
-          if (!pending && !this.pullRequested) break;
-          if (this.state.status !== 'syncing') this.publish({ status: 'syncing', error: null });
-          if (pending) {
-            if (Object.values(sent.outbox).some(operation => operation.writeState === 'unsent')) {
-              const prepared = await this.serial(async () => {
-                if (!active() || !this.canSync() || snapshot.revision !== this.state.revision) return null;
-                const latest = snapshotOf(this.state);
-                const outbox = { ...latest.outbox };
-                const sending = { ...sent.outbox };
-                for (const [key, operation] of Object.entries(sent.outbox)) {
-                  if (operation.writeState === 'unsent') {
-                    sending[key] = outbox[key] = { ...operation, writeState: 'attempted' };
-                  }
-                }
-                await this.persist({ ...latest, outbox }, uid);
-                if (active()) this.publish({ outbox });
-                return { ...sent, outbox: sending };
-              });
-              if (!prepared || !active()) continue;
-              sent = prepared;
-            }
-            let recorded = false;
-            const record: RecordSyncWrites = results => this.serial(async () => {
-              recorded = true;
-              const raw = await this.storage.getItem(accountKey(uid));
-              const next: Snapshot = raw
-                ? parseSnapshot(raw)
-                : (this.state.ready && this.state.user?.uid === uid ? snapshotOf(this.state) : emptySnapshot());
-              const outbox = { ...next.outbox };
-              let cards = next.cards;
-              const baseConflicts = next.cardConflicts || {};
-              let cardConflicts = baseConflicts;
-              for (const result of results) {
-                const { key, outcome } = result;
-                const operation = sent.outbox[key];
-                const current = outbox[key];
-                if (!operation || !current) continue;
-                if (outcome === 'not-sent') {
-                  if (snapshot.outbox[key]?.writeState === 'unsent' && current.writeState === 'attempted') {
-                    if (current.deleted) delete outbox[key];
-                    else outbox[key] = { ...current, writeState: 'unsent' };
-                  }
-                  continue;
-                }
-                if (outcome === 'missing' && operation.deleted && operation.writeState !== 'existing') {
-                  deferredDeletes.set(key, operation.revision);
-                  continue;
-                }
-                if (operation.kind === 'cards' && !operation.deleted && !current.deleted) {
-                  const card = cards.find(card => card.id === operation.id);
-                  const base = sent.cards.find(card => card.id === operation.id)?.contentVersion;
-                  if (card?.contentVersion !== base &&
-                      (outcome === 'conflict' || outcome === 'missing' ||
-                        (outcome === 'written' && result.contentVersion))) continue;
-                  if (outcome === 'conflict') {
-                    if (current.revision !== operation.revision || !card) continue;
-                    cardConflicts = { ...cardConflicts, [card.id]: card };
-                    cards = cards.map(item => item === card ? result.serverCard : item);
-                  }
-                  if (outcome === 'written' && result.contentVersion) {
-                    cards = cards.map(item => item === card ? { ...item, contentVersion: result.contentVersion } : item);
-                  }
-                }
-                if (outcome === 'missing' && !operation.deleted && !current.deleted && operation.kind === 'cards') {
-                  if (
-                    decideMissingCardSync({
-                      sameRevision: current.revision === operation.revision,
-                      currentLearnedOnly: Boolean(current.learnedOnly),
-                    }) === 'remove'
-                  ) {
-                    cards = cards.filter(card => card.id !== operation.id);
-                  } else {
-                    const id = `card-${this.uuid()}`;
-                    const original = cards.find(card => card.id === operation.id);
-                    cards = cards.map(card => card.id === operation.id ? { ...card, id, contentVersion: undefined } : card);
-                    // The copy is a new document: it carries the local score, and has none to clear.
-                    const { progressChanged: _cleared, ...edit } = current;
-                    outbox[`cards:${id}`] = { ...edit, id, contentRevision: current.revision, writeState: 'unsent',
-                      ...(original && hasProgress(original) ? { progressChanged: true as const } : {}) };
-                  }
-                  delete outbox[key];
-                } else if (current.revision === operation.revision) delete outbox[key];
-                else if (
-                  outcome === 'written' &&
-                  operation.kind === 'cards' &&
-                  !operation.deleted &&
-                  !current.deleted &&
-                  shouldPromoteCardToLearnedOnly({
-                    sameRevision: false,
-                    sentLearnedOnly: Boolean(operation.learnedOnly),
-                    currentLearnedOnly: Boolean(current.learnedOnly),
-                    sentRevision: operation.revision,
-                    sentContentRevision: operation.contentRevision,
-                    currentRevision: current.revision,
-                    currentContentRevision: current.contentRevision,
-                  })
-                ) {
-                  const { contentRevision: _cleared, ...rest } = current;
-                  outbox[key] = { ...rest, learnedOnly: true,
-                    ...(current.writeState === 'attempted' ? { writeState: 'existing' as const } : {}) };
-                } else if (current.writeState === 'attempted' && !operation.deleted) {
-                  outbox[key] = { ...current, writeState: 'existing' };
-                }
-                const queued = outbox[key];
-                if (outcome === 'written' && queued?.progressChanged && (operation.progressChanged || operation.learnedOnly)) {
-                  // The confirmed write carried the score. Unless it changed since, the server has it.
-                  const card = cards.find(item => item.id === operation.id);
-                  const sentCard = sent.cards.find(item => item.id === operation.id);
-                  if (card && sentCard && sameProgress(card, sentCard)) {
-                    const { progressChanged: _sent, ...rest } = queued;
-                    outbox[key] = rest;
-                  }
-                }
-              }
-              await this.persist({ ...next, cards, outbox, cardConflicts }, uid);
-              if (active()) hadConflict ||= cardConflicts !== baseConflicts;
-              if (this.state.ready && this.state.user?.uid === uid) {
-                this.publish({ cards, outbox, cardConflicts,
-                  ...(active() && hadConflict && this.state.status === 'error' && { error: conflictMessage }) });
-              }
-            });
-            const missing = await this.transport.push(uid, sent, active, image => this.serial(async () => {
-              if (!active() || !this.state.ready) throw new Error('계정이 변경되었습니다.');
-              const next = snapshotOf(this.state);
-              const source = sent.cards.find(card => card.id === image.cardId);
-              // Restrict replacement to fields present in the sent card. Merge into latest values.
-              const cards = next.cards.map(card => {
-                if (card.id !== image.cardId || !source) return card;
-                return mergeCardImage(card, source, image.original, image.url);
-              });
-              const imageCache = { ...next.imageCache, [image.url]: image.original };
-              await this.persist({ ...next, cards, imageCache }, uid);
-              if (active()) this.publish({ cards, imageCache });
-            }), record);
-            if (!recorded) {
-              const absent = new Set(missing ?? []);
-              await record(Object.keys(sent.outbox).map(key => ({ key, outcome: absent.has(key) ? 'missing' : 'written' })));
-            }
-            if (!active()) break;
-            didSync = true;
-            continue;
-          }
-          this.pullRequested = false;
-          pulling = true;
-          const cloud = await this.transport.pull(uid);
-          await this.serial(async () => {
-            if (!active()) return;
-            if (deferredDeletes.size) {
-              for (const kind of kinds) {
-                for (const item of cloud[kind]) deferredDeletes.delete(`${kind}:${item.id}`);
-              }
-            }
-            if (!this.canSync() || this.state.revision !== sent.revision ||
-                Object.entries(this.state.outbox).some(entry => !isDeferred(entry))) {
-              this.pullRequested = true;
-              return;
-            }
-            const next = { ...snapshotOf(this.state), ...cloud };
-            await this.persist(next, uid);
-            if (active()) {
-              this.publish(cloud);
-              didSync = true;
-            }
-          });
-          pulling = false;
-        }
-        if (active()) {
-          if (!this.canSync()) this.publish({ status: 'offline' });
-          else if (hadConflict) this.publish({ status: 'error', error: conflictMessage });
-          else if (deferredDeletes.size) this.publish({ status: 'pending' });
-          else if (didSync) this.publish({ status: 'synced', lastSyncedAt: Date.now() });
-        }
-      } catch (error) {
-        if (active()) {
-          this.pullRequested ||= pulling;
-          this.publish({ status: this.state.online ? 'error' : 'offline', error: message(error) });
-        }
-      }
-    }).finally(() => {
+    const run: SyncRun = { uid, active, deferredDeletes: new Map(), hadConflict: false, didSync: false, pulling: false };
+    this.running = Promise.resolve().then(() => this.runSync(run)).finally(() => {
       this.running = null;
-      if (!active()) {
-        this.deleteRetryDelay = deleteRetryInterval;
-        if (this.canSync()) void this.sync();
-      } else if (this.canSync() && this.state.status !== 'error') {
-        if (this.pullRequested || Object.entries(this.state.outbox).some(entry => !isDeferred(entry))) {
-          void this.sync(false);
-        } else if (deferredDeletes.size) {
-          // After bounded retries, keep the delete durable for the next normal sync.
-          if (this.deleteRetryDelay <= maxDeleteRetryInterval) {
-            this.deleteRetry = setTimeout(() => { if (active()) void this.sync(false); }, this.deleteRetryDelay);
-            this.deleteRetryDelay *= 2;
-          }
-        } else this.deleteRetryDelay = deleteRetryInterval;
-      }
+      this.scheduleNextSync(run);
     });
     return this.running;
   };
+
+  /** Sends the queue until it is empty, then reads the cloud if asked to. */
+  private async runSync(run: SyncRun) {
+    try {
+      // A previous timeout may still be recording its confirmed revisions.
+      await this.transport.waitForWrites?.();
+      while (run.active() && this.canSync()) {
+        const snapshot = snapshotOf(this.state);
+        const outbox = omitDeferredDeletes(snapshot.outbox, run.deferredDeletes);
+        const pending = Object.keys(outbox).length > 0;
+        if (!pending && !this.pullRequested) break;
+        if (this.state.status !== 'syncing') this.publish({ status: 'syncing', error: null });
+        if (pending) await this.pushChanges(run, { ...snapshot, outbox });
+        else await this.pullCloud(run, snapshot.revision);
+      }
+      if (run.active()) this.publishSyncOutcome(run);
+    } catch (error) {
+      if (run.active()) {
+        this.pullRequested ||= run.pulling;
+        this.publish({ status: this.state.online ? 'error' : 'offline', error: message(error) });
+      }
+    }
+  }
+
+  private publishSyncOutcome({ hadConflict, deferredDeletes, didSync }: SyncRun) {
+    if (!this.canSync()) this.publish({ status: 'offline' });
+    else if (hadConflict) this.publish({ status: 'error', error: conflictMessage });
+    else if (deferredDeletes.size) this.publish({ status: 'pending' });
+    else if (didSync) this.publish({ status: 'synced', lastSyncedAt: Date.now() });
+  }
+
+  private scheduleNextSync({ active, deferredDeletes }: SyncRun) {
+    if (!active()) {
+      this.deleteRetryDelay = deleteRetryInterval;
+      if (this.canSync()) void this.sync();
+      return;
+    }
+    if (!this.canSync() || this.state.status === 'error') return;
+    if (this.pullRequested || Object.keys(omitDeferredDeletes(this.state.outbox, deferredDeletes)).length) {
+      void this.sync(false);
+    } else if (!deferredDeletes.size) {
+      this.deleteRetryDelay = deleteRetryInterval;
+    } else if (this.deleteRetryDelay <= maxDeleteRetryInterval) {
+      // After bounded retries, keep the delete durable for the next normal sync.
+      this.deleteRetry = setTimeout(() => { if (active()) void this.sync(false); }, this.deleteRetryDelay);
+      this.deleteRetryDelay *= 2;
+    }
+  }
+
+  private async pushChanges(run: SyncRun, queued: Snapshot) {
+    const firstSends = new Set(Object.keys(queued.outbox).filter(key => queued.outbox[key].writeState === 'unsent'));
+    if (firstSends.size && !await this.storeAttempts(run, queued)) return;
+    if (!run.active()) return;
+    const sent: Snapshot = { ...queued, outbox: markCreationsAttempted(queued.outbox) };
+    let recorded = false;
+    const record = (results: SyncWriteResult[]) => {
+      recorded = true;
+      return this.recordResults(run, sent, firstSends, results);
+    };
+    const missing = await this.transport.push(run.uid, sent, run.active, image => this.storeUploadedImage(run, sent, image), record);
+    if (!recorded) {
+      const absent = new Set(missing ?? []);
+      await record(Object.keys(sent.outbox).map(key => ({ key, outcome: absent.has(key) ? 'missing' : 'written' })));
+    }
+    if (run.active()) run.didSync = true;
+  }
+
+  /** Stores that the queued creations are about to be sent. False when the queue changed first and must be read again. */
+  private storeAttempts({ uid, active }: SyncRun, queued: Snapshot): Promise<boolean> {
+    return this.serial(async () => {
+      if (!active() || !this.canSync() || queued.revision !== this.state.revision) return false;
+      const latest = snapshotOf(this.state);
+      // The revision is unchanged, so every creation in the outbox is one of `queued`.
+      const outbox = markCreationsAttempted(latest.outbox);
+      await this.persist({ ...latest, outbox }, uid);
+      if (active()) this.publish({ outbox });
+      return true;
+    });
+  }
+
+  /** Applies write results to the account they belong to, also after the user switched to another one. */
+  private recordResults(run: SyncRun, sent: Snapshot, firstSends: ReadonlySet<string>, results: SyncWriteResult[]): Promise<void> {
+    const { uid, active } = run;
+    const isCurrentAccount = () => this.state.ready && this.state.user?.uid === uid;
+    return this.serial(async () => {
+      const raw = await this.storage.getItem(accountKey(uid));
+      const latest = raw ? parseSnapshot(raw) : isCurrentAccount() ? snapshotOf(this.state) : emptySnapshot();
+      const { cards, outbox, cardConflicts, hadConflict, deferredDeletes } =
+        applyWriteResults(latest, sent, results, { firstSends, newCardId: () => `card-${this.uuid()}` });
+      for (const [key, revision] of deferredDeletes) run.deferredDeletes.set(key, revision);
+      await this.persist({ ...latest, cards, outbox, cardConflicts }, uid);
+      if (active()) run.hadConflict ||= hadConflict;
+      if (isCurrentAccount()) {
+        this.publish({ cards, outbox, cardConflicts,
+          ...(active() && run.hadConflict && this.state.status === 'error' && { error: conflictMessage }) });
+      }
+    });
+  }
+
+  private storeUploadedImage({ uid, active }: SyncRun, sent: Snapshot, image: ImageUpload): Promise<void> {
+    return this.serial(async () => {
+      if (!active() || !this.state.ready) throw new Error('계정이 변경되었습니다.');
+      const next = snapshotOf(this.state);
+      const source = sent.cards.find(card => card.id === image.cardId);
+      // Restrict replacement to fields present in the sent card. Merge into latest values.
+      const cards = next.cards.map(card => {
+        if (card.id !== image.cardId || !source) return card;
+        return mergeCardImage(card, source, image.original, image.url);
+      });
+      const imageCache = { ...next.imageCache, [image.url]: image.original };
+      await this.persist({ ...next, cards, imageCache }, uid);
+      if (active()) this.publish({ cards, imageCache });
+    });
+  }
+
+  /** Replaces the data with the cloud's, unless something changed here since `revision`. */
+  private async pullCloud(run: SyncRun, revision: number) {
+    const { uid, active, deferredDeletes } = run;
+    this.pullRequested = false;
+    run.pulling = true;
+    const cloud = await this.transport.pull(uid);
+    await this.serial(async () => {
+      if (!active()) return;
+      // A deferred delete whose document turned up after all can be sent now.
+      for (const kind of kinds) for (const item of cloud[kind]) deferredDeletes.delete(`${kind}:${item.id}`);
+      if (!this.canSync() || this.state.revision !== revision ||
+          Object.keys(omitDeferredDeletes(this.state.outbox, deferredDeletes)).length) {
+        this.pullRequested = true;
+        return;
+      }
+      const next = { ...snapshotOf(this.state), ...cloud };
+      await this.persist(next, uid);
+      if (active()) {
+        this.publish(cloud);
+        run.didSync = true;
+      }
+    });
+    run.pulling = false;
+  }
 }

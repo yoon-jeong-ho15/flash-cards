@@ -61,3 +61,6 @@ export function useQuizSession<Q extends { cardId: string }, A>(
     restartAll: () => setSession(startQuizSession(kind, cards, onlyIds)),
   };
 }
+
+/** What a quiz screen gets back from `useQuizSession`. */
+export type QuizVisit<Q extends { cardId: string }, A> = ReturnType<typeof useQuizSession<Q, A>>;

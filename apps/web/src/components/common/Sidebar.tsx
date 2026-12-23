@@ -22,7 +22,7 @@ import {
   Check,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { coverColor } from '@/lib/learning';
+import { coverColor } from '@/lib/cover';
 import { cn } from '@/lib/utils';
 
 interface SidebarProps {

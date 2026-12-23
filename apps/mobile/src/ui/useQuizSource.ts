@@ -1,23 +1,35 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { TODAY_BUNDLE_LABEL, bundlePool, type TodaySource } from '@flashcards/types';
 import { folderCards, orderedCards } from '../core/content';
+import type { Card } from '../core/types';
 import { useStore } from '../platform/runtime';
 
+/** Where a quiz screen takes its cards from: one set, a whole folder, or today's bundle. */
+export interface QuizSource {
+  /** Undefined when the set or folder no longer exists. */
+  title: string | undefined;
+  /** Every card choices may come from. */
+  cards: Card[];
+  /** Cards to ask; undefined asks every card. */
+  onlyIds: string[] | undefined;
+  backLabel: string;
+}
+
 /** A quiz's cards: the set's own, every card of the folder's sets, or for today's bundle every card of its sets with only the bundle asked. */
-export function useQuizSource(setId: string | undefined, today: TodaySource | undefined, folderId?: string) {
-  const { folders, sets, cards } = useStore();
+export function useQuizSource(setId: string | undefined, today: TodaySource | undefined, folderId?: string): QuizSource {
+  const { folders, sets, cards: allCards } = useStore();
   const todayKey = today?.ids.join('\n');
   const onlyIds = useMemo(() => (todayKey === undefined ? undefined : todayKey.split('\n').filter(Boolean)), [todayKey]);
-  const own = useMemo(
+  const cards = useMemo(
     () => {
-      if (onlyIds) return bundlePool(cards, onlyIds);
-      return folderId ? folderCards(cards, sets, folderId) : orderedCards(cards, setId ?? '');
+      if (onlyIds) return bundlePool(allCards, onlyIds);
+      return folderId ? folderCards(allCards, sets, folderId) : orderedCards(allCards, setId ?? '');
     },
-    [cards, sets, setId, folderId, onlyIds],
+    [allCards, sets, setId, folderId, onlyIds],
   );
-  if (today) return { title: TODAY_BUNDLE_LABEL[today.bundle], own, onlyIds, backLabel: '오늘로 돌아가기' };
-  if (folderId) return { title: folders.find((item) => item.id === folderId)?.title, own, onlyIds, backLabel: '폴더로 돌아가기' };
-  return { title: sets.find((item) => item.id === setId)?.title, own, onlyIds, backLabel: '세트로 돌아가기' };
+  if (today) return { title: TODAY_BUNDLE_LABEL[today.bundle], cards, onlyIds, backLabel: '오늘로 돌아가기' };
+  if (folderId) return { title: folders.find((item) => item.id === folderId)?.title, cards, onlyIds, backLabel: '폴더로 돌아가기' };
+  return { title: sets.find((item) => item.id === setId)?.title, cards, onlyIds, backLabel: '세트로 돌아가기' };
 }
 
 /** Calls `onFinished` once, the first time the result screen shows. */

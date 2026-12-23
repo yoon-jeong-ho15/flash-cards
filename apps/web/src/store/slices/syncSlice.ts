@@ -72,7 +72,7 @@ export const createSyncSlice: StateCreator<FlashcardStoreState, [], [], SyncSlic
             if (!active()) return;
             // Also migrate unqueued legacy images, but never promote a progress-only
             // write into a full card write based on its cached images.
-            const learnedOnly = new Set(snapshot.pendingSync.learnedOnlyCardIds);
+            const progressOnly = new Set(snapshot.pendingSync.learnedOnlyCardIds);
             const awaitingImageRefresh = new Set(snapshot.pendingSync.refreshImageCardIds);
             if (awaitingImageRefresh.size) pullRequested = true;
             const refreshCards = new Set<string>();
@@ -80,7 +80,7 @@ export const createSyncSlice: StateCreator<FlashcardStoreState, [], [], SyncSlic
             for (const card of snapshot.cards) {
               if (awaitingImageRefresh.has(card.id)) continue;
               const sources = cardDataImages(card);
-              if (learnedOnly.has(card.id)) {
+              if (progressOnly.has(card.id)) {
                 if (sources.length) refreshCards.add(card.id);
               } else {
                 for (const source of sources) images.add(source);

@@ -5,8 +5,8 @@ const { createHarness } = require('./support.cjs');
 
 const { load } = createHarness();
 const packages = path.resolve(__dirname, '../../../packages');
-const { folderToneKeys, folderTones, sortCards } = load(path.join(packages, 'shared/src/index.ts'));
-const { todayFolders, reconcileSession, startSession } = load(path.join(packages, 'types/src/index.ts'));
+const { cardMatches, folderToneKeys, folderTones, setMatches, sortCards, textMatches, titleMatches } = load(path.join(packages, 'shared/src/index.ts'));
+const { RECALL_FILTER_OPTIONS, todayFolders, reconcileSession, startSession } = load(path.join(packages, 'types/src/index.ts'));
 const plain = (value) => JSON.parse(JSON.stringify(value));
 
 const DAY = '2026-12-21';
@@ -35,7 +35,7 @@ test('today blocks count what is left and name each quiz', () => {
   assert.deepEqual([review.title, review.total, review.left, review.done, review.status], ['오늘의 복습', 3, 1, false, '3장 중 2장을 풀었어요']);
   assert.deepEqual(review.bundles, [
     { kind: 'choice', done: false, label: '4지선다 1장', action: '이어서 하기' },
-    { kind: 'list', done: true, label: '리스트 고르기 1장', action: '다시 하기' },
+    { kind: 'list', done: true, label: '항목 모두 고르기 1장', action: '다시 하기' },
   ]);
   assert.equal(review.more, undefined);
   assert.deepEqual([fresh.title, fresh.status, fresh.bundles[0].action], ['오늘의 새 카드', '아직 시작하지 않았어요', '시작']);
@@ -81,4 +81,37 @@ test('folder tones repeat only after every automatic color is used', () => {
   assert.equal(new Set(tones.slice(0, 7)).size, 7);
   // Slate is the neutral color of cards outside every folder.
   assert.ok(!tones.includes('slate'));
+});
+
+const searchCard = (setId, term, definition) => ({ setId, termRichText: `<p>${term}</p>`, definitionRichText: `<p>${definition}</p>` });
+
+test('search ignores case and outer spaces, and a blank query matches everything', () => {
+  assert.equal(textMatches('Public Administration', '  ADMIN '), true);
+  assert.equal(textMatches('Public Administration', 'budget'), false);
+  assert.equal(textMatches('', '  '), true);
+  assert.equal(cardMatches(searchCard('s', '', ''), ' '), true);
+});
+
+test('card search reads the visible text of both sides as one line', () => {
+  const card = searchCard('s', '<b>행정</b>학', 'A &amp; B');
+  assert.equal(cardMatches(card, '행정학 a & b'), true);
+  assert.equal(cardMatches(card, '<b>'), false);
+});
+
+test('folders and sets match on title or description', () => {
+  assert.equal(titleMatches({ title: '행정학', description: 'Final exam' }, 'final'), true);
+  assert.equal(titleMatches({ title: '행정학' }, 'undefined'), false);
+});
+
+test('a set matches on its own cards but not on the cards of another set', () => {
+  const cards = [searchCard('s1', 'apple', '사과'), searchCard('s2', 'banana', '바나나')];
+  assert.equal(setMatches({ id: 's1', title: '영어' }, cards, 'apple'), true);
+  assert.equal(setMatches({ id: 's1', title: '영어' }, cards, 'banana'), false);
+  assert.equal(setMatches({ id: 's1', title: '영어' }, [], '영어'), true);
+});
+
+test('recall filters run from forgetting to remembered', () => {
+  assert.deepEqual(plain(RECALL_FILTER_OPTIONS), [
+    ['forgetting', '잊어 가는 중'], ['fading', '흐려지는 중'], ['remembered', '잘 기억함'],
+  ]);
 });

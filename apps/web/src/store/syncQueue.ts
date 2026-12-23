@@ -1,6 +1,6 @@
 import { AccountData, PendingSync, EMPTY_PENDING_SYNC } from './types';
 import {
-  decideMissingCardSync, hasProgress, PROGRESS_FIELDS, sameProgress, shouldPromoteCardToLearnedOnly, type SyncWriteResult,
+  decideMissingCardSync, hasProgress, PROGRESS_FIELDS, sameProgress, needsOnlyProgressFollowUp, type SyncWriteResult,
 } from '@flashcards/types';
 import type { AccountSnapshot } from './accountStorage';
 import type { Card } from '../types';
@@ -18,7 +18,7 @@ export function enqueueChanges(before: AccountData, after: AccountData, pending:
   const next = { ...pending };
   const nextVersions = { ...versions };
   const writeStates = { ...pending.writeStates };
-  const learnedOnly = new Set(pending.learnedOnlyCardIds);
+  const progressOnly = new Set(pending.learnedOnlyCardIds);
   const progressChanged = new Set(pending.progressChangedCardIds);
   const refreshImages = new Set(pending.refreshImageCardIds);
   const cardContentVersions = { ...pending.cardContentVersions };
@@ -40,11 +40,11 @@ export function enqueueChanges(before: AccountData, after: AccountData, pending:
         if (oldCard ? cardChange === 'progress' || !sameProgress(oldCard, card) : hasProgress(card)) {
           progressChanged.add(item.id);
         }
-        if (sameContent && (!updated.has(item.id) || learnedOnly.has(item.id))) {
-          learnedOnly.add(item.id);
+        if (sameContent && (!updated.has(item.id) || progressOnly.has(item.id))) {
+          progressOnly.add(item.id);
           delete cardContentVersions[item.id];
         } else {
-          learnedOnly.delete(item.id);
+          progressOnly.delete(item.id);
           refreshImages.delete(item.id);
           if (sameContent) {
             const existingContentVersion = cardContentVersions[item.id] ?? versions[`cards:${item.id}`];
@@ -65,7 +65,7 @@ export function enqueueChanges(before: AccountData, after: AccountData, pending:
     for (const id of oldItems.keys()) {
       if (newIds.has(id)) continue;
       if (collection === 'cards') {
-        learnedOnly.delete(id);
+        progressOnly.delete(id);
         progressChanged.delete(id);
         refreshImages.delete(id);
         delete cardContentVersions[id];
@@ -86,7 +86,7 @@ export function enqueueChanges(before: AccountData, after: AccountData, pending:
     next[upserts] = [...updated];
     next[deletes] = [...removed];
   }
-  next.learnedOnlyCardIds = [...learnedOnly];
+  next.learnedOnlyCardIds = [...progressOnly];
   if (progressChanged.size || pending.progressChangedCardIds) next.progressChangedCardIds = [...progressChanged];
   next.writeStates = writeStates;
   if (Object.keys(cardContentVersions).length) next.cardContentVersions = cardContentVersions;
@@ -143,8 +143,8 @@ export function acknowledge(current: PendingSync, versions: Record<string, numbe
       });
     }
   }
-  const learnedOnly = new Set(current.learnedOnlyCardIds);
-  pendingSync.learnedOnlyCardIds = pendingSync.cardIds.filter(id => learnedOnly.has(id));
+  const progressOnly = new Set(current.learnedOnlyCardIds);
+  pendingSync.learnedOnlyCardIds = pendingSync.cardIds.filter(id => progressOnly.has(id));
   if (current.progressChangedCardIds) {
     const progressChanged = new Set(current.progressChangedCardIds);
     pendingSync.progressChangedCardIds = pendingSync.cardIds.filter(id => progressChanged.has(id));
@@ -159,7 +159,7 @@ export function applyWriteResults(latest: AccountSnapshot, sent: AccountSnapshot
   const writeStates = { ...latest.pendingSync.writeStates };
   const versions = { ...latest.pendingVersions };
   const pending = { ...latest.pendingSync, writeStates };
-  const learnedOnly = new Set(pending.learnedOnlyCardIds);
+  const progressOnly = new Set(pending.learnedOnlyCardIds);
   const progressChanged = new Set(pending.progressChangedCardIds);
   const sentProgress = new Set([...(sent.pendingSync.learnedOnlyCardIds ?? []),
     ...(sent.pendingSync.progressChangedCardIds ?? [])]);
@@ -213,7 +213,7 @@ export function applyWriteResults(latest: AccountSnapshot, sent: AccountSnapshot
           if (
             decideMissingCardSync({
               sameRevision: sameVersion,
-              currentLearnedOnly: learnedOnly.has(id),
+              currentProgressOnly: progressOnly.has(id),
             }) === 'remove'
           ) {
             cards = cards.filter(card => card.id !== id);
@@ -231,7 +231,7 @@ export function applyWriteResults(latest: AccountSnapshot, sent: AccountSnapshot
             cardContentVersions[copyId] = versions[key];
           }
           refreshImages.delete(id);
-          learnedOnly.delete(id);
+          progressOnly.delete(id);
           progressChanged.delete(id);
           delete cardContentVersions[id];
           delete versions[key];
@@ -245,17 +245,17 @@ export function applyWriteResults(latest: AccountSnapshot, sent: AccountSnapshot
           field === 'cardIds' &&
           outcome === 'written' &&
           pending.cardIds.includes(id) &&
-          shouldPromoteCardToLearnedOnly({
+          needsOnlyProgressFollowUp({
             sameRevision: sameVersion,
-            sentLearnedOnly: Boolean(sent.pendingSync.learnedOnlyCardIds?.includes(id)),
-            currentLearnedOnly: learnedOnly.has(id),
+            sentProgressOnly: Boolean(sent.pendingSync.learnedOnlyCardIds?.includes(id)),
+            currentProgressOnly: progressOnly.has(id),
             sentRevision: sent.pendingVersions[key],
             sentContentRevision: sent.pendingSync.cardContentVersions?.[id],
             currentRevision: versions[key],
             currentContentRevision: cardContentVersions[id],
           })
         ) {
-          learnedOnly.add(id);
+          progressOnly.add(id);
           delete cardContentVersions[id];
         }
         if (field === 'cardIds' && outcome === 'written' && sentProgress.has(id) && progressChanged.has(id)) {
@@ -270,7 +270,7 @@ export function applyWriteResults(latest: AccountSnapshot, sent: AccountSnapshot
     }
   }
   if (refreshImages.size || pending.refreshImageCardIds) pending.refreshImageCardIds = [...refreshImages];
-  if (learnedOnly.size || pending.learnedOnlyCardIds) pending.learnedOnlyCardIds = [...learnedOnly];
+  if (progressOnly.size || pending.learnedOnlyCardIds) pending.learnedOnlyCardIds = [...progressOnly];
   if (progressChanged.size || pending.progressChangedCardIds) pending.progressChangedCardIds = [...progressChanged];
   const acknowledged = acknowledge(pending, versions, confirmed, sent.pendingVersions);
   const remainingCards = new Set(acknowledged.pendingSync.cardIds);

@@ -1,7 +1,8 @@
 import { CollectionLayoutToggle } from '../common/CollectionLayoutToggle';
 import { useCollectionLayout } from '../../hooks/useCollectionLayout';
 import {
-  RECALL_LEVEL_LABEL,
+  QUIZ_MODE_LABEL,
+  RECALL_FILTER_OPTIONS,
   canStudyNotRememberedOnly,
   cardMatchesRecall,
   notRememberedCount,
@@ -21,7 +22,7 @@ import { ConfirmModal } from '../common/ConfirmModal';
 import { ActionMenu } from '../common/ActionMenu';
 import { StudyOrderModal } from '../study/StudyOrderModal';
 import { QuizModeModal } from '../study/QuizModeModal';
-import { availableQuizModes, plainText } from '@flashcards/shared';
+import { availableQuizModes, cardMatches } from '@flashcards/shared';
 import {
   ChevronRight,
   Folder,
@@ -35,7 +36,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { coverColor } from '@/lib/learning';
+import { coverColor } from '@/lib/cover';
 import type { QuizMode } from '../../types';
 import { useScreenNow } from '../../hooks/useScreenNow';
 
@@ -80,17 +81,13 @@ export const SetDetailView: React.FC<SetDetailViewProps> = ({
   const recall = recallTally(setCards, now);
   const averagePercent = recall.average === undefined ? 0 : Math.round(recall.average);
   const summary = recallSummary(recall);
-  const filteredCards = useMemo(() => {
-    const q = query.trim().toLocaleLowerCase('ko-KR');
-    return setCards.filter(
-      (card) =>
-        (cardFilter === 'all' || cardMatchesRecall(card, cardFilter, now)) &&
-        (!q ||
-          plainText(`${card.termRichText} ${card.definitionRichText}`)
-            .toLocaleLowerCase('ko-KR')
-            .includes(q))
-    );
-  }, [setCards, query, cardFilter, now]);
+  const filteredCards = useMemo(
+    () =>
+      setCards.filter(
+        (card) => (cardFilter === 'all' || cardMatchesRecall(card, cardFilter, now)) && cardMatches(card, query)
+      ),
+    [setCards, query, cardFilter, now]
+  );
   const indices = useMemo(
     () => new Map(setCards.map((card, index) => [card.id, index])),
     [setCards]
@@ -124,7 +121,7 @@ export const SetDetailView: React.FC<SetDetailViewProps> = ({
   const start = () => setChoosingOrder(true);
   const startLabel = setCards.length ? `${studyCount}장 학습 시작` : '학습 시작';
   const canQuiz = quizModes.choice || quizModes.list;
-  const quizTitle = canQuiz ? '4지선다 또는 항목 모두 고르기 테스트' : '테스트를 만들 카드가 부족해요';
+  const quizTitle = canQuiz ? `${QUIZ_MODE_LABEL.choice} 또는 ${QUIZ_MODE_LABEL.list} 테스트` : '테스트를 만들 카드가 부족해요';
   return (
     <div className="page-container flex flex-col gap-3 pb-0">
       <section
@@ -238,9 +235,7 @@ export const SetDetailView: React.FC<SetDetailViewProps> = ({
         {(
           [
             ['all', `전체 ${setCards.length}`],
-            ['forgetting', RECALL_LEVEL_LABEL.forgetting],
-            ['fading', RECALL_LEVEL_LABEL.fading],
-            ['remembered', RECALL_LEVEL_LABEL.remembered],
+            ...RECALL_FILTER_OPTIONS,
           ] as const
         ).map(([key, label]) => (
           <button key={key} type="button" onClick={() => setCardFilter(key)} aria-pressed={cardFilter === key}>

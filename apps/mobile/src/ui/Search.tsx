@@ -28,8 +28,8 @@ export function Search({ nav, initialQuery = '' }: { nav: Navigation; initialQue
   const matchingCards = deferredQuery.trim()
     ? sets.flatMap((cardSet) =>
         orderedCards(cards, cardSet.id)
-          .filter((card) => cardMatches(card, deferredQuery))
           .map((card, index) => ({ card, cardSet, index }))
+          .filter(({ card }) => cardMatches(card, deferredQuery))
       )
     : [];
   const shownCards = matchingCards.slice(0, 50);

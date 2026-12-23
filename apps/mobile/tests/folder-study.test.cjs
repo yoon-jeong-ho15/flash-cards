@@ -18,7 +18,7 @@ const FORGETTING = () => memoryAged(2, 60);
 const percentOf = card => types.recallPercent(card, Date.now());
 
 const externals = ['react-native-safe-area-context', 'react-native-svg', 'react', 'react-native', 'expo-haptics', '../platform/runtime', '../editor/RichText', './kit', './CardComposer', './Icon', './useSwipeMotion', './useScreenNow', './FolderForm', './FolderPicker', './Typography', './theme', './SetInfoForm'];
-const sources = Object.fromEntries(['Study', 'SetLibrary', 'FolderLibrary', 'Search', 'SetDetail', 'StudySetup', 'SetTile', 'Quiz', 'ListQuiz', 'EditCard', 'QuizCardEdit'].map(name => [name, esbuild.buildSync({
+const sources = Object.fromEntries(['Study', 'SetLibrary', 'FolderLibrary', 'Search', 'SetDetail', 'StudyFolder', 'SetTile', 'Quiz', 'ListQuiz', 'EditCard', 'QuizCardEdit'].map(name => [name, esbuild.buildSync({
   entryPoints: [path.resolve(__dirname, `../src/ui/${name}.tsx`)], bundle: true, platform: 'node', format: 'cjs',
   write: false, external: externals, tsconfigRaw: { compilerOptions: { jsx: 'react' } },
 }).outputFiles[0].text]));
@@ -124,8 +124,7 @@ function screenHarness(store, screen, exportName = screen, dimensions = { width:
           cleanup(cardSlots);
         }
         // These quiz parts hold no state, so their output can stand in for their children.
-        for (const part of nodes(tree).filter(node => ['QuizHeader', 'QuizResult'].includes(node.type?.name)))
-          part.props.children = [part.type(part.props)];
+        expandQuizParts(tree);
         effects.forEach(fn => fn());
         assert.ok(++count < 20, 'screen should settle without a render loop');
       } while (dirty);
@@ -142,6 +141,12 @@ function screenHarness(store, screen, exportName = screen, dimensions = { width:
   };
 }
 
+function expandQuizParts(tree) {
+  for (const part of nodes(tree).filter(node => ['QuizScreen', 'QuizQuestionCard', 'QuizHeader', 'QuizResult'].includes(node.type?.name))) {
+    part.props.children = [part.type(part.props)];
+    expandQuizParts(part.props.children);
+  }
+}
 function nodes(tree) {
   if (!tree || typeof tree !== 'object') return [];
   if (Array.isArray(tree)) return tree.flatMap(nodes);
@@ -510,7 +515,7 @@ test('set detail leads with a cover hero and a study button that opens a mode di
 
 test('study folder offers ordered and random study plus compact per-set setup actions', async () => {
   const f = await fixture();
-  const screen = screenHarness(f.store, 'StudySetup', 'StudyFolder');
+  const screen = screenHarness(f.store, 'StudyFolder');
   let destination;
   const props = { folderId: f.folder, nav: { go: route => { destination = route; }, back() {} } };
   try {
@@ -538,28 +543,6 @@ test('study folder offers ordered and random study plus compact per-set setup ac
     assert.equal(button(empty, '폴더 전체 랜덤 학습').disabled, true);
     await f.store.deleteFolder(f.folder);
     assert.ok(nodes(screen.render(props)).some(node => node.type === 'NoticeDialog' && node.props.title === '폴더를 찾을 수 없어요'));
-  } finally { screen.cleanup(); }
-});
-
-test('set setup starts all cards in the chosen order and prevents starting an empty set', async () => {
-  const f = await fixture();
-  const screen = screenHarness(f.store, 'StudySetup', 'SetStudyOptions');
-  let destination;
-  const props = { setId: f.first, nav: { go: route => { destination = route; }, back() {} } };
-  try {
-    let tree = screen.render(props);
-    button(tree, '학습 시작하기').onPress();
-    assert.deepEqual(destination, { type: 'study', setId: f.first, shuffle: false, notRememberedOnly: false });
-    const radio = nodes(tree).find(node => node.props?.accessibilityRole === 'radio' && node.props.accessibilityLabel === '순서 섞어 학습');
-    radio.props.onPress();
-    tree = screen.render(props);
-    assert.equal(nodes(tree).find(node => node.props?.accessibilityLabel === '순서 섞어 학습').props.accessibilityState.checked, true);
-    button(tree, '학습 시작하기').onPress();
-    assert.deepEqual(destination, { type: 'study', setId: f.first, shuffle: true, notRememberedOnly: false });
-    for (const card of f.store.getState().cards.filter(card => card.setId === f.first)) await f.store.deleteCard(card.id);
-    assert.equal(button(screen.render(props), '학습 시작하기').disabled, true);
-    await f.store.deleteSet(f.first);
-    assert.ok(nodes(screen.render(props)).some(node => node.type === 'NoticeDialog' && node.props.title === '세트를 찾을 수 없어요'));
   } finally { screen.cleanup(); }
 });
 
@@ -685,12 +668,23 @@ test('fixed library lists preserve items, sorting and active filters when the sh
   }
 });
 
+test('a card found by search is numbered by its place in the set', async () => {
+  const f = await fixture();
+  const screen = screenHarness(f.store, 'Search');
+  try {
+    const footer = nodes(screen.render({ nav: { go() {}, back() {} }, initialQuery: 'banana' }))
+      .find(node => node.type === 'FlatList').props.ListFooterComponent;
+    accessible(footer, 'button', '영어 세트의 2번 카드 열기');
+    assert.ok(nodes(footer).some(node => node.type === 'Text' && text(node) === '영어 · 02'));
+  } finally { screen.cleanup(); }
+});
+
 test('switchable study, search and card collections preserve items, order and active filters in both layouts', async t => {
   const f = await layoutFixture();
   const nav = { go() {}, back() {} };
   for (const [file, name, props] of [
     ['Search', 'Search', { nav }],
-    ['StudySetup', 'StudyFolder', { nav, folderId: f.folder }],
+    ['StudyFolder', 'StudyFolder', { nav, folderId: f.folder }],
     ['SetDetail', 'SetDetail', { nav, setId: f.first }],
   ]) {
     await t.test(name, async () => {

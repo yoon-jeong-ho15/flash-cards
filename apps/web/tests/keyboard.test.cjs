@@ -92,7 +92,7 @@ test('study shortcuts preserve native button activation, select inputs, and hand
     assert.equal(render().isDeleteModalOpen, false);
     assert.equal(render().isEditModalOpen, true);
 
-    render().openFinishModal();
+    render().handleNext(); // The last card leads to the result.
     render();
     dispatch('Escape');
     assert.equal(render().isFinishModalOpen, false);
@@ -141,8 +141,8 @@ test('again marks are session-only and restart only those cards', async () => {
     session.handleAgain();
     session = render();
     assert.equal(session.againCount, 2);
-    if (session.sessionCardCount > 2) {
-      session.openFinishModal();
+    while (!session.isFinishModalOpen) {
+      session.handleNext();
       session = render();
     }
     session.handleRestartAgain();

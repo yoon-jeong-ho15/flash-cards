@@ -6,7 +6,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, Pressable, StyleSheet, View } from 'react-native';
 import { cardMatches, orderedCards } from "../core/content";
 import { availableQuizModes } from "@flashcards/shared";
-import { RECALL_LEVEL_LABEL, canStudyNotRememberedOnly, cardMatchesRecall, recallSummary, recallTally, type QuizMode, type RecallFilter } from "@flashcards/types";
+import { QUIZ_MODE_LABEL, RECALL_FILTER_OPTIONS, canStudyNotRememberedOnly, cardMatchesRecall, recallSummary, recallTally, type QuizMode, type RecallFilter } from "@flashcards/types";
 import { store, useStore } from "../platform/runtime";
 import { Attachment, Button, Chips, Empty, Dialog, Field, RecallBadge, NoticeDialog, confirm, useImage } from "./kit";
 import { Icon } from "./Icon";
@@ -40,13 +40,13 @@ export function SetDetail({
   const [choosingQuiz, setChoosingQuiz] = useState(false);
   const cover = useCover(setId);
   const openImage = useImage();
-  const own = orderedCards(cards, setId);
+  const setCards = orderedCards(cards, setId);
   const now = useScreenNow();
-  const recall = recallTally(own, now);
+  const recall = recallTally(setCards, now);
   const averagePercent = recall.average === undefined ? 0 : Math.round(recall.average);
-  const canFilter = canStudyNotRememberedOnly(own, now);
+  const canFilter = canStudyNotRememberedOnly(setCards, now);
   const quizModes = useMemo<Record<QuizMode, boolean>>(
-    () => availableQuizModes(own),
+    () => availableQuizModes(setCards),
     [cards, setId],
   );
   const canQuiz = quizModes.choice || quizModes.list;
@@ -58,7 +58,7 @@ export function SetDetail({
     setChoosing(false);
     nav.go({ type: "study", setId, shuffle, notRememberedOnly });
   };
-  const visible = own.filter(
+  const visible = setCards.filter(
     (c) =>
       (filter === "all" || cardMatchesRecall(c, filter, now)) &&
       cardMatches(c, query),
@@ -167,19 +167,19 @@ export function SetDetail({
             </View>
             <View style={[s.row, { justifyContent: "space-between", flexWrap: "nowrap", marginTop: 12 }]}>
               <Text accessibilityRole="header" numberOfLines={1} style={[s.h2, { flex: 1, minWidth: 0 }]}>
-                카드 {own.length}장
+                카드 {setCards.length}장
               </Text>
               <View style={[s.row, { flexWrap: "nowrap", gap: 8, flexShrink: 0 }]}>
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel="카드 순서 변경"
-                  accessibilityState={{ disabled: own.length < 2 }}
-                  disabled={own.length < 2}
+                  accessibilityState={{ disabled: setCards.length < 2 }}
+                  disabled={setCards.length < 2}
                   onPress={() => setOrdering(true)}
                   style={({ pressed }) => [
                     styles.pill,
                     { borderColor: colors.border, backgroundColor: pressed ? colors.subtle : colors.card },
-                    own.length < 2 && { opacity: 0.4 },
+                    setCards.length < 2 && { opacity: 0.4 },
                   ]}
                 >
                   <Icon name="arrow-up" size={15} color={colors.ink} />
@@ -208,10 +208,8 @@ export function SetDetail({
             <Chips
               value={filter}
               options={[
-                ["all", `전체 ${own.length}`],
-                ["forgetting", RECALL_LEVEL_LABEL.forgetting],
-                ["fading", RECALL_LEVEL_LABEL.fading],
-                ["remembered", RECALL_LEVEL_LABEL.remembered],
+                ["all", `전체 ${setCards.length}`],
+                ...RECALL_FILTER_OPTIONS,
               ]}
               onChange={setFilter}
             />
@@ -225,17 +223,17 @@ export function SetDetail({
           <View style={{ gap: 12 }}>
             <Empty
               title={
-                own.length
+                setCards.length
                   ? "조건에 맞는 카드가 없어요"
                   : "첫 카드를 채워보세요"
               }
               detail={
-                own.length
+                setCards.length
                   ? "검색어나 학습 상태를 변경해 보세요."
                   : "질문과 답을 입력하면 학습을 시작할 수 있어요."
               }
             />
-            {!own.length && (
+            {!setCards.length && (
               <Button
                 title="카드 추가하기"
                 icon="plus"
@@ -257,7 +255,7 @@ export function SetDetail({
             >
               <View style={[s.row, { justifyContent: "space-between" }]}>
                 <Text style={s.label}>
-                  {String(own.findIndex((c) => c.id === item.id) + 1).padStart(
+                  {String(setCards.findIndex((c) => c.id === item.id) + 1).padStart(
                     2,
                     "0",
                   )}
@@ -299,7 +297,7 @@ export function SetDetail({
           <Button
             title="학습하기"
             icon="play"
-            disabled={!own.length}
+            disabled={!setCards.length}
             onPress={() => setChoosing(true)}
           />
         </View>
@@ -327,14 +325,14 @@ export function SetDetail({
       {choosingQuiz && (
         <Dialog title="테스트 방식 선택" onClose={() => setChoosingQuiz(false)}>
           <Button
-            title="4지선다 · 뜻 보고 앞면 고르기"
+            title={`${QUIZ_MODE_LABEL.choice} · 뜻 보고 앞면 고르기`}
             icon="listChecks"
             tone="secondary"
             disabled={!quizModes.choice}
             onPress={() => startQuiz("choice")}
           />
           <Button
-            title="항목 모두 고르기 · 앞면 보고 항목 고르기"
+            title={`${QUIZ_MODE_LABEL.list} · 앞면 보고 항목 고르기`}
             icon="listTodo"
             tone="secondary"
             disabled={!quizModes.list}
@@ -347,7 +345,7 @@ export function SetDetail({
       )}
       {ordering && (
         <CardOrderSheet
-          cards={own}
+          cards={setCards}
           setTitle={cardSet.title}
           onClose={() => setOrdering(false)}
           onSave={ids => store.reorderCards(setId, ids)}
@@ -426,5 +424,4 @@ const styles = StyleSheet.create({
   heroTrack: { flex: 1, height: 8, borderRadius: 99, overflow: "hidden" },
   iconButton: { minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center", marginRight: -10 },
   pill: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, minHeight: 36, paddingVertical: 4, paddingHorizontal: 14, borderRadius: 999, borderWidth: 1 },
-  textAction: { minHeight: 44, justifyContent: "center", paddingHorizontal: 6 },
 });

@@ -94,17 +94,6 @@ export const DialogHeader = ({ className, ...props }: React.HTMLAttributes<HTMLD
 );
 DialogHeader.displayName = 'DialogHeader';
 
-export const DialogFooter = ({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) => (
-  <div
-    className={cn(
-      'flex flex-col-reverse sm:flex-row sm:justify-end sm:space-x-2 pt-2 gap-2 sm:gap-0',
-      className
-    )}
-    {...props}
-  />
-);
-DialogFooter.displayName = 'DialogFooter';
-
 export const DialogTitle = React.forwardRef<
   HTMLHeadingElement,
   React.HTMLAttributes<HTMLHeadingElement>
@@ -123,15 +112,3 @@ export const DialogTitle = React.forwardRef<
   );
 });
 DialogTitle.displayName = 'DialogTitle';
-
-export const DialogDescription = React.forwardRef<
-  HTMLParagraphElement,
-  React.HTMLAttributes<HTMLParagraphElement>
->(({ className, ...props }, ref) => (
-  <p
-    ref={ref}
-    className={cn('text-sm text-muted-foreground leading-relaxed', className)}
-    {...props}
-  />
-));
-DialogDescription.displayName = 'DialogDescription';

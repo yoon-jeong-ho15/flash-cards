@@ -24,7 +24,7 @@ import { Study } from '../ui/Study';
 import { Quiz } from '../ui/Quiz';
 import { ListQuiz } from '../ui/ListQuiz';
 import { TodaySession } from '../ui/TodaySession';
-import { StudyFolder, SetStudyOptions } from '../ui/StudySetup';
+import { StudyFolder } from '../ui/StudyFolder';
 import { Button, DialogHost, ImageProvider, showError } from '../ui/kit';
 import { useNav, type HomeTab, type StackParams } from '../ui/navigation';
 import { Icon, iconFonts, type IconName } from '../ui/Icon';
@@ -173,11 +173,7 @@ function StudyFolderScreen({ route }: NativeStackScreenProps<StackParams, 'study
   const { colors } = useUI();
   return <Frame background={colors.studyBg}><StudyFolder folderId={route.params.folderId} nav={useNav()} /></Frame>;
 }
-function StudyOptionsScreen({ route }: NativeStackScreenProps<StackParams, 'study-options'>) {
-  const { colors } = useUI();
-  return <Frame background={colors.studyBg}><SetStudyOptions setId={route.params.setId} nav={useNav()} /></Frame>;
-}
-const studyOrigins = ['study-options', 'study-folder', 'set'];
+const studyOrigins = ['study-folder', 'set'];
 function StudyScreen({ route, navigation }: NativeStackScreenProps<StackParams, 'study'>) {
   const { colors } = useUI();
   const { setId, shuffle, notRememberedOnly } = route.params;
@@ -277,7 +273,6 @@ function Workspace() {
       <Stack.Screen name="set" component={SetScreen} />
       <Stack.Screen name="search" component={SearchScreen} options={{ title: '검색' }} />
       <Stack.Screen name="study-folder" component={StudyFolderScreen} options={{ title: '폴더 학습', headerStyle: { backgroundColor: colors.studyBg } }} />
-      <Stack.Screen name="study-options" component={StudyOptionsScreen} options={{ title: '학습 옵션', headerStyle: { backgroundColor: colors.studyBg } }} />
       <Stack.Screen name="edit-set" component={EditSetScreen} options={({ route }) => ({ title: route.params.setId ? '세트 편집' : '세트 만들기', headerBackVisible: false })} />
       <Stack.Screen name="study" component={StudyScreen} options={{ headerShown: false, gestureEnabled: false, animation: 'fade_from_bottom' }} />
       <Stack.Screen name="quiz" component={QuizScreen} options={{ headerShown: false, gestureEnabled: false, animation: 'fade_from_bottom' }} />

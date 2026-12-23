@@ -15,7 +15,7 @@ import { Text } from './Typography';
 import { useScreenNow } from './useScreenNow';
 import { useTodayPicks } from './useTodayPicks';
 
-/** Every bundle starts straight in a quiz: 리스트 고르기 for `list`, 4지선다 for the others. */
+/** Every bundle starts straight in a quiz: 항목 모두 고르기 for `list`, 4지선다 for the others. */
 export const todayStart = (group: string, bundle: TodayBundleKind): Route => ({ type: 'today-quiz', group, bundle });
 
 const BLOCK_ICON = { review: 'repeat', fresh: 'sparkles' } as const satisfies Record<TodayBlockKey, IconName>;

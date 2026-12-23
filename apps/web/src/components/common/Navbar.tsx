@@ -5,7 +5,7 @@ import { ChevronLeft, ChevronRight, AlertCircle, Layers, Search } from 'lucide-r
 import { Modal } from './Modal';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
-import { coverColor } from '@/lib/learning';
+import { coverColor } from '@/lib/cover';
 
 /** Tab roots show the tab bar; every other screen is "pushed" on top of them and gets a back button. */
 export const isTabRoot = (view: ViewMode) =>

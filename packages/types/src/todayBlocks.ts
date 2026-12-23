@@ -1,6 +1,7 @@
 import { addDays } from './day.ts';
 import { effectiveMemory } from './memory.ts';
 import type { Card } from './models.ts';
+import { QUIZ_MODE_LABEL } from './quiz.ts';
 import {
   nextMoreIds, todayProgress, type MoreKind, type TodayBundleKind, type TodayGroup, type TodayPicks,
 } from './today.ts';
@@ -45,9 +46,6 @@ export interface TodayFolder {
   blocks: TodayBlock[];
 }
 
-const QUIZ_NAME: Record<TodayBundleKind, string> = {
-  choice: '4지선다', list: '리스트 고르기', new: '4지선다', 'more-review': '4지선다', 'more-new': '4지선다',
-};
 const BLOCKS = {
   review: { title: '오늘의 복습', kinds: ['choice', 'list'], more: 'more-review' },
   fresh: { title: '오늘의 새 카드', kinds: ['new'], more: 'more-new' },
@@ -86,7 +84,7 @@ function todayBlock(key: TodayBlockKey, picks: TodayPicks, group: TodayGroup, ca
     bundles: bundles.map((bundle) => ({
       kind: bundle.kind,
       done: bundle.done,
-      label: `${QUIZ_NAME[bundle.kind]} ${bundle.done ? bundle.total : bundle.left}장`,
+      label: `${QUIZ_MODE_LABEL[bundle.kind === 'list' ? 'list' : 'choice']} ${bundle.done ? bundle.total : bundle.left}장`,
       action: bundle.done ? '다시 하기' : bundle.left < bundle.total ? '이어서 하기' : '시작',
     })),
     more: moreButton(picks, group, more, done, cards, now),

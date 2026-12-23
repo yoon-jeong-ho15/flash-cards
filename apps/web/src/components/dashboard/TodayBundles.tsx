@@ -18,7 +18,7 @@ import { showAlert } from '../../lib/dialog';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 
-/** Every bundle starts straight in a quiz: 리스트 고르기 for `list`, 4지선다 for the others. */
+/** Every bundle starts straight in a quiz: 항목 모두 고르기 for `list`, 4지선다 for the others. */
 export const todayStart = (group: string, bundle: TodayBundleKind): ViewMode => ({ type: 'today-quiz', group, bundle });
 
 const BLOCK_ICON = { review: Repeat2, fresh: Sparkles } as const satisfies Record<TodayBlockKey, LucideIcon>;

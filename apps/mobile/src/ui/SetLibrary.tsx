@@ -1,7 +1,7 @@
 import React, { useDeferredValue, useMemo, useState } from 'react';
 import { FlatList, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { setMatches, sortSets, tallyOf } from '../core/content';
-import { RECALL_LEVEL_LABEL, setMatchesRecall, type RecallFilter } from '@flashcards/types';
+import { RECALL_FILTER_OPTIONS, setMatchesRecall, type RecallFilter } from '@flashcards/types';
 import { store, useStore } from '../platform/runtime';
 import { SetTile } from './SetTile';
 import { FolderForm } from './FolderForm';
@@ -25,7 +25,6 @@ export function SetLibrary({
 }: {
   nav: Navigation;
   folderId?: string;
-  onFolders?: () => void;
 }) {
   const { colors, s } = useUI();
   const styles = useThemedStyles(createStyles);
@@ -42,20 +41,11 @@ export function SetLibrary({
   const [isEditFolderOpen, setIsEditFolderOpen] = useState(false);
   const [isFolderActionsOpen, setIsFolderActionsOpen] = useState(false);
   const currentFolder = folders.find((folder) => folder.id === folderId);
-  const statusFilterOptions: Array<[SetStatusFilter, string]> = folderId
-    ? [
-        ['all', '전체'],
-        ['forgetting', RECALL_LEVEL_LABEL.forgetting],
-        ['fading', RECALL_LEVEL_LABEL.fading],
-        ['remembered', RECALL_LEVEL_LABEL.remembered],
-      ]
-    : [
-        ['all', '전체'],
-        ['root', '미분류'],
-        ['forgetting', RECALL_LEVEL_LABEL.forgetting],
-        ['fading', RECALL_LEVEL_LABEL.fading],
-        ['remembered', RECALL_LEVEL_LABEL.remembered],
-      ];
+  const statusFilterOptions: Array<[SetStatusFilter, string]> = [
+    ['all', '전체'],
+    ...(folderId ? [] : [['root', '미분류'] as [SetStatusFilter, string]]),
+    ...RECALL_FILTER_OPTIONS,
+  ];
   const sortOption =
     (folderId ? preferences.folderSetSort : preferences.setSort) || 'date-desc';
 
@@ -67,7 +57,8 @@ export function SetLibrary({
           if (!folderId && statusFilter === 'root' && cardSet.folderId) return false;
           const setCards = cards.filter((card) => card.setId === cardSet.id);
           if (
-            (statusFilter === 'forgetting' || statusFilter === 'fading' || statusFilter === 'remembered') &&
+            statusFilter !== 'all' &&
+            statusFilter !== 'root' &&
             !setMatchesRecall(setCards, statusFilter, now)
           ) {
             return false;
