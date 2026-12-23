@@ -3,7 +3,7 @@ import { Search, ArrowUpRight, X, FileText } from 'lucide-react';
 import { useActiveLibrary } from '../../hooks/useActiveLibrary';
 import { Modal } from './Modal';
 import { Input } from '@/components/ui/input';
-import { plainText } from '@flashcards/shared';
+import { plainText, textMatches, titleMatches } from '@flashcards/shared';
 import { CollectionIcon, SetCover } from './Cover';
 import { cn } from '@/lib/utils';
 import { CollectionLayoutToggle } from './CollectionLayoutToggle';
@@ -31,34 +31,25 @@ export const GlobalSearch: React.FC<GlobalSearchProps> = ({
   const id = useId();
   const { sets, folders, cards } = useActiveLibrary();
   const results = useMemo(() => {
-    const q = deferred.trim().toLocaleLowerCase('ko-KR');
+    const hasQuery = Boolean(deferred.trim());
     const snippets = new Map<string, string>();
     const matchingCards: { card: (typeof cards)[number]; index: number; term: string; definition: string }[] = [];
-    if (q)
+    if (hasQuery)
       for (const [, setCards] of indexCards(cards).bySet)
         setCards.forEach((card, index) => {
           const term = plainText(card.termRichText).trim();
           const definition = plainText(card.definitionRichText).trim();
           const text = `${term} ${definition}`;
-          if (!text.toLocaleLowerCase('ko-KR').includes(q)) return;
+          if (!textMatches(text, deferred)) return;
           if (!snippets.has(card.setId)) snippets.set(card.setId, text);
           matchingCards.push({ card, index, term, definition });
         });
     const setTitles = new Map(sets.map((cardSet) => [cardSet.id, cardSet.title]));
     const setRecency = new Map(sets.map((cardSet) => [cardSet.id, cardSet.updatedAt]));
     const matchingSets = sets
-      .filter(
-        (cardSet) =>
-          !q ||
-          `${cardSet.title} ${cardSet.description || ''}`.toLocaleLowerCase('ko-KR').includes(q) ||
-          snippets.has(cardSet.id)
-      )
+      .filter((cardSet) => titleMatches(cardSet, deferred) || snippets.has(cardSet.id))
       .sort((a, b) => b.updatedAt - a.updatedAt);
-    const matchingFolders = q
-      ? folders.filter((folder) =>
-          `${folder.title} ${folder.description || ''}`.toLocaleLowerCase('ko-KR').includes(q)
-        )
-      : [];
+    const matchingFolders = hasQuery ? folders.filter((folder) => titleMatches(folder, deferred)) : [];
     const cardItems = matchingCards
       .filter(({ card }) => setTitles.has(card.setId))
       // Most recently edited sets first; within a set, keep the set's own card order.

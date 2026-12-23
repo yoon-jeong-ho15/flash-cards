@@ -8,4 +8,5 @@ export * from './quizKinds';
 export * from './quizSession';
 export * from './richText';
 export * from './sample';
+export * from './search';
 export * from './setSort';

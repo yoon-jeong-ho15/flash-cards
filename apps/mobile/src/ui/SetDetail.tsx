@@ -6,7 +6,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, Pressable, StyleSheet, View } from 'react-native';
 import { cardMatches, orderedCards } from "../core/content";
 import { availableQuizModes } from "@flashcards/shared";
-import { RECALL_LEVEL_LABEL, canStudyNotRememberedOnly, cardMatchesRecall, recallSummary, recallTally, type QuizMode, type RecallFilter } from "@flashcards/types";
+import { RECALL_FILTER_OPTIONS, canStudyNotRememberedOnly, cardMatchesRecall, recallSummary, recallTally, type QuizMode, type RecallFilter } from "@flashcards/types";
 import { store, useStore } from "../platform/runtime";
 import { Attachment, Button, Chips, Empty, Dialog, Field, RecallBadge, NoticeDialog, confirm, useImage } from "./kit";
 import { Icon } from "./Icon";
@@ -209,9 +209,7 @@ export function SetDetail({
               value={filter}
               options={[
                 ["all", `전체 ${own.length}`],
-                ["forgetting", RECALL_LEVEL_LABEL.forgetting],
-                ["fading", RECALL_LEVEL_LABEL.fading],
-                ["remembered", RECALL_LEVEL_LABEL.remembered],
+                ...RECALL_FILTER_OPTIONS,
               ]}
               onChange={setFilter}
             />

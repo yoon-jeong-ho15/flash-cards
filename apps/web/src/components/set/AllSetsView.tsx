@@ -10,8 +10,8 @@ import { SortSelect } from '../common/SortSelect';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Plus, Search } from 'lucide-react';
-import { RECALL_LEVEL_LABEL, EMPTY_RECALL_TALLY, setMatchesRecall, tallyRecallBySet, type RecallFilter } from '@flashcards/types';
-import { plainText, sortSets } from '@flashcards/shared';
+import { RECALL_FILTER_OPTIONS, EMPTY_RECALL_TALLY, setMatchesRecall, tallyRecallBySet, type RecallFilter } from '@flashcards/types';
+import { setMatches, sortSets } from '@flashcards/shared';
 import { useScreenNow } from '../../hooks/useScreenNow';
 
 type StatusFilter = 'all' | 'root' | RecallFilter;
@@ -39,22 +39,12 @@ export const AllSetsView: React.FC<AllSetsViewProps> = ({ onNavigateSet, onCreat
 
   const filteredSets = useMemo(() => {
     const folderIds = new Set(folders.map((folder) => folder.id));
-    const q = deferredQuery.trim().toLowerCase();
     return sortSets(
       sets.filter((cardSet) => {
         const own = cardIndex.get(cardSet.id) || [];
         if (statusFilter === 'root' && cardSet.folderId && folderIds.has(cardSet.folderId)) return false;
-        if ((statusFilter === 'forgetting' || statusFilter === 'fading' || statusFilter === 'remembered') && !setMatchesRecall(own, statusFilter, now)) return false;
-        if (!q) return true;
-        return (
-          cardSet.title.toLowerCase().includes(q) ||
-          Boolean(cardSet.description?.toLowerCase().includes(q)) ||
-          own.some(
-            (card) =>
-              plainText(card.termRichText).toLowerCase().includes(q) ||
-              plainText(card.definitionRichText).toLowerCase().includes(q)
-          )
-        );
+        if (statusFilter !== 'all' && statusFilter !== 'root' && !setMatchesRecall(own, statusFilter, now)) return false;
+        return setMatches(cardSet, own, deferredQuery);
       }),
       sortBy
     );
@@ -76,9 +66,7 @@ export const AllSetsView: React.FC<AllSetsViewProps> = ({ onNavigateSet, onCreat
             [
               ['all', '전체'],
               ['root', '미분류'],
-              ['forgetting', RECALL_LEVEL_LABEL.forgetting],
-              ['fading', RECALL_LEVEL_LABEL.fading],
-              ['remembered', RECALL_LEVEL_LABEL.remembered],
+              ...RECALL_FILTER_OPTIONS,
             ] as const
           ).map(([value, label]) => (
             <button

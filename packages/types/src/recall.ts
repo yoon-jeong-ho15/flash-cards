@@ -56,6 +56,10 @@ export function recallTone(level: RecallLevel): RecallTone {
 /** The level filters offered for sets and cards. */
 export type RecallFilter = Exclude<RecallLevel, 'new'>;
 
+const RECALL_FILTERS: RecallFilter[] = ['forgetting', 'fading', 'remembered'];
+/** Filter values with their labels, in display order. */
+export const RECALL_FILTER_OPTIONS = RECALL_FILTERS.map((level): [RecallFilter, string] => [level, RECALL_LEVEL_LABEL[level]]);
+
 export function cardMatchesRecall(card: MemoryCard, filter: RecallFilter, now: number): boolean {
   return recallLevel(card, now) === filter;
 }

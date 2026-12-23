@@ -1,7 +1,7 @@
 import { CollectionLayoutToggle } from '../common/CollectionLayoutToggle';
 import { useCollectionLayout } from '../../hooks/useCollectionLayout';
 import {
-  RECALL_LEVEL_LABEL,
+  RECALL_FILTER_OPTIONS,
   canStudyNotRememberedOnly,
   cardMatchesRecall,
   notRememberedCount,
@@ -21,7 +21,7 @@ import { ConfirmModal } from '../common/ConfirmModal';
 import { ActionMenu } from '../common/ActionMenu';
 import { StudyOrderModal } from '../study/StudyOrderModal';
 import { QuizModeModal } from '../study/QuizModeModal';
-import { availableQuizModes, plainText } from '@flashcards/shared';
+import { availableQuizModes, cardMatches } from '@flashcards/shared';
 import {
   ChevronRight,
   Folder,
@@ -80,17 +80,13 @@ export const SetDetailView: React.FC<SetDetailViewProps> = ({
   const recall = recallTally(setCards, now);
   const averagePercent = recall.average === undefined ? 0 : Math.round(recall.average);
   const summary = recallSummary(recall);
-  const filteredCards = useMemo(() => {
-    const q = query.trim().toLocaleLowerCase('ko-KR');
-    return setCards.filter(
-      (card) =>
-        (cardFilter === 'all' || cardMatchesRecall(card, cardFilter, now)) &&
-        (!q ||
-          plainText(`${card.termRichText} ${card.definitionRichText}`)
-            .toLocaleLowerCase('ko-KR')
-            .includes(q))
-    );
-  }, [setCards, query, cardFilter, now]);
+  const filteredCards = useMemo(
+    () =>
+      setCards.filter(
+        (card) => (cardFilter === 'all' || cardMatchesRecall(card, cardFilter, now)) && cardMatches(card, query)
+      ),
+    [setCards, query, cardFilter, now]
+  );
   const indices = useMemo(
     () => new Map(setCards.map((card, index) => [card.id, index])),
     [setCards]
@@ -238,9 +234,7 @@ export const SetDetailView: React.FC<SetDetailViewProps> = ({
         {(
           [
             ['all', `전체 ${setCards.length}`],
-            ['forgetting', RECALL_LEVEL_LABEL.forgetting],
-            ['fading', RECALL_LEVEL_LABEL.fading],
-            ['remembered', RECALL_LEVEL_LABEL.remembered],
+            ...RECALL_FILTER_OPTIONS,
           ] as const
         ).map(([key, label]) => (
           <button key={key} type="button" onClick={() => setCardFilter(key)} aria-pressed={cardFilter === key}>

@@ -13,11 +13,11 @@ import { ConfirmModal } from '../common/ConfirmModal';
 import { ActionMenu } from '../common/ActionMenu';
 import { SortSelect } from '../common/SortSelect';
 import { Input } from '@/components/ui/input';
-import { availableQuizModes, plainText, sortSets } from '@flashcards/shared';
+import { availableQuizModes, setMatches, sortSets } from '@flashcards/shared';
 import { Archive, ArchiveRestore, Edit3, Folder, ListChecks, Play, Plus, Search, Trash2 } from 'lucide-react';
 import { showConfirm } from '../../lib/dialog';
 import { QuizModeModal } from '../study/QuizModeModal';
-import { RECALL_LEVEL_LABEL, EMPTY_RECALL_TALLY, setMatchesRecall, tallyRecallBySet, type QuizMode, type RecallFilter } from '@flashcards/types';
+import { RECALL_FILTER_OPTIONS, EMPTY_RECALL_TALLY, setMatchesRecall, tallyRecallBySet, type QuizMode, type RecallFilter } from '@flashcards/types';
 import { useScreenNow } from '../../hooks/useScreenNow';
 
 interface FolderDetailViewProps {
@@ -64,19 +64,10 @@ export const FolderDetailView: React.FC<FolderDetailViewProps> = ({
   const [sortBy, handleSortChange] = useSetSortPreference('flashcard_folder_set_sort');
 
   const sortedSets = useMemo(() => {
-    const q = query.trim().toLocaleLowerCase('ko-KR');
     const list = folderSets.filter((cardSet) => {
       const own = cardIndex.get(cardSet.id) || [];
       if (statusFilter !== 'all' && !setMatchesRecall(own, statusFilter, now)) return false;
-      return (
-        !q ||
-        `${cardSet.title} ${cardSet.description || ''}`.toLocaleLowerCase('ko-KR').includes(q) ||
-        (cardIndex.get(cardSet.id) || []).some((card) =>
-          plainText(`${card.termRichText} ${card.definitionRichText}`)
-            .toLocaleLowerCase('ko-KR')
-            .includes(q)
-        )
-      );
+      return setMatches(cardSet, own, query);
     });
     return sortSets(list, sortBy);
   }, [folderSets, sortBy, query, cardIndex, statusFilter, now]);
@@ -181,9 +172,7 @@ export const FolderDetailView: React.FC<FolderDetailViewProps> = ({
           {(
             [
               ['all', '전체'],
-              ['forgetting', RECALL_LEVEL_LABEL.forgetting],
-              ['fading', RECALL_LEVEL_LABEL.fading],
-              ['remembered', RECALL_LEVEL_LABEL.remembered],
+              ...RECALL_FILTER_OPTIONS,
             ] as const
           ).map(([value, label]) => (
             <button
