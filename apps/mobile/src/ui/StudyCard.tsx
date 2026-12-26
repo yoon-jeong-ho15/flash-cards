@@ -1,5 +1,4 @@
 import React, {
-  useEffect,
   useImperativeHandle,
   useLayoutEffect,
   useRef,
@@ -7,7 +6,6 @@ import React, {
   type Ref,
 } from "react";
 import {
-  AccessibilityInfo,
   Animated,
   Easing,
   Pressable,
@@ -23,6 +21,7 @@ import { Icon } from "./Icon";
 import { Attachment, useImage } from "./kit";
 import { surfaceBorder, useThemedStyles, useUI, type Palette } from "./theme";
 import { Text } from "./Typography";
+import { useReduceMotion } from "./useReduceMotion";
 import { useSwipeMotion } from "./useSwipeMotion";
 
 export interface StudyCardHandle {
@@ -64,7 +63,7 @@ export function StudyCard({
   const { colors, s } = useUI();
   const study = useThemedStyles(createStyles);
   const openImage = useImage();
-  const [reduceMotion, setReduceMotion] = useState(true);
+  const reduceMotion = useReduceMotion();
   const rotation = useRef(new Animated.Value(0)).current;
   const [turning, setTurning] = useState(false);
   const flipInFlight = useRef(false);
@@ -77,18 +76,6 @@ export function StudyCard({
     front: { y: 0, height: 0, content: 0 },
     back: { y: 0, height: 0, content: 0 },
   });
-
-  useEffect(() => {
-    let active = true;
-    void AccessibilityInfo.isReduceMotionEnabled().then((enabled) => {
-      if (active) setReduceMotion(enabled);
-    });
-    const listener = AccessibilityInfo.addEventListener("reduceMotionChanged", setReduceMotion);
-    return () => {
-      active = false;
-      listener.remove();
-    };
-  }, []);
 
   const scrollFace = (dy: number, animated: boolean) => {
     const inner = facePositions.current[flipped ? "back" : "front"];

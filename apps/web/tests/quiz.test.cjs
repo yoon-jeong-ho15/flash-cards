@@ -1,7 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const { buildQuiz, canBuildQuiz, reconcileQuiz, frontSimilarity } = require(path.resolve(__dirname, '../../../packages/types/src/index.ts'));
+const { buildQuiz, buildQuizSteps, canBuildQuiz, reconcileQuiz, frontSimilarity } = require(path.resolve(__dirname, '../../../packages/types/src/index.ts'));
 
 const cards = ['a', 'b', 'c', 'd', 'e', 'f'].map((id) => ({ id, front: id }));
 const key = (card) => card.front;
@@ -143,4 +143,19 @@ test('the choice quiz of the apps compares the backs of the cards', () => {
   const pool = [card('a', '집중화의 해결', '<p>- 강제배분법</p>'), card('b', '관대화의 해결', '<p>-  강제 배분법</p><p></p>'),
     card('c', '시간적 오류의 해결', '<p>- 중요사건기록법</p>'), card('d', '연쇄효과의 해결', '<p>- 강제선택법</p>')];
   for (let i = 0; i < 20; i++) assert.deepEqual([...choiceQuiz.build(pool, ['a'])[0].choiceIds].sort(), ['a', 'c', 'd']);
+});
+
+test('building in steps reports growing progress and ends with the same quiz', () => {
+  const backLines = (card) => [`${card.front} back`];
+  const options = () => ({ backLines, onlyIds: ['b', 'e', 'f'], random: seeded(3) });
+  const steps = buildQuizSteps(cards, key, options());
+  const made = [];
+  let step;
+  while (!(step = steps.next()).done) {
+    assert.equal(step.value.total, 3);
+    made.push(step.value.made);
+  }
+  assert.deepEqual(step.value, buildQuiz(cards, key, options()));
+  assert.deepEqual([...new Set(made)], [0, 1, 2, 3], 'progress never goes back and reaches the total');
+  assert.ok(made.filter((count) => count === 0).length > 1, 'reading the cards can be paused too');
 });

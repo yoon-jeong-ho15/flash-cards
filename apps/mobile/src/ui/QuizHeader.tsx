@@ -1,8 +1,8 @@
 import React from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { QuizBar } from "./QuizBar";
 import { useUI, useThemedStyles, type Palette } from "./theme";
 import { Text } from "./Typography";
-import { Icon } from "./Icon";
 
 interface QuizHeaderProps {
   title: string;
@@ -23,22 +23,11 @@ export function QuizHeader({ title, mode, round, index, total, answered, correct
   const styles = useThemedStyles(createStyles);
   return (
     <>
-      <View style={styles.bar}>
-        <Pressable accessibilityRole="button" accessibilityLabel="테스트 나가기" onPress={onExit} style={styles.smallButton}>
-          <Icon name="close" size={22} color={colors.ink} />
-        </Pressable>
-        <View
-          accessibilityRole="progressbar"
-          accessibilityLabel="테스트 진행"
-          accessibilityValue={{ min: 0, max: total, now: index + 1 }}
-          style={styles.track}
-        >
-          <View style={[styles.trackFill, { width: `${((index + (answered ? 1 : 0)) / total) * 100}%` }]} />
-        </View>
+      <QuizBar label="테스트 진행" now={index + 1} total={total} fraction={(index + (answered ? 1 : 0)) / total} onExit={onExit}>
         <Text accessibilityLiveRegion="polite" numberOfLines={1} style={styles.badge}>
           문제 {index + 1}/{total}
         </Text>
-      </View>
+      </QuizBar>
       <View style={[s.row, styles.meta]}>
         <Text numberOfLines={1} style={[s.label, { flex: 1 }]}>
           {title} · {mode} · {round}회차
@@ -50,10 +39,6 @@ export function QuizHeader({ title, mode, round, index, total, answered, correct
 }
 
 const createStyles = (colors: Palette) => StyleSheet.create({
-  bar: { paddingHorizontal: 12, paddingVertical: 8, flexDirection: "row", alignItems: "center", gap: 12 },
-  smallButton: { minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" },
-  track: { flex: 1, height: 6, borderRadius: 99, backgroundColor: colors.track, overflow: "hidden" },
-  trackFill: { height: "100%", borderRadius: 99, backgroundColor: colors.primary },
   badge: {
     borderRadius: 10,
     backgroundColor: colors.pale,

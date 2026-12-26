@@ -22,13 +22,16 @@ export interface QuizProgress<Q, A> {
   wrong: Q[];
 }
 
+/** A round about to start with questions already made. */
+export const quizSessionOf = <Q, A>(asked: Q[], round = 1): QuizSession<Q, A> => ({ asked, index: 0, answers: {}, round });
+
 /** Asks `onlyIds`, or every card when undefined. */
 export const startQuizSession = <Q extends { cardId: string }, A>(
   kind: QuizKind<Q, A>,
   cards: Card[],
   onlyIds: string[] | undefined,
   round = 1
-): QuizSession<Q, A> => ({ asked: kind.build(cards, onlyIds), index: 0, answers: {}, round });
+): QuizSession<Q, A> => quizSessionOf(kind.build(cards, onlyIds), round);
 
 /** Where the round stands against the cards that still exist. */
 export function quizProgress<Q extends { cardId: string }, A>(

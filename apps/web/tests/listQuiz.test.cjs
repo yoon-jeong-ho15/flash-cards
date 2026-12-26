@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const {
   buildListQuiz,
+  buildListQuizSteps,
   canBuildListQuiz,
   isListAnswerCorrect,
   listAnswerCount,
@@ -128,4 +129,15 @@ test('grading needs exactly the answers; a retry asks only the given cards; dele
   const retry = buildListQuiz(sets, source, { random: seeded(3), onlyIds: ['public', 'club'] });
   assert.deepEqual(retry.map((item) => item.cardId).sort(), ['club', 'public']);
   assert.deepEqual(reconcileListQuiz(retry, new Set(['club'])).map((item) => item.cardId), ['club']);
+});
+
+test('building a list quiz in steps counts only cards with items and ends with the same quiz', () => {
+  const steps = buildListQuizSteps(sets, source, { random: seeded(3) });
+  const seen = [];
+  let step;
+  while (!(step = steps.next()).done) seen.push(step.value);
+  assert.deepEqual(step.value, buildListQuiz(sets, source, { random: seeded(3) }));
+  assert.deepEqual([...new Set(seen.map(({ made }) => made))], [0, 1, 2, 3, 4]);
+  assert.deepEqual(seen.at(-1), { made: 4, total: 4 }, 'the card without items is not counted');
+  assert.ok(seen.every(({ made, total }) => total === 4 || (total === 0 && made === 0)), 'the total is 0 until the items are read');
 });

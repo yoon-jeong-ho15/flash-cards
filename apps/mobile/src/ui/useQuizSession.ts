@@ -1,6 +1,7 @@
-import { useMemo, useRef, useState } from 'react';
-import { answerQuiz, previousQuestion, quizProgress, startQuizSession, type QuizKind } from '@flashcards/shared';
-import { claimFirstAnswer } from '@flashcards/types';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { answerQuiz, previousQuestion, quizProgress, quizSessionOf, type QuizKind, type QuizSession } from '@flashcards/shared';
+import { claimFirstAnswer, type QuizBuildProgress } from '@flashcards/types';
+import { runFor } from '../core/slices';
 import type { Card } from '../core/types';
 import { store } from '../platform/runtime';
 import { showError } from './kit';
@@ -15,12 +16,64 @@ interface QuizSessionOptions {
   onFinished?: () => void;
 }
 
+/**
+ * How long each turn of work may hold the JS thread, and so a touch on the exit button. Shorter turns waste more time
+ * between them. Questions ready within the first turn start the quiz without a loading screen.
+ */
+const SLICE_MS = 100;
+/** How often the progress on screen moves. Rendering after every slice would make the wait far longer. */
+const PROGRESS_MS = 200;
+
+type BuildSteps<Q> = Iterator<QuizBuildProgress, Q[]>;
+interface Visit<Q, A> {
+  /** Without questions while `pending`. */
+  session: QuizSession<Q, A>;
+  /** The round's questions are still being made. */
+  pending?: { steps: BuildSteps<Q>; progress: QuizBuildProgress };
+}
+
+/** Makes questions for one turn: the round starts once all are made, and is pending until then. */
+function prepareRound<Q, A>(steps: BuildSteps<Q>, round: number): Visit<Q, A> {
+  const step = runFor(steps, SLICE_MS);
+  if (step.done) return { session: quizSessionOf(step.value, round) };
+  return { session: quizSessionOf([], round), pending: { steps, progress: step.value } };
+}
+
 /** One visit to a quiz screen: the questions, the answers so far, retry rounds, and recording each card's first answer. */
 export function useQuizSession<Q extends { cardId: string }, A>(
   kind: QuizKind<Q, A>,
   { cards, onlyIds, onFinished }: QuizSessionOptions
 ) {
-  const [session, setSession] = useState(() => startQuizSession(kind, cards, onlyIds));
+  const startRound = (ids: string[] | undefined, round: number) => prepareRound<Q, A>(kind.buildSteps(cards, ids), round);
+  const [{ session, pending }, setVisit] = useState(() => startRound(onlyIds, 1));
+  const setSession = (update: (previous: QuizSession<Q, A>) => QuizSession<Q, A>) =>
+    setVisit((visit) => (visit.pending ? visit : { session: update(visit.session) }));
+
+  // Making hundreds of questions takes seconds, so it goes in turns with rendering and touches. Leaving the screen ends it.
+  const [failure, setFailure] = useState<{ error: unknown }>();
+  const steps = pending?.steps;
+  const { round } = session;
+  useEffect(() => {
+    if (!steps) return;
+    let shownAt = Date.now();
+    let timer: ReturnType<typeof setTimeout>;
+    const work = () => {
+      try {
+        const visit = prepareRound<Q, A>(steps, round);
+        if (visit.pending) timer = setTimeout(work, 0);
+        if (visit.pending && Date.now() - shownAt < PROGRESS_MS) return;
+        shownAt = Date.now();
+        setVisit(visit);
+      } catch (error) {
+        setFailure({ error });
+      }
+    };
+    timer = setTimeout(work, 0);
+    return () => clearTimeout(timer);
+  }, [steps, round]);
+  // Thrown here, it reaches the error boundary; thrown from the timer, it would close the app.
+  if (failure) throw failure.error;
+
   // Cards already scored while this screen is open, across retry rounds and restarts.
   const scored = useRef(new Set<string>());
 
@@ -45,18 +98,20 @@ export function useQuizSession<Q extends { cardId: string }, A>(
 
   return {
     ...progress,
+    /** Set while the questions are still being made. */
+    preparing: pending?.progress,
     byId,
     index: session.index,
-    round: session.round,
+    round,
     answers: session.answers,
     submit,
     next,
     /** Shows the question before, with its answer; that answer and its score stand. */
     previous: () => setSession((session) => previousQuestion(session, questions.length)),
     /** Asks only the wrong ones again, as the next round. */
-    retryWrong: () => setSession(startQuizSession(kind, cards, wrong.map((q) => q.cardId), session.round + 1)),
+    retryWrong: () => setVisit(startRound(wrong.map((q) => q.cardId), round + 1)),
     /** Starts over with everything, back at round 1. */
-    restartAll: () => setSession(startQuizSession(kind, cards, onlyIds)),
+    restartAll: () => setVisit(startRound(onlyIds, 1)),
   };
 }
 

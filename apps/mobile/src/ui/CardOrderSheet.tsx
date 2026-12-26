@@ -1,11 +1,12 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, Easing, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Animated, Easing, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import type { CardInput } from '../core/types';
 import { plainText } from '../core/content';
 import { radius, useThemedStyles, type Palette } from './theme';
 import { Text } from './Typography';
 import { Icon } from './Icon';
 import { Button, Sheet, attempt } from './kit';
+import { useReduceMotion } from './useReduceMotion';
 
 type OrderableCard = Pick<CardInput, 'termRichText' | 'definitionRichText' | 'frontImageUrl' | 'backImageUrl' | 'imageUrl'> & { id: string };
 
@@ -22,7 +23,7 @@ export function CardOrderSheet({ cards, setTitle, onClose, onSave, hint = 'ë³€ê²
   const [saving, setSaving] = useState(false);
   const [moving, setMoving] = useState(false);
   const [activeId, setActiveId] = useState<string | null>(null);
-  const [reduceMotion, setReduceMotion] = useState(true);
+  const reduceMotion = useReduceMotion();
   const inFlight = useRef(false);
   const savingRef = useRef(false);
   const version = useRef(0);
@@ -43,20 +44,9 @@ export function CardOrderSheet({ cards, setTitle, onClose, onSave, hint = 'ë³€ê²
     inFlight.current = false;
     setMoving(false);
   }, [order]);
-  useEffect(() => {
-    let active = true;
-    void AccessibilityInfo.isReduceMotionEnabled().then(value => {
-      if (active) setReduceMotion(value);
-    }).catch(() => {});
-    const listener = AccessibilityInfo.addEventListener('reduceMotionChanged', value => {
-      if (active) setReduceMotion(value);
-    });
-    return () => {
-      active = false;
-      version.current++;
-      offsets.current.forEach(value => value.stopAnimation());
-      listener.remove();
-    };
+  useEffect(() => () => {
+    version.current++;
+    offsets.current.forEach(value => value.stopAnimation());
   }, []);
 
   const move = (id: string, delta: -1 | 1) => {

@@ -4,6 +4,7 @@ import type { Card } from "../core/types";
 import { Button, NoticeDialog } from "./kit";
 import { PreviousQuestionButton } from "./PreviousQuestionButton";
 import { QuizHeader } from "./QuizHeader";
+import { QuizLoading } from "./QuizLoading";
 import { QuizResult } from "./QuizResult";
 import { useThemedStyles, type Palette } from "./theme";
 import type { QuizVisit } from "./useQuizSession";
@@ -29,7 +30,7 @@ interface QuizScreenProps<Q extends { cardId: string }, A> {
   renderWrong: (question: Q, card: Card) => React.ReactNode;
 }
 
-/** What every quiz screen shares: the missing and too-few-cards notices, the result, and the frame around a question. */
+/** What every quiz screen shares: the notices, the loading screen, the result, and the frame around a question. */
 export function QuizScreen<Q extends { cardId: string }, A>({
   source: { title, backLabel },
   quiz,
@@ -49,6 +50,7 @@ export function QuizScreen<Q extends { cardId: string }, A>({
 
   if (title === undefined)
     return <NoticeDialog title="테스트할 자료를 찾을 수 없어요" buttons={[{ text: "테스트 나가기", onPress: onExit }]} />;
+  if (quiz.preparing) return <QuizLoading progress={quiz.preparing} onExit={onExit} />;
   if (!questions.length)
     return (
       <NoticeDialog

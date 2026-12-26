@@ -18,7 +18,7 @@ const FORGETTING = () => memoryAged(2, 60);
 const percentOf = card => types.recallPercent(card, Date.now());
 
 const externals = ['react-native-safe-area-context', 'react-native-svg', 'react', 'react-native', 'expo-haptics', '../platform/runtime', '../editor/RichText', './kit', './CardComposer', './Icon', './useSwipeMotion', './useScreenNow', './FolderForm', './FolderPicker', './Typography', './theme', './SetInfoForm'];
-const sources = Object.fromEntries(['Study', 'SetLibrary', 'FolderLibrary', 'Search', 'SetDetail', 'StudyFolder', 'SetTile', 'Quiz', 'ListQuiz', 'EditCard', 'QuizCardEdit'].map(name => [name, esbuild.buildSync({
+const sources = Object.fromEntries(['Study', 'SetLibrary', 'FolderLibrary', 'Search', 'SetDetail', 'StudyFolder', 'SetTile', 'Quiz', 'ListQuiz', 'QuizLoading', 'EditCard', 'QuizCardEdit'].map(name => [name, esbuild.buildSync({
   entryPoints: [path.resolve(__dirname, `../src/ui/${name}.tsx`)], bundle: true, platform: 'node', format: 'cjs',
   write: false, external: externals, tsconfigRaw: { compilerOptions: { jsx: 'react' } },
 }).outputFiles[0].text]));
@@ -63,7 +63,9 @@ function screenHarness(store, screen, exportName = screen, dimensions = { width:
     useEffect: effect, useLayoutEffect: effect, useDeferredValue: value => value,
   };
   class Value { setValue() {} stopAnimation() {} interpolate() { return 0; } }
-  const native = { useWindowDimensions: () => dimensions, StyleSheet: { create: value => value }, Animated: { Value, View: 'Animated.View', timing: (_, config) => ({ start: () => flipAnimations.push(config) }) }, Easing: { inOut: value => value, cubic: 'cubic' },
+  const loops = { running: 0 };
+  const loop = () => ({ start: () => { loops.running++; }, stop: () => { loops.running--; } });
+  const native = { useWindowDimensions: () => dimensions, StyleSheet: { create: value => value }, Animated: { Value, View: 'Animated.View', timing: (_, config) => ({ start: () => flipAnimations.push(config) }), loop }, Easing: { inOut: value => value, cubic: 'cubic' },
     AccessibilityInfo: {
       isReduceMotionEnabled: async () => false,
       addEventListener: (_, listener) => {
@@ -137,12 +139,13 @@ function screenHarness(store, screen, exportName = screen, dimensions = { width:
     swipe: () => swipeProps,
     setReduceMotion: (enabled) => reduceMotionChanged(enabled),
     flipAnimations,
+    loops,
     cleanup: () => { cleanup(cardSlots); cleanup(slots); },
   };
 }
 
 function expandQuizParts(tree) {
-  for (const part of nodes(tree).filter(node => ['QuizScreen', 'QuizQuestionCard', 'QuizHeader', 'QuizResult'].includes(node.type?.name))) {
+  for (const part of nodes(tree).filter(node => ['QuizScreen', 'QuizQuestionCard', 'QuizHeader', 'QuizBar', 'QuizResult'].includes(node.type?.name))) {
     part.props.children = [part.type(part.props)];
     expandQuizParts(part.props.children);
   }
@@ -1052,5 +1055,122 @@ test('saving an edit keeps the memory recorded while the editor was open', async
     assert.equal(saved.termRichText, '<p>고친 질문</p>');
     assert.deepEqual(saved.memory, memory);
     assert.equal(closed, 1);
+  } finally { screen.cleanup(); }
+});
+
+// Every look at the clock takes a second, so each turn of work ends after one step and even a small quiz is slow to make.
+const slowClock = t => {
+  const start = Date.now();
+  let looks = 0;
+  t.mock.method(Date, 'now', () => start + 1000 * ++looks);
+};
+const turn = () => new Promise(resolve => setTimeout(resolve, 0));
+const loading = tree => nodes(tree).find(node => node.type?.name === 'QuizLoading');
+/** Renders until the questions are ready; returns the first tree without the loading screen and the progress shown before it. */
+async function waitForQuiz(screen, props) {
+  const shown = [];
+  for (let i = 0; i < 200; i++) {
+    const tree = screen.render(props);
+    if (!loading(tree)) return { tree, shown };
+    shown.push(loading(tree).props.progress);
+    await turn();
+  }
+  assert.fail('the questions were never ready');
+}
+
+for (const name of ['Quiz', 'ListQuiz']) {
+  test(`${name} shows how far it is while questions are made, also for a restart, and finishes once`, async t => {
+    const f = await fixture();
+    const screen = screenHarness(f.store, name);
+    let finishes = 0;
+    const props = { folderId: f.folder, onExit() {}, onFinished: () => finishes++ };
+    for (const id of f.ids) await f.store.updateCard(id, { definitionRichText: `<p>- ${id}A</p><p>- ${id}B</p>` });
+    slowClock(t);
+    try {
+      let { tree, shown } = await waitForQuiz(screen, props);
+      assert.deepEqual([...new Set(shown.map(({ made }) => made))], [0, 1, 2, 3]);
+      assert.ok(text(tree).includes('문제 1/3'));
+      for (let i = 0; i < 3; i++) {
+        button(screen.render(props), '모르겠어요').onPress();
+        await tick();
+        button(screen.render(props), i === 2 ? '결과 보기' : '다음 문제').onPress();
+      }
+      button(screen.render(props), '틀린 문제 다시 풀기').onPress();
+      ({ tree, shown } = await waitForQuiz(screen, props));
+      assert.ok(shown.length > 0, 'a retry shows it too');
+      assert.ok(text(tree).includes('문제 1/3') && text(tree).includes('2회차'));
+      assert.equal(finishes, 1);
+    } finally { screen.cleanup(); }
+  });
+}
+
+test('closing the loading screen leaves the quiz and stops making questions', async t => {
+  const f = await fixture();
+  const screen = screenHarness(f.store, 'Quiz');
+  let exits = 0;
+  const props = { folderId: f.folder, onExit: () => exits++ };
+  slowClock(t);
+  loading(screen.render(props)).props.onExit();
+  assert.equal(exits, 1);
+  screen.cleanup();
+  const looks = Date.now.mock.callCount();
+  await turn(); await turn();
+  assert.equal(Date.now.mock.callCount(), looks, 'no work is left behind');
+});
+
+test('cards and folders deleted while questions are made are handled as during a quiz', async t => {
+  const f = await fixture();
+  const screen = screenHarness(f.store, 'Quiz');
+  const props = { folderId: f.folder, onExit() {} };
+  slowClock(t);
+  try {
+    assert.ok(loading(screen.render(props)));
+    await f.store.deleteCard(f.ids[2]);
+    const { tree } = await waitForQuiz(screen, props);
+    assert.ok(text(tree).includes('문제 1/2'));
+  } finally { screen.cleanup(); }
+  const other = screenHarness(f.store, 'Quiz');
+  try {
+    assert.ok(loading(other.render(props)));
+    await f.store.deleteFolder(f.folder);
+    assert.ok(nodes(other.render(props)).some(node => node.type === 'NoticeDialog' && node.props.title === '테스트할 자료를 찾을 수 없어요'));
+  } finally { other.cleanup(); }
+});
+
+test('an error while questions are made reaches the screen, where the error notice catches it', async t => {
+  const f = await fixture();
+  const screen = screenHarness(f.store, 'Quiz');
+  const props = { folderId: f.folder, onExit() {} };
+  slowClock(t);
+  try {
+    const state = f.store.getState();
+    const broken = { ...state, cards: state.cards.map(card => (card.id === f.ids[1] ? { ...card, termRichText: null } : card)) };
+    t.mock.method(f.store, 'getState', () => broken);
+    await assert.rejects(waitForQuiz(screen, props), TypeError);
+  } finally { screen.cleanup(); }
+});
+
+test('the loading screen shows the count, closes, and only moves its cards when motion is allowed', async () => {
+  const f = await fixture();
+  const screen = screenHarness(f.store, 'QuizLoading');
+  let exits = 0;
+  const props = { progress: { made: 0, total: 0 }, onExit: () => exits++ };
+  try {
+    let tree = screen.render(props);
+    assert.ok(text(tree).includes('문제를 만들고 있어요'));
+    assert.ok(!text(tree).includes('/'), 'no count while the total is unknown');
+    props.progress = { made: 320, total: 1299 };
+    tree = screen.render(props);
+    assert.ok(text(tree).includes('320 / 1,299'));
+    assert.deepEqual(accessible(tree, 'progressbar', '문제 준비').accessibilityValue, { min: 0, max: 1299, now: 320 });
+    accessible(tree, 'button', '테스트 나가기').onPress();
+    assert.equal(exits, 1);
+    assert.equal(screen.loops.running, 0, 'cards rest until the setting is known');
+    await tick();
+    screen.render(props);
+    assert.equal(screen.loops.running, 1);
+    screen.setReduceMotion(true);
+    screen.render(props);
+    assert.equal(screen.loops.running, 0);
   } finally { screen.cleanup(); }
 });

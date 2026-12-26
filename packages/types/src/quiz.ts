@@ -33,6 +33,20 @@ export interface ChoiceQuizOptions<T> extends QuizOptions {
 
 export const QUIZ_CHOICE_COUNT = 4;
 
+/** How far building a quiz has come, for a screen that shows it. */
+export interface QuizBuildProgress {
+  made: number;
+  /** Questions to make; 0 while that is not known yet. */
+  total: number;
+}
+
+/** Runs a stepwise build to its end at once. */
+function finishBuild<Q>(steps: Generator<QuizBuildProgress, Q[]>): Q[] {
+  let step = steps.next();
+  while (!step.done) step = steps.next();
+  return step.value;
+}
+
 /** A quiz needs at least two cards whose fronts look different, or every question would be a giveaway. */
 export function canBuildQuiz<T extends { id: string }>(cards: T[], frontKey: (card: T) => string): boolean {
   return new Set(cards.map(frontKey)).size >= 2;
@@ -68,12 +82,14 @@ export function frontSimilarity(a: string, b: string, gramsA = bigrams(a), grams
   return 0.4 * length + 0.6 * (union ? shared / union : 0);
 }
 
-/** Finds the other fronts that would also be right: those of cards whose back holds every line of the given card's back. */
-function alsoRight<T extends { id: string }>(cards: T[], keys: Map<string, string>, backLines: (card: T) => string[]) {
-  const backs = new Map(cards.map((card) => [card.id, new Set(backLines(card).map(itemKey).filter(Boolean))]));
+/**
+ * Finds the other fronts that would also be right: those of cards whose back holds every line of the given card's back.
+ * `backs` has each card's back as item keys.
+ */
+function alsoRight(keys: Map<string, string>, backs: Map<string, Set<string>>) {
   const byLine = new Map<string, string[]>();
   for (const [id, lines] of backs) for (const line of lines) byLine.set(line, [...(byLine.get(line) ?? []), id]);
-  return (card: T): Set<string> => {
+  return (card: { id: string }): Set<string> => {
     const [first, ...rest] = backs.get(card.id)!;
     const holders = first === undefined ? [] : byLine.get(first)!;
     return new Set(holders.filter((id) => rest.every((line) => backs.get(id)!.has(line))).map((id) => keys.get(id)!));
@@ -91,13 +107,30 @@ function alsoRight<T extends { id: string }>(cards: T[], keys: Map<string, strin
  *
  * `frontKey` returns the normalized visible text, a NUL, then anything else that tells fronts apart (an image URL).
  */
-export function buildQuiz<T extends { id: string }>(
+export const buildQuiz = <T extends { id: string }>(
+  cards: T[],
+  frontKey: (card: T) => string,
+  options?: ChoiceQuizOptions<T>
+): QuizQuestion[] => finishBuild(buildQuizSteps(cards, frontKey, options));
+
+/**
+ * `buildQuiz` in small steps, so a screen can stay responsive while a large quiz is made. Reading a card and making
+ * a question are one step each.
+ */
+export function* buildQuizSteps<T extends { id: string }>(
   cards: T[],
   frontKey: (card: T) => string,
   { choiceCount = QUIZ_CHOICE_COUNT, random = Math.random, onlyIds, backLines }: ChoiceQuizOptions<T> = {}
-): QuizQuestion[] {
+): Generator<QuizBuildProgress, QuizQuestion[]> {
   const need = choiceCount - 1;
-  const keys = new Map(cards.map((card) => [card.id, frontKey(card)]));
+  const asked = onlyIds ? new Set(onlyIds) : null;
+  const askedCards = asked ? cards.filter((card) => asked.has(card.id)) : cards;
+  const total = askedCards.length;
+  const keys = new Map<string, string>();
+  for (const card of cards) {
+    keys.set(card.id, frontKey(card));
+    yield { made: 0, total };
+  }
   // One candidate per distinct front, picked at random among cards that look the same.
   const fronts = new Map<string, { id: string; text: string; grams: Set<string> }>();
   for (const card of shuffled(cards, random)) {
@@ -105,11 +138,20 @@ export function buildQuiz<T extends { id: string }>(
     if (fronts.has(key)) continue;
     const text = keyText(key);
     fronts.set(key, { id: card.id, text, grams: bigrams(text) });
+    yield { made: 0, total };
   }
-  const asked = onlyIds ? new Set(onlyIds) : null;
-  const rightFronts = backLines && alsoRight(cards, keys, backLines);
+  let rightFronts: ReturnType<typeof alsoRight> | undefined;
+  if (backLines) {
+    const backs = new Map<string, Set<string>>();
+    for (const card of cards) {
+      backs.set(card.id, new Set(backLines(card).map(itemKey).filter(Boolean)));
+      yield { made: 0, total };
+    }
+    rightFronts = alsoRight(keys, backs);
+  }
   const questions: QuizQuestion[] = [];
-  for (const card of shuffled(asked ? cards.filter((c) => asked.has(c.id)) : cards, random)) {
+  let made = 0;
+  for (const card of shuffled(askedCards, random)) {
     const answerKey = keys.get(card.id)!;
     const answer = fronts.get(answerKey)!;
     const right = rightFronts?.(card);
@@ -131,8 +173,8 @@ export function buildQuiz<T extends { id: string }>(
       .map((d) => d.id);
     // Too few ordinary fronts: fill with the near-duplicates, which `scored` keeps last.
     for (const d of scored.slice(closest.length)) if (distractors.length < need) distractors.push(d.id);
-    if (!distractors.length) continue;
-    questions.push({ cardId: card.id, choiceIds: shuffled([card.id, ...distractors], random) });
+    if (distractors.length) questions.push({ cardId: card.id, choiceIds: shuffled([card.id, ...distractors], random) });
+    yield { made: ++made, total };
   }
   return questions;
 }
@@ -164,8 +206,11 @@ export function richTextLines(html: string, toText: (fragment: string) => string
     .filter(Boolean);
 }
 
-/** Compares items by their letters and digits only, so "경합성 있음" and "경합성있음." are the same item. */
-const itemKey = (text: string) => text.toLocaleLowerCase('ko-KR').replace(/[^\p{L}\p{N}]/gu, '');
+/**
+ * Compares items by their letters and digits only, so "경합성 있음" and "경합성있음." are the same item.
+ * Not `toLocaleLowerCase`: Korean has no casing rules of its own, and on Android each call takes milliseconds.
+ */
+const itemKey = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
 
 /** A numbered line ("1. item", "2) item") also starts a list item. */
 const NUMBER_MARKER = /^\d+[.)]\s+/;
@@ -231,27 +276,42 @@ export function canBuildListQuiz<T>(cards: T[], items: (card: T) => string[]): b
  * from a card whose front reads like this one, are preferred (weighted draw from the closest, as in `buildQuiz`).
  * Items that read the same as an answer are never offered as wrong; near-duplicates only as a last resort.
  */
-export function buildListQuiz<T extends { id: string }>(
+export const buildListQuiz = <T extends { id: string }>(
+  cards: T[],
+  source: ListQuizSource<T>,
+  options?: QuizOptions
+): ListQuizQuestion[] => finishBuild(buildListQuizSteps(cards, source, options));
+
+/** `buildListQuiz` in small steps (see `buildQuizSteps`). Only cards that list items count as questions to make. */
+export function* buildListQuizSteps<T extends { id: string }>(
   cards: T[],
   { items, frontKey }: ListQuizSource<T>,
   { choiceCount = LIST_QUIZ_CHOICE_COUNT, random = Math.random, onlyIds }: QuizOptions = {}
-): ListQuizQuestion[] {
-  const lists = new Map(cards.map((card) => [card.id, items(card)]));
-  const fronts = new Map(cards.map((card) => {
+): Generator<QuizBuildProgress, ListQuizQuestion[]> {
+  const lists = new Map<string, string[]>();
+  const fronts = new Map<string, { text: string; grams: Set<string> }>();
+  for (const card of cards) {
+    lists.set(card.id, items(card));
     const text = keyText(frontKey(card));
-    return [card.id, { text, grams: bigrams(text) }];
-  }));
+    fronts.set(card.id, { text, grams: bigrams(text) });
+    yield { made: 0, total: 0 };
+  }
+  const asked = onlyIds ? new Set(onlyIds) : null;
+  const askedCards = asked ? cards.filter((card) => asked.has(card.id)) : cards;
+  const total = askedCards.filter((card) => lists.get(card.id)!.length).length;
   // Every distinct item once, credited to a random card among those that list it.
   const pool = new Map<string, { text: string; key: string; grams: Set<string>; cardId: string }>();
-  for (const card of shuffled(cards, random))
+  for (const card of shuffled(cards, random)) {
     for (const text of lists.get(card.id)!) {
       const key = itemKey(text);
       if (!pool.has(key)) pool.set(key, { text, key, grams: bigrams(key), cardId: card.id });
     }
+    yield { made: 0, total };
+  }
   const everyItem = [...pool.values()];
-  const asked = onlyIds ? new Set(onlyIds) : null;
   const questions: ListQuizQuestion[] = [];
-  for (const card of shuffled(asked ? cards.filter((c) => asked.has(c.id)) : cards, random)) {
+  let made = 0;
+  for (const card of shuffled(askedCards, random)) {
     const answers = lists.get(card.id)!;
     if (!answers.length) continue;
     const answerKeys = answers.map(itemKey);
@@ -278,14 +338,15 @@ export function buildListQuiz<T extends { id: string }>(
       .slice(0, need)
       .map((d) => d.text);
     for (const d of scored.slice(closest.length)) if (distractors.length < need) distractors.push(d.text);
-    if (distractors.length < LIST_QUIZ_MIN_DISTRACTORS) continue;
-    questions.push({
-      cardId: card.id,
-      choices: shuffled(
-        [...answers.map((text) => ({ text, correct: true })), ...distractors.map((text) => ({ text, correct: false }))],
-        random
-      ),
-    });
+    if (distractors.length >= LIST_QUIZ_MIN_DISTRACTORS)
+      questions.push({
+        cardId: card.id,
+        choices: shuffled(
+          [...answers.map((text) => ({ text, correct: true })), ...distractors.map((text) => ({ text, correct: false }))],
+          random
+        ),
+      });
+    yield { made: ++made, total };
   }
   return questions;
 }
