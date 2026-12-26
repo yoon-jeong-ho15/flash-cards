@@ -1,7 +1,8 @@
 import type { Card, CardSet } from '@flashcards/types';
 import { plainText } from './richText';
 
-const normalize = (text: string) => text.toLocaleLowerCase('ko-KR');
+/** Not `toLocaleLowerCase`, which is slow on Android (see `itemKey` in the types package). */
+const normalize = (text: string) => text.toLowerCase();
 
 /** Case-insensitive search; a blank query matches everything. */
 export const textMatches = (text: string, query: string): boolean => normalize(text).includes(normalize(query.trim()));

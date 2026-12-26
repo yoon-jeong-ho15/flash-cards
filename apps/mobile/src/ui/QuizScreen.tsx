@@ -4,6 +4,7 @@ import type { Card } from "../core/types";
 import { Button, NoticeDialog } from "./kit";
 import { PreviousQuestionButton } from "./PreviousQuestionButton";
 import { QuizHeader } from "./QuizHeader";
+import { QuizLoading } from "./QuizLoading";
 import { QuizResult } from "./QuizResult";
 import { useThemedStyles, type Palette } from "./theme";
 import type { QuizVisit } from "./useQuizSession";
@@ -25,11 +26,11 @@ interface QuizScreenProps<Q extends { cardId: string }, A> {
   /** Takes the place of the next button until the question is answered. */
   submitButton?: React.ReactNode;
   renderQuestion: (question: Q, card: Card) => React.ReactNode;
-  /** A wrong question's row on the result. */
-  renderWrong: (question: Q, card: Card) => React.ReactNode;
+  /** A wrong card's row on the result; without the question when it was answered on an earlier visit. */
+  renderWrong: (card: Card, question?: Q) => React.ReactNode;
 }
 
-/** What every quiz screen shares: the missing and too-few-cards notices, the result, and the frame around a question. */
+/** What every quiz screen shares: the notices, the loading screen, the result, and the frame around a question. */
 export function QuizScreen<Q extends { cardId: string }, A>({
   source: { title, backLabel },
   quiz,
@@ -44,11 +45,12 @@ export function QuizScreen<Q extends { cardId: string }, A>({
   renderWrong,
 }: QuizScreenProps<Q, A>) {
   const styles = useThemedStyles(createStyles);
-  const { byId, questions, index, round, question, correctCount, wrong } = quiz;
+  const { byId, questions, index, round, question, outcome } = quiz;
   const answered = quiz.answer !== undefined;
 
   if (title === undefined)
     return <NoticeDialog title="테스트할 자료를 찾을 수 없어요" buttons={[{ text: "테스트 나가기", onPress: onExit }]} />;
+  if (quiz.preparing) return <QuizLoading progress={quiz.preparing} onExit={onExit} />;
   if (!questions.length)
     return (
       <NoticeDialog
@@ -58,6 +60,7 @@ export function QuizScreen<Q extends { cardId: string }, A>({
       />
     );
   if (!question) {
+    const { total, correctCount, wrong, unknownCount } = outcome;
     const startRound = (start: () => void) => () => {
       onNewRound?.();
       start();
@@ -66,19 +69,19 @@ export function QuizScreen<Q extends { cardId: string }, A>({
       <QuizResult
         title={title}
         round={round}
-        total={questions.length}
+        total={total}
         correctCount={correctCount}
         wrongCount={wrong.length}
-        summary={summary}
+        summary={unknownCount ? `${summary} 앞서 푼 ${unknownCount}문제는 맞았는지 기록이 없어 뺐어요.` : summary}
         backLabel={backLabel}
         onPrevious={quiz.previous}
         onRetryWrong={startRound(quiz.retryWrong)}
         onRestartAll={startRound(quiz.restartAll)}
         onExit={onExit}
       >
-        {wrong.map((q, i) => (
-          <View key={q.cardId} style={[styles.reviewRow, i > 0 && styles.reviewDivider]}>
-            {renderWrong(q, byId.get(q.cardId)!)}
+        {wrong.map(({ cardId, question }, i) => (
+          <View key={cardId} style={[styles.reviewRow, i > 0 && styles.reviewDivider]}>
+            {renderWrong(byId.get(cardId)!, question)}
           </View>
         ))}
       </QuizResult>
@@ -92,10 +95,8 @@ export function QuizScreen<Q extends { cardId: string }, A>({
           title={title}
           mode={mode}
           round={round}
-          index={index}
-          total={questions.length}
+          progress={quiz.header}
           answered={answered}
-          correctCount={correctCount}
           onExit={onExit}
         />
         <View style={styles.page}>{renderQuestion(question, byId.get(question.cardId)!)}</View>

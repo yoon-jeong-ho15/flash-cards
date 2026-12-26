@@ -11,7 +11,7 @@ test('cloud reads never delete or migrate documents, and writes check account ow
     flashcard_cards:[...seed.data().cards,{...seed.card,id:'orphan',setId:'missing'}]};
   const firestore={
     collection:(_db,name)=>name,query:name=>name,where:()=>{},doc:(_db,name,id)=>({name,id}),
-    getDocsFromServer:async name=>({docs:snapshots[name].map(item=>({id:item.id,data:()=>item}))}),
+    runTransaction: async () => undefined, getDocsFromServer:async name=>({docs:snapshots[name].map(item=>({id:item.id,data:()=>item}))}),
     deleteField:()=>DELETE_FIELD,
     deleteDoc:async ref=>{operations.push({type:'delete',ref});},
     writeBatch:()=>({set:(ref,data)=>operations.push({type:'set',ref,data}),delete:ref=>operations.push({type:'delete',ref}),
@@ -47,7 +47,7 @@ test('readCard maps learned:true to 75 and null familiarity to unrated',async()=
     card('scored',{familiarity:40,familiarityAt:7,learned:true}),
   ]};
   const firestore={collection:(_db,name)=>name,query:name=>name,where:()=>{},
-    getDocsFromServer:async name=>({docs:snapshots[name].map(item=>({id:item.id,data:()=>item}))})};
+    runTransaction: async () => undefined, getDocsFromServer:async name=>({docs:snapshots[name].map(item=>({id:item.id,data:()=>item}))})};
   const h=createHarness({},new Map(),{
     [path.resolve(__dirname,'../src/services/flashcardService.ts')]:null,
     [path.resolve(__dirname,'../src/lib/firebase.ts')]:{db:{},auth:{currentUser:{uid:'a'}},isFirebaseConfigured:true},
@@ -69,7 +69,7 @@ test('restoring an archived folder clears archivedAt on the server',async()=>{
   const server={flashcard_folders:{f1:folder},flashcard_sets:{},flashcard_cards:{}};
   const firestore={
     collection:(_db,name)=>name,query:name=>name,where:()=>{},doc:(_db,name,id)=>({name,id}),
-    getDocsFromServer:async name=>({docs:Object.values(server[name]).map(item=>({id:item.id,data:()=>item}))}),
+    runTransaction: async () => undefined, getDocsFromServer:async name=>({docs:Object.values(server[name]).map(item=>({id:item.id,data:()=>item}))}),
     deleteField:()=>DELETE_FIELD,
     // Merge writes keep every server field that is not sent.
     writeBatch:()=>{const writes=[];return{set:(ref,data)=>writes.push([ref,data]),
@@ -98,7 +98,7 @@ test('folder amounts reach the server, and a folder without them never clears th
   const server={flashcard_folders:{f1:folder},flashcard_sets:{},flashcard_cards:{}};
   const firestore={
     collection:(_db,name)=>name,query:name=>name,where:()=>{},doc:(_db,name,id)=>({name,id}),
-    getDocsFromServer:async name=>({docs:Object.values(server[name]).map(item=>({id:item.id,data:()=>item}))}),
+    runTransaction: async () => undefined, getDocsFromServer:async name=>({docs:Object.values(server[name]).map(item=>({id:item.id,data:()=>item}))}),
     deleteField:()=>DELETE_FIELD,
     // Merge writes keep every server field that is not sent.
     writeBatch:()=>{const writes=[];return{set:(ref,data)=>writes.push([ref,data]),

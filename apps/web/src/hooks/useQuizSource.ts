@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react';
-import { TODAY_BUNDLE_LABEL, bundlePool, type TodaySource } from '@flashcards/types';
-import { folderCards } from '@flashcards/shared';
+import { TODAY_BUNDLE_LABEL, bundlePool, type AnsweredEarlier, type TodaySource } from '@flashcards/types';
+import { folderCards, wholeBundleIds } from '@flashcards/shared';
 import type { Card } from '../types';
 import { selectSetCards } from '../store/cardSelectors';
 import { useFlashcardStore } from '../store/useFlashcardStore';
@@ -13,6 +13,8 @@ export interface QuizSource {
   cards: Card[];
   /** Cards to ask; undefined asks every card. */
   onlyIds: string[] | undefined;
+  /** Cards of today's bundle answered on an earlier visit. */
+  answeredEarlier?: AnsweredEarlier;
   backLabel: string;
 }
 
@@ -36,12 +38,15 @@ export function useQuizSource(
   const sets = useFlashcardStore((state) => state.sets);
   const todayKey = today?.ids.join('\n');
   const onlyIds = useMemo(() => (todayKey === undefined ? undefined : todayKey.split('\n').filter(Boolean)), [todayKey]);
-  const pool = useMemo(() => (onlyIds ? bundlePool(allCards, onlyIds) : noCards), [allCards, onlyIds]);
+  const answeredEarlier = today?.answeredEarlier;
+  // The whole bundle: the result lists the cards answered earlier too, and a new round asks them again.
+  const bundleIds = useMemo(() => wholeBundleIds(onlyIds, answeredEarlier), [onlyIds, answeredEarlier]);
+  const pool = useMemo(() => (bundleIds ? bundlePool(allCards, bundleIds) : noCards), [allCards, bundleIds]);
   const inFolder = useMemo(
     () => (folderId && !today ? folderCards(allCards, sets, folderId) : noCards),
     [folderId, today, sets, allCards]
   );
-  if (today) return { title, cards: pool, onlyIds, backLabel: '오늘로 돌아가기' };
+  if (today) return { title, cards: pool, onlyIds, answeredEarlier, backLabel: '오늘로 돌아가기' };
   if (folderId) return { title, cards: inFolder, onlyIds, backLabel: '폴더로 돌아가기' };
   return { title, cards: setCards, onlyIds, backLabel: '세트로 돌아가기' };
 }

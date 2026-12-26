@@ -25,8 +25,13 @@ interface QuizViewProps {
 /** Multiple-choice test: the card's back is the question, and its front is picked among four. */
 export const QuizView: React.FC<QuizViewProps> = ({ setId, folderId, today, onExit, onFinished }) => {
   const source = useQuizSource(setId, today, folderId);
-  const quiz = useQuizSession(choiceQuiz, { cards: source.cards, onlyIds: source.onlyIds, onFinished });
-  const { byId, questions, question, answer: chosen, answers, correctCount, wrong, submit } = quiz;
+  const quiz = useQuizSession(choiceQuiz, {
+    cards: source.cards,
+    onlyIds: source.onlyIds,
+    answeredEarlier: source.answeredEarlier,
+    onFinished,
+  });
+  const { byId, question, answer: chosen, answers, outcome, submit } = quiz;
   const giveUp = () => submit(choiceQuiz.dontKnow);
 
   useQuizKeys({
@@ -46,7 +51,7 @@ export const QuizView: React.FC<QuizViewProps> = ({ setId, folderId, today, onEx
       quiz={quiz}
       mode="뜻 보고 고르기"
       requirement="앞면이 서로 다른 카드가 2장 이상 있어야 테스트를 만들 수 있어요."
-      summary={wrong.length ? `${questions.length}문제 중 ${correctCount}문제를 맞혔어요.` : '모든 문제의 정답을 골랐어요.'}
+      summary={outcome.wrong.length ? `${outcome.total}문제 중 ${outcome.correctCount}문제를 맞혔어요.` : '모든 문제의 정답을 골랐어요.'}
       onDontKnow={giveUp}
       onExit={onExit}
       renderQuestion={(question, card) => (
@@ -112,9 +117,9 @@ export const QuizView: React.FC<QuizViewProps> = ({ setId, folderId, today, onEx
           </div>
         </>
       )}
-      renderWrong={(q, card) => {
-        const picked = byId.get(answers[q.cardId]);
-        const gaveUp = answers[q.cardId] === choiceQuiz.dontKnow;
+      renderWrong={(card) => {
+        const picked = byId.get(answers[card.id]);
+        const gaveUp = answers[card.id] === choiceQuiz.dontKnow;
         return (
           <div className="flex flex-col gap-1">
             <p className="line-clamp-2 text-[13px] leading-5 text-muted-foreground">

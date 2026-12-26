@@ -11,10 +11,13 @@ const {
   liveBundleIds,
   localDay,
   markTodayDone,
+  mergeTodayPicks,
   parseDailyAmount,
   pickNewCards,
+  recordTodayResult,
   refreshTodayPicks,
   reviewOrder,
+  sameTodayPicks,
   startTodaySession,
   todayFolders,
   todayGroups,
@@ -292,13 +295,41 @@ test('a bundle left halfway resumes, and a finished one asks every card again', 
   const picks = refresh(undefined, one(cards));
   const half = answer(cards, ['a']);
   assert.deepEqual(todayProgress(picks, 'f1', 'choice', half), { total: 3, left: 2, done: false });
-  assert.deepEqual(startTodaySession(picks, 'f1', 'choice', half).ids, ['b', 'c']);
+  assert.deepEqual(startTodaySession(picks, 'f1', 'choice', half), { day: TODAY, ids: ['b', 'c'], answeredEarlier: { right: [], wrong: [], unknown: ['a'] } });
+  // A card deleted after it was answered no longer counts.
+  assert.equal(startTodaySession(picks, 'f1', 'choice', half.slice(1)).answeredEarlier, undefined);
   const all = answer(cards, ids(cards));
   assert.deepEqual(todayProgress(picks, 'f1', 'choice', all), { total: 3, left: 0, done: true });
-  assert.deepEqual(startTodaySession(picks, 'f1', 'choice', all).ids, ['a', 'b', 'c']);
+  assert.deepEqual(startTodaySession(picks, 'f1', 'choice', all), { day: TODAY, ids: ['a', 'b', 'c'] });
   // Marked done although one card was never asked.
   const marked = markTodayDone(picks, 'f1', 'choice', TODAY);
   assert.deepEqual(startTodaySession(marked, 'f1', 'choice', half).ids, ['a', 'b', 'c']);
+});
+
+test('a resumed bundle knows which earlier answers were right, wrong or given elsewhere', () => {
+  const cards = [seen('a', 9), seen('b', 9), seen('c', 9), seen('d', 9)];
+  const RIGHT = { kind: 'choice', correct: true };
+  let picks = refresh(undefined, one(cards));
+  picks = recordTodayResult(picks, cards[0], RIGHT, RNOW);
+  picks = recordTodayResult(picks, cards[1], { kind: 'list', hits: 1, total: 2 }, RNOW);
+  const before = (...answered) => startTodaySession(picks, 'f1', 'choice', answer(cards, answered)).answeredEarlier;
+  assert.deepEqual(before('a', 'b'), { right: ['a'], wrong: ['b'], unknown: [] });
+  // c was answered on another device.
+  assert.deepEqual(before('a', 'b', 'c'), { right: ['a'], wrong: ['b'], unknown: ['c'] });
+  assert.equal(isTodayPicks(JSON.parse(JSON.stringify(picks))), true);
+  assert.equal(isTodayPicks({ ...picks, results: { a: 'yes' } }), false);
+  // The results stay when the picks are refreshed the same day, and go with the day.
+  assert.deepEqual(refresh(picks, one([...cards, seen('e', 9, 5, { setId: 's0' })])).results, { a: true, b: false });
+  assert.equal(refresh(picks, one(cards), RNOW + DAY).results, undefined);
+});
+
+test("only the day's first answer to a picked card is kept", () => {
+  const cards = [seen('a', 9)];
+  const picks = refresh(undefined, one(cards));
+  const RIGHT = { kind: 'choice', correct: true };
+  assert.equal(recordTodayResult(picks, answer(cards, ['a'])[0], RIGHT, RNOW), picks);
+  assert.equal(recordTodayResult(picks, seen('other', 9), RIGHT, RNOW), picks);
+  assert.equal(recordTodayResult(picks, cards[0], RIGHT, RNOW + DAY), picks);
 });
 
 test('markTodayDone ignores another day and unknown folders', () => {
@@ -308,6 +339,113 @@ test('markTodayDone ignores another day and unknown folders', () => {
   const done = markTodayDone(picks, 'f1', 'choice', TODAY);
   assert.deepEqual(done.folders.f1.done, ['choice']);
   assert.equal(markTodayDone(done, 'f1', 'choice', TODAY), done);
+});
+
+// ---- the same day on two devices ----
+const MIN = 60000;
+/** Both orders of merging must give the same list, and merging again must change nothing. */
+const merge = (a, b) => {
+  const merged = mergeTodayPicks(a, b);
+  assert.ok(sameTodayPicks(merged, mergeTodayPicks(b, a)), 'the order of merging does not matter');
+  assert.ok(sameTodayPicks(merged, mergeTodayPicks(merged, a)) && sameTodayPicks(merged, mergeTodayPicks(merged, b)));
+  assert.equal(isTodayPicks(JSON.parse(JSON.stringify(merged))), true);
+  return merged;
+};
+const RIGHT = { kind: 'choice', correct: true };
+const WRONG = { kind: 'choice', correct: false };
+
+test('a device that opens after the other answered goes on with the first list', () => {
+  const cards = [...many(30, (i) => seen(`r${String(i).padStart(2, '0')}`, 60 - i)), ...many(20, (i) => fresh(`n${i}`))];
+  let phone = refresh(undefined, one(cards, 5, 10));
+  const [a, b] = phone.folders.f1.bundles.choice;
+  phone = recordTodayResult(phone, cards.find((c) => c.id === a), RIGHT, RNOW);
+  phone = recordTodayResult(phone, cards.find((c) => c.id === b), WRONG, RNOW);
+  const synced = answer(cards, [a, b]);
+  const web = refresh(undefined, one(synced, 5, 10), RNOW + MIN);
+  assert.notDeepEqual(web.folders.f1.bundles.choice, phone.folders.f1.bundles.choice);
+  const merged = merge(web, phone);
+  assert.ok(sameTodayPicks(merged, phone));
+  assert.equal(refresh(merged, one(synced, 5, 10), RNOW + MIN), merged);
+  const session = startTodaySession(merged, 'f1', 'choice', synced);
+  assert.equal(session.ids.length, 8);
+  assert.deepEqual(session.answeredEarlier, { right: [a], wrong: [b], unknown: [] });
+});
+
+test('answers given on both devices add up, and a card once wrong stays wrong', () => {
+  const cards = [seen('a', 9), seen('b', 9), seen('c', 9)];
+  const start = refresh(undefined, one(cards));
+  const give = (picks, ...answers) => answers.reduce((p, [i, value]) => recordTodayResult(p, cards[i], value, RNOW), picks);
+  const merged = merge(give(start, [0, RIGHT], [1, WRONG]), give(start, [1, RIGHT], [2, RIGHT]));
+  assert.deepEqual(merged.results, { a: true, b: false, c: true });
+});
+
+test('a list picked again for a changed setting replaces the older one', () => {
+  const cards = many(60, (i) => seen(`r${i}`, 60 - i / 2));
+  const old = refresh(undefined, one(cards, 0, 10));
+  const changed = refresh(old, one(cards, 0, 30), RNOW + MIN);
+  assert.equal(reviewIds(merge(old, changed)).length, 30);
+  assert.equal(merge(old, changed).folders.f1.reviewPerDay, 30);
+});
+
+test('a block without cards never hides the other device’s cards', () => {
+  const early = refresh(undefined, one([seen('a', 9)]));
+  const late = refresh(undefined, one([seen('a', 9), fresh('n')]), RNOW + MIN);
+  assert.deepEqual(merge(early, late).folders.f1.bundles.new, ['n']);
+});
+
+test('extra batches and finished bundles carry over', () => {
+  const cards = many(60, (i) => fresh(`n${i}`));
+  const base = refresh(undefined, one(cards, 5));
+  const answered = answer(cards, base.folders.f1.bundles.new);
+  const finished = markTodayDone(base, 'f1', 'new', TODAY);
+  assert.deepEqual(merge(base, finished).folders.f1.done, ['new']);
+  const first = drawMore(finished, one(answered, 5)[0], 'more-new', answered, RNOW + MIN);
+  const firstDone = markTodayDone(first, 'f1', 'more-new', TODAY);
+  const more = answer(answered, first.folders.f1.bundles['more-new']);
+  const second = drawMore(firstDone, one(more, 5)[0], 'more-new', more, RNOW + 2 * MIN);
+  const merged = merge(firstDone, second);
+  assert.deepEqual(merged.folders.f1.bundles['more-new'], second.folders.f1.bundles['more-new']);
+  assert.deepEqual(merged.folders.f1.done, ['new'], 'the new batch is not finished');
+});
+
+test('folders only one device knows are kept, and lists saved before the merge existed still merge', () => {
+  const cards = [seen('a', 9), seen('b', 9, 5, { setId: 's2' })];
+  const strip = (picks) => ({ ...picks, folders: Object.fromEntries(Object.entries(picks.folders).map(([key, { pickStamps, ...rest }]) => [key, rest])) });
+  const one1 = refresh(undefined, todayGroups([folder('f1')], sets, cards.slice(0, 1)));
+  const two = refresh(undefined, todayGroups([folder('f2')], sets, cards.slice(1)));
+  assert.deepEqual(Object.keys(merge(one1, two).folders).sort(), ['f1', 'f2']);
+  assert.ok(sameTodayPicks(merge(strip(one1), one1).folders.f1.bundles, one1.folders.f1.bundles));
+});
+
+test('a sync that ends after midnight never brings back the list of the day before', () => {
+  const cards = [seen('a', 9), seen('b', 9)];
+  const before = refresh(undefined, one(cards));
+  const after = refresh(undefined, one(cards), RNOW + DAY);
+  assert.equal(mergeTodayPicks(after, before), after);
+  assert.equal(mergeTodayPicks(before, after), after);
+  assert.equal(mergeTodayPicks(undefined, after), after);
+});
+
+test('any number of devices end up with the same list, whatever the order they sync in', () => {
+  let state = 7;
+  const int = (n) => { state = (Math.imul(state, 1103515245) + 12345) >>> 0; return (state >>> 8) % n; };
+  const stamp = () => ({ rev: int(3), at: int(3) });
+  const some = (names) => names.filter(() => int(2));
+  const device = () => ({
+    day: TODAY,
+    folders: Object.fromEntries(some(['f1', 'f2']).map((key) => [key, {
+      newPerDay: int(3), reviewPerDay: int(3),
+      bundles: { new: some(['a', 'b']), choice: some(['c', 'd']), list: some(['e']), ...(int(2) && { 'more-new': ['f', ...some(['g'])] }) },
+      done: some(['new', 'choice', 'list', 'more-new']),
+      pickStamps: { new: stamp(), review: stamp(), 'more-new': stamp() },
+    }])),
+    results: Object.fromEntries(['a', ...some(['b', 'c'])].map((id) => [id, Boolean(int(2))])),
+  });
+  for (let i = 0; i < 2000; i++) {
+    const [a, b, c] = [device(), device(), device()];
+    const lists = [[a, b, c], [c, a, b], [b, c, a]].map((order) => order.reduce(mergeTodayPicks));
+    for (const list of lists) assert.ok(sameTodayPicks(list, lists[0]), JSON.stringify([a, b, c]));
+  }
 });
 
 // ---- web storage and hook ----
@@ -328,7 +466,7 @@ function todayHook(state) {
 // The hook picks against the real clock.
 const known = (id, extra) => ({ ...seen(id, 0), memory: { ...seen(id, 0).memory, lastReview: Date.now() - 9 * DAY, due: Date.now() - DAY }, ...extra });
 const signedIn = (extra = {}) => ({
-  isAuthInitialized: true, isInitialSyncComplete: true, user: { uid: 'u1' }, folders: [folder('f1')],
+  isAuthInitialized: true, isInitialSyncComplete: true, todayVersion: 0, flushPendingSync: async () => {}, user: { uid: 'u1' }, folders: [folder('f1')],
   sets: [{ id: 's1', folderId: 'f1', title: 's', createdAt: 1, updatedAt: 1 }],
   cards: [known('a'), fresh('n')], ...extra,
 });

@@ -45,6 +45,11 @@ function tab(storage) {
     [path.join(src, 'lib/firebase.ts')]: { db, auth: { currentUser: { uid } }, isFirebaseConfigured: true },
     'firebase/firestore': {
       ...firestore,
+      // Objects from the harness's realm are not plain objects to the SDK, so they are copied here as in writeBatch.
+      runTransaction: (client, update) => firestore.runTransaction(client, transaction => update({
+        get: target => transaction.get(target),
+        set: (target, data) => transaction.set(target, { ...data }),
+      })),
       writeBatch(client) {
         const batch = firestore.writeBatch(client);
         const bodies = [];
@@ -271,4 +276,25 @@ test('content writes validate memory, and may delete it', async () => {
   assert.deepEqual((await getDocFromServer(target)).data().memory, memory);
   await setDoc(target, { termRichText: 'y', baseContentVersion: first, contentVersion: randomUUID(), memory: deleteField() }, { merge: true });
   assert.equal((await getDocFromServer(target)).data().memory, undefined);
+});
+
+test("today's list belongs to its account only, and two devices join theirs in it", async () => {
+  const picks = (id, at, results) => ({ day: '2027-01-10', results, folders: { f: { newPerDay: 0, reviewPerDay: 2,
+    bundles: { choice: [id, 'c2'], list: [], new: [] }, done: [], pickStamps: { new: { rev: 0, at }, review: { rev: 0, at } } } } });
+  const devices = [tab(new Map()), tab(new Map())];
+  const [first, second] = [picks('c1', 1, { c1: true }), picks('c3', 2, { c2: false })];
+  await Promise.all([devices[0].service.syncToday(uid, first.day, first), devices[1].service.syncToday(uid, first.day, second)]);
+  const joined = { ...first, results: { c1: true, c2: false } };
+  assert.deepEqual(JSON.parse(JSON.stringify(await devices[1].service.syncToday(uid, first.day, undefined))), joined);
+
+  const target = client => doc(client, 'flashcard_today', uid);
+  const { db } = devices[0];
+  const valid = { day: first.day, picks: '{}' };
+  await setDoc(target(db), valid);
+  for (const bad of [{ day: first.day }, { ...valid, day: 'today' }, { ...valid, picks: {} }, { ...valid, extra: 1 }, { ...valid, picks: 'x'.repeat(900000) }])
+    await assertFails(setDoc(target(db), bad));
+  for (const other of [env.authenticatedContext('b').firestore(), env.unauthenticatedContext().firestore()]) {
+    await assertFails(getDocFromServer(target(other)));
+    await assertFails(setDoc(target(other), valid));
+  }
 });

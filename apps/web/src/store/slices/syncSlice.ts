@@ -1,10 +1,11 @@
-import type { RecordSyncWrites } from '@flashcards/types';
+import { localDay, sameTodayPicks, type RecordSyncWrites } from '@flashcards/types';
 import { sortCards } from '@flashcards/shared';
 import { uploadDataImage } from '../../services/storageService';
 import { cardDataImages, replaceCardImage } from '../../services/imageSync';
 import { StateCreator } from 'zustand';
 import { FlashcardStoreState, SyncSlice, EMPTY_PENDING_SYNC } from '../types';
 import { flashcardService } from '../../services/flashcardService';
+import { mergeIntoStoredPicks, loadTodayPicks, todayStorageText } from '../../services/todayStorage';
 import { isFirebaseConfigured } from '../../lib/firebase';
 import { applyWriteResults, collections, enqueueChanges, hasPending, markCreationsAttempted, omitDeferredDeletes } from '../syncQueue';
 import { AccountSnapshot, readAccount, transactAccount, withAccountLock } from '../accountStorage';
@@ -17,6 +18,10 @@ export const createSyncSlice: StateCreator<FlashcardStoreState, [], [], SyncSlic
   let running: Promise<void> | null = null;
   let pullRequested = false;
   let rerunRequested = false;
+  let todayCheckRequested = false;
+  // Today's list as last offered to the cloud; a different one still has to go.
+  let offeredToday: string | undefined;
+  const todayText = (uid: string | undefined) => `${uid}:${todayStorageText(uid)}`;
   let deleteRetry: ReturnType<typeof setTimeout> | undefined;
   let deleteRetryDelay = deleteRetryInterval;
   const online = () => isFirebaseConfigured && navigator.onLine && Boolean(get().user);
@@ -40,6 +45,25 @@ export const createSyncSlice: StateCreator<FlashcardStoreState, [], [], SyncSlic
   const sessionContext = () => {
     const { user, sessionVersion } = get();
     return { uid: user?.uid, active: () => get().sessionVersion === sessionVersion && get().user?.uid === user?.uid };
+  };
+
+  /** Shares today's list. A failure only leaves the list on this device until the next sync, so it is no sync error. */
+  const syncToday = async (uid: string, active: () => boolean) => {
+    todayCheckRequested = false;
+    offeredToday = todayText(uid);
+    const day = localDay(Date.now());
+    const local = loadTodayPicks(uid);
+    try {
+      const shared = await flashcardService.syncToday?.(uid, day, local);
+      if (!shared || !active()) return;
+      const { changed, agreed } = mergeIntoStoredPicks(uid, shared);
+      if (agreed) offeredToday = todayText(uid);
+      if (changed) set({ todayVersion: get().todayVersion + 1 });
+      // Another device went on with the list, so its answers are waiting on the cards.
+      if (!sameTodayPicks(shared, local)) pullRequested = true;
+    } catch (error) {
+      console.warn("Failed to share today's list", error);
+    }
   };
 
   const run = (pull: boolean): Promise<void> => {
@@ -88,7 +112,13 @@ export const createSyncSlice: StateCreator<FlashcardStoreState, [], [], SyncSlic
             }
             let pendingSync = omitDeferredDeletes(snapshot.pendingSync, snapshot.pendingVersions, deferredDeletes);
             const pending = hasPending(pendingSync);
-            if (!images.size && !pending && !pullRequested) break;
+            const cardsDue = images.size > 0 || pending || pullRequested;
+            const todayDue = todayCheckRequested || todayText(uid) !== offeredToday;
+            if (!cardsDue && !todayDue) break;
+            // Before the cards: an answer known without its outcome could not be counted on another device.
+            if (todayDue || (!images.size && !pending)) await syncToday(uid!, active);
+            if (!active()) return;
+            if (!cardsDue) continue;
             if (get().syncStatus !== 'syncing') set({ syncStatus: 'syncing', syncError: null });
             if (images.size) {
               for (const original of images) {
@@ -238,6 +268,11 @@ export const createSyncSlice: StateCreator<FlashcardStoreState, [], [], SyncSlic
       }
     },
     flushPendingSync: () => run(false),
+    todayVersion: 0,
+    checkToday: () => {
+      todayCheckRequested = true;
+      return run(false);
+    },
     initCloudSync: () => run(true),
   };
 };

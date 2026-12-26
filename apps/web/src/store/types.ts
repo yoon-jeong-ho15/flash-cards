@@ -65,6 +65,10 @@ export interface SyncSlice {
   pendingSync: PendingSync;
   initCloudSync: () => Promise<void>;
   flushPendingSync: () => Promise<void>;
+  /** Looks whether another device went on with today's list, and reads the account again only if it did. */
+  checkToday: () => Promise<void>;
+  /** Goes up when today's stored list was changed by another device. */
+  todayVersion: number;
   setSyncStatus: (status: SyncStatus) => void;
 }
 

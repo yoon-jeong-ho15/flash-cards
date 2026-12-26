@@ -41,13 +41,13 @@ export function useTodayPicks(): {
   );
   useEffect(() => {
     if (!picks || picks === saved) return;
-    void store.setPreferences({ today: picks }).catch(showError);
+    void store.saveToday(picks).catch(showError);
   }, [picks, saved]);
   const markDone = useCallback((group: string, kind: TodayBundleKind, day: string) => {
     const current = store.getState().preferences.today;
     if (!isTodayPicks(current)) return;
     const next = markTodayDone(current, group, kind, day);
-    if (next !== current) void store.setPreferences({ today: next }).catch(showError);
+    if (next !== current) void store.saveToday(next).catch(showError);
   }, []);
   const addMore = useCallback(async (key: string, kind: MoreKind) => {
     const current = store.getState().preferences.today;
@@ -57,7 +57,7 @@ export function useTodayPicks(): {
       setActiveAt(Date.now());
       return false;
     }
-    if (next !== current) await store.setPreferences({ today: next });
+    if (next !== current) await store.saveToday(next);
     return true;
   }, [groups, cards]);
   return { picks, groups, markDone, addMore };

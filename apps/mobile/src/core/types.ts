@@ -32,7 +32,7 @@ export interface Preferences {
   setSort?: SetSortOption;
   folderSetSort?: SetSortOption;
   folderSort?: SetSortOption;
-  /** Today's bundles on this device for this account (see TodayPicks). */
+  /** Today's bundles of this account, shared between its devices (see TodayPicks). */
   today?: TodayPicks;
 }
 export interface Snapshot extends Data {
@@ -64,6 +64,8 @@ export interface Transport {
   waitForWrites?(): Promise<void>;
   push(uid: string, snapshot: Snapshot, active: () => boolean, onImage?: (image: ImageUpload) => Promise<void>, record?: RecordSyncWrites): Promise<void | string[]>;
   pull(uid: string): Promise<Data>;
+  /** Merges this device's list of the day with the account's and returns the outcome. */
+  syncToday?(uid: string, day: string, local: TodayPicks | undefined): Promise<TodayPicks | undefined>;
 }
 /** Progress is read here only for progress updates; saveSet keeps each card's stored progress. */
 export type CardInput = Omit<Card, 'id' | 'setId' | 'userId' | 'order' | 'contentVersion' | 'familiarity' | 'familiarityAt' | 'memory'> & {

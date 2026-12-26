@@ -77,7 +77,7 @@ async function todayPicksFixture(preferences, cards, folder = {}) {
     kit: { showError() {} },
     useActiveLibrary: { useActiveLibrary: () => library },
     runtime: { useStore: () => state, store: { getState: () => state,
-      setPreferences: async patch => { saves.push(patch); state.preferences = { ...state.preferences, ...patch }; } } },
+      saveToday: async today => { saves.push({ today }); state.preferences = { ...state.preferences, today }; } } },
   };
   const { useTodayPicks } = compile(await bundle('ui/useTodayPicks.ts'));
   return { saves, state, library, render: () => render(() => useTodayPicks()) };
@@ -91,7 +91,9 @@ test('useTodayPicks discards picks from before folders and picks again', async (
   const old = { day: dayOf(new Date()), bundles: { choice: ['x'], list: [], new: [] }, done: ['choice'] };
   const h = await todayPicksFixture({ today: old }, [reviewed('a')]);
   const { picks } = h.render();
-  assert.deepEqual(plain(picks.folders), { f1: { newPerDay: 10, reviewPerDay: 50, bundles: { choice: ['a'], list: [], new: [] }, done: [] } });
+  const { pickStamps, ...folder } = plain(picks.folders.f1);
+  assert.deepEqual(folder, { newPerDay: 10, reviewPerDay: 50, bundles: { choice: ['a'], list: [], new: [] }, done: [] });
+  assert.deepEqual([pickStamps.new.rev, pickStamps.review.rev], [0, 0]);
   assert.deepEqual(plain(h.saves), [{ today: plain(picks) }]);
 });
 

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react';
-import { TODAY_BUNDLE_LABEL, bundlePool, type TodaySource } from '@flashcards/types';
+import { TODAY_BUNDLE_LABEL, bundlePool, type AnsweredEarlier, type TodaySource } from '@flashcards/types';
+import { wholeBundleIds } from '@flashcards/shared';
 import { folderCards, orderedCards } from '../core/content';
 import type { Card } from '../core/types';
 import { useStore } from '../platform/runtime';
@@ -12,6 +13,8 @@ export interface QuizSource {
   cards: Card[];
   /** Cards to ask; undefined asks every card. */
   onlyIds: string[] | undefined;
+  /** Cards of today's bundle answered on an earlier visit. */
+  answeredEarlier?: AnsweredEarlier;
   backLabel: string;
 }
 
@@ -20,14 +23,20 @@ export function useQuizSource(setId: string | undefined, today: TodaySource | un
   const { folders, sets, cards: allCards } = useStore();
   const todayKey = today?.ids.join('\n');
   const onlyIds = useMemo(() => (todayKey === undefined ? undefined : todayKey.split('\n').filter(Boolean)), [todayKey]);
+  const answeredEarlier = today?.answeredEarlier;
+  // The whole bundle: the result lists the cards answered earlier too, and a new round asks them again.
+  const bundleIds = useMemo(() => wholeBundleIds(onlyIds, answeredEarlier), [onlyIds, answeredEarlier]);
   const cards = useMemo(
     () => {
-      if (onlyIds) return bundlePool(allCards, onlyIds);
+      if (bundleIds) return bundlePool(allCards, bundleIds);
       return folderId ? folderCards(allCards, sets, folderId) : orderedCards(allCards, setId ?? '');
     },
-    [allCards, sets, setId, folderId, onlyIds],
+    [allCards, sets, setId, folderId, bundleIds],
   );
-  if (today) return { title: TODAY_BUNDLE_LABEL[today.bundle], cards, onlyIds, backLabel: '오늘로 돌아가기' };
+  if (today)
+    return {
+      title: TODAY_BUNDLE_LABEL[today.bundle], cards, onlyIds, answeredEarlier, backLabel: '오늘로 돌아가기',
+    };
   if (folderId) return { title: folders.find((item) => item.id === folderId)?.title, cards, onlyIds, backLabel: '폴더로 돌아가기' };
   return { title: sets.find((item) => item.id === setId)?.title, cards, onlyIds, backLabel: '세트로 돌아가기' };
 }

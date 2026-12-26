@@ -1,7 +1,7 @@
 import { createCloudSync, sortCards, type CloudWrite } from '@flashcards/shared';
 import type { RecordSyncWrites } from '@flashcards/types';
 import {
-  collection, deleteDoc, deleteField, doc, documentId, getDocsFromServer, query, updateDoc, where, writeBatch,
+  collection, deleteDoc, deleteField, doc, documentId, getDocsFromServer, query, runTransaction, updateDoc, where, writeBatch,
 } from 'firebase/firestore';
 import { db, auth, isFirebaseConfigured } from '../lib/firebase';
 import type { Card } from '../types';
@@ -9,7 +9,7 @@ import type { AccountData, PendingSync } from '../store/types';
 import { collections } from '../store/syncQueue';
 
 const cloud = createCloudSync({
-  sdk: { collection, deleteDoc, deleteField, doc, documentId, getDocsFromServer, query, updateDoc, where, writeBatch },
+  sdk: { collection, deleteDoc, deleteField, doc, documentId, getDocsFromServer, query, runTransaction, updateDoc, where, writeBatch },
   db: () => db,
   currentUid: () => auth?.currentUser?.uid,
   randomUUID: () => crypto.randomUUID(),
@@ -35,6 +35,7 @@ function queuedWrites(snapshot: AccountData & { pendingSync: PendingSync }): Clo
 
 export const flashcardService = {
   waitForWrites: cloud.waitForWrites,
+  syncToday: cloud.syncToday,
 
   async commitChanges(snapshot: AccountData & { pendingSync: PendingSync }, userId: string,
     active: () => boolean, record?: RecordSyncWrites): Promise<string[]> {
