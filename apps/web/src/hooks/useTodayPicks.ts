@@ -25,11 +25,19 @@ export function useTodayPicks(): {
 } {
   const ready = useFlashcardStore((state) => state.isAuthInitialized && (!state.user || state.isInitialSyncComplete));
   const uid = useFlashcardStore((state) => state.user?.uid);
+  const version = useFlashcardStore((state) => state.todayVersion);
+  const sync = useFlashcardStore((state) => state.flushPendingSync);
   const { folders, sets, cards } = useActiveLibrary();
   const [folderSort] = useSetSortPreference('flashcard_folder_sort');
   const groups = useMemo(() => todayGroups(sortSets(folders, folderSort), sets, cards), [folders, folderSort, sets, cards]);
   const [picks, setPicks] = useState<TodayPicks | null>(null);
   const [visibleAt, setVisibleAt] = useState(0);
+
+  const save = useCallback((next: TodayPicks): boolean => {
+    const saved = saveTodayPicks(uid, next);
+    if (saved) void sync();
+    return saved;
+  }, [uid, sync]);
 
   useEffect(() => {
     if (!ready) {
@@ -38,9 +46,10 @@ export function useTodayPicks(): {
     }
     const saved = loadTodayPicks(uid);
     const next = refreshTodayPicks(saved, groups, hasListItems, Date.now());
-    if (next !== saved) saveTodayPicks(uid, next);
+    if (next !== saved) save(next);
     setPicks(next);
-  }, [ready, uid, groups, visibleAt]);
+    // version: another device changed the stored list.
+  }, [ready, uid, groups, visibleAt, version, save]);
 
   useEffect(() => {
     const onVisible = () => {
@@ -59,9 +68,9 @@ export function useTodayPicks(): {
     if (!saved) return;
     const next = markTodayDone(saved, group, kind, day);
     if (next === saved) return;
-    saveTodayPicks(uid, next);
+    save(next);
     setPicks(next);
-  }, [uid]);
+  }, [uid, save]);
 
   const addMore = useCallback((key: string, kind: MoreKind): MoreResult => {
     const saved = loadTodayPicks(uid) ?? picks;
@@ -72,10 +81,10 @@ export function useTodayPicks(): {
       return 'none';
     }
     if (next === saved) return 'ready';
-    if (!saveTodayPicks(uid, next)) return 'failed';
+    if (!save(next)) return 'failed';
     setPicks(next);
     return 'ready';
-  }, [uid, picks, groups, cards]);
+  }, [uid, picks, groups, cards, save]);
 
   return { picks, groups, markDone, addMore };
 }

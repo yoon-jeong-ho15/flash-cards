@@ -1,7 +1,7 @@
 import { localDay } from './day.ts';
-import { effectiveMemory, recallProbability } from './memory.ts';
+import { effectiveMemory, gradeOf, recallProbability } from './memory.ts';
 import type { Card, CardMemory, CardSet, Folder } from './models.ts';
-import { QUIZ_MODE_LABEL } from './quiz.ts';
+import { QUIZ_MODE_LABEL, type QuizAnswer } from './quiz.ts';
 
 // ---- daily amounts (a folder's settings) ----
 
@@ -70,6 +70,22 @@ export const TODAY_BUNDLE_LABEL: Record<TodayBundleKind, string> = {
 /** A card this stable (days) with list items is reviewed by picking from a list. */
 export const LIST_REVIEW_MIN_STABILITY = 21;
 
+/** The bundles picked together. */
+export const PICK_BLOCKS = {
+  new: ['new'],
+  review: ['choice', 'list'],
+  'more-review': ['more-review'],
+  'more-new': ['more-new'],
+} as const satisfies Record<string, readonly TodayBundleKind[]>;
+export type PickBlock = keyof typeof PICK_BLOCKS;
+
+/** When a block's cards were picked, which decides whose cards count when two devices picked their own. */
+export interface PickStamp {
+  /** How often the block was picked again on purpose that day. */
+  rev: number;
+  at: number;
+}
+
 /** One folder's cards for the day, in study order. */
 export interface FolderPicks {
   /** The settings the cards were picked with. */
@@ -78,6 +94,8 @@ export interface FolderPicks {
   bundles: Partial<Record<TodayBundleKind, string[]>>;
   /** Bundles finished today. */
   done: TodayBundleKind[];
+  /** Missing in lists saved before devices shared them. */
+  pickStamps?: Partial<Record<PickBlock, PickStamp>>;
 }
 
 export interface TodayPicks {
@@ -85,12 +103,24 @@ export interface TodayPicks {
   day: string;
   /** By group key. */
   folders: Record<string, FolderPicks>;
+  /** Whether each picked card's first answer that day was right; only for cards whose answer a device recorded. */
+  results?: Record<string, boolean>;
+}
+
+/** The cards of a bundle answered on an earlier visit, by how that went. */
+export interface AnsweredEarlier {
+  right: string[];
+  wrong: string[];
+  /** Answered where the outcome was not recorded or has not arrived; only that they were answered is known. */
+  unknown: string[];
 }
 
 /** The bundle a quiz screen runs on: the asked cards, in picked order. */
 export interface TodaySource {
   bundle: TodayBundleKind;
   ids: string[];
+  /** Set when the bundle was left halfway; the quiz counts on from it. */
+  answeredEarlier?: AnsweredEarlier;
 }
 
 export const isTodayBundleKind = (value: unknown): value is TodayBundleKind =>
@@ -108,14 +138,19 @@ const isFolderPicks = (value: unknown): boolean =>
     ([kind, ids]) => isTodayBundleKind(kind) && Array.isArray(ids) && ids.every((id) => typeof id === 'string')
   ) &&
   Array.isArray(value.done) &&
-  value.done.every(isTodayBundleKind);
+  value.done.every(isTodayBundleKind) &&
+  (value.pickStamps === undefined ||
+    (isRecord(value.pickStamps) &&
+      Object.values(value.pickStamps).every((stamp) => isRecord(stamp) && Number.isInteger(stamp.rev) && Number.isInteger(stamp.at))));
 
 /** True for a well-formed saved pick; picks from before folders had their own fail. */
 export const isTodayPicks = (value: unknown): value is TodayPicks =>
   isRecord(value) &&
   typeof value.day === 'string' &&
   isRecord(value.folders) &&
-  Object.values(value.folders).every(isFolderPicks);
+  Object.values(value.folders).every(isFolderPicks) &&
+  (value.results === undefined ||
+    (isRecord(value.results) && Object.values(value.results).every((right) => typeof right === 'boolean')));
 
 const byId = (a: Pick<Card, 'id'>, b: Pick<Card, 'id'>) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
@@ -176,7 +211,7 @@ function pickReviews(
 }
 
 /** Every card id picked today, except in the given bundles of one group: those about to be picked again. */
-const pickedIds = (folders: Record<string, FolderPicks>, group?: string, kinds: TodayBundleKind[] = []): Set<string> =>
+const pickedIds = (folders: Record<string, FolderPicks>, group?: string, kinds: readonly TodayBundleKind[] = []): Set<string> =>
   new Set(
     Object.entries(folders).flatMap(([key, { bundles }]) =>
       Object.entries(bundles).flatMap(([kind, ids]) =>
@@ -184,6 +219,12 @@ const pickedIds = (folders: Record<string, FolderPicks>, group?: string, kinds: 
       )
     )
   );
+
+/** The stamps after `block` was picked again. */
+const stampedAgain = (folder: FolderPicks, block: PickBlock, now: number): FolderPicks['pickStamps'] => ({
+  ...folder.pickStamps,
+  [block]: { rev: (folder.pickStamps?.[block]?.rev ?? 0) + 1, at: now },
+});
 
 /**
  * One folder's picks on a day that has some already. A block the learner started stays as it is. Otherwise it is
@@ -193,25 +234,30 @@ function refreshFolder(
   saved: FolderPicks | undefined,
   group: TodayGroup,
   isAnswered: (id: string) => boolean,
+  now: number,
   pickNew: () => string[],
   pickReview: () => { choice: string[]; list: string[] }
 ): FolderPicks {
   const { newPerDay, reviewPerDay } = group;
-  if (!saved) return { newPerDay, reviewPerDay, bundles: { ...pickReview(), new: pickNew() }, done: [] };
-  const idsOf = (kinds: TodayBundleKind[]) => kinds.flatMap((kind) => saved.bundles[kind] ?? []);
-  const canPick = (kinds: TodayBundleKind[], changed: boolean) =>
-    !kinds.some((kind) => saved.done.includes(kind)) &&
-    !idsOf(kinds).some(isAnswered) &&
-    (changed || idsOf(kinds).length === 0);
-  let next = saved;
-  if (canPick(['new'], saved.newPerDay !== newPerDay)) {
-    const ids = pickNew();
-    if (ids.length || saved.newPerDay !== newPerDay) next = { ...next, newPerDay, bundles: { ...next.bundles, new: ids } };
+  if (!saved) {
+    const first: PickStamp = { rev: 0, at: now };
+    return { newPerDay, reviewPerDay, bundles: { ...pickReview(), new: pickNew() }, done: [], pickStamps: { new: first, review: first } };
   }
-  if (canPick(['choice', 'list'], saved.reviewPerDay !== reviewPerDay)) {
+  const canPick = (block: PickBlock, changed: boolean) => {
+    const kinds: readonly TodayBundleKind[] = PICK_BLOCKS[block];
+    const ids = kinds.flatMap((kind) => saved.bundles[kind] ?? []);
+    return !kinds.some((kind) => saved.done.includes(kind)) && !ids.some(isAnswered) && (changed || ids.length === 0);
+  };
+  let next = saved;
+  if (canPick('new', saved.newPerDay !== newPerDay)) {
+    const ids = pickNew();
+    if (ids.length || saved.newPerDay !== newPerDay)
+      next = { ...next, newPerDay, bundles: { ...next.bundles, new: ids }, pickStamps: stampedAgain(next, 'new', now) };
+  }
+  if (canPick('review', saved.reviewPerDay !== reviewPerDay)) {
     const picked = pickReview();
     if (picked.choice.length || picked.list.length || saved.reviewPerDay !== reviewPerDay)
-      next = { ...next, reviewPerDay, bundles: { ...next.bundles, ...picked } };
+      next = { ...next, reviewPerDay, bundles: { ...next.bundles, ...picked }, pickStamps: stampedAgain(next, 'review', now) };
   }
   return next;
 }
@@ -237,12 +283,12 @@ export function refreshTodayPicks(
   for (const group of groups) {
     // A card stays in the block it was picked for, even when it moves to another folder or its answer from another
     // device arrives later.
-    const free = (kinds: TodayBundleKind[]) => without(group.cards, pickedIds(folders, group.key, kinds));
+    const free = (block: PickBlock) => without(group.cards, pickedIds(folders, group.key, PICK_BLOCKS[block]));
     const before = folders[group.key];
     const next = refreshFolder(
-      before, group, (id) => answered.has(id),
-      () => pickNewCards(free(['new']), day, group.newPerDay),
-      () => pickReviews(free(['choice', 'list']), hasListItems, now, group.reviewPerDay)
+      before, group, (id) => answered.has(id), now,
+      () => pickNewCards(free('new'), day, group.newPerDay),
+      () => pickReviews(free('review'), hasListItems, now, group.reviewPerDay)
     );
     if (next === before) continue;
     folders[group.key] = next;
@@ -284,6 +330,8 @@ export function todayProgress(
 export interface TodaySessionIds {
   day: string;
   ids: string[];
+  /** The bundle's cards left out of `ids` because they are answered; unset when every card is asked. */
+  answeredEarlier?: AnsweredEarlier;
 }
 
 /**
@@ -297,7 +345,31 @@ export function startTodaySession(
   cards: Pick<Card, 'id' | 'memory'>[]
 ): TodaySessionIds {
   const { done } = todayProgress(picks, key, kind, cards);
-  return { day: picks.day, ids: (done ? liveBundleIds : unansweredIds)(picks, key, kind, cards) };
+  const all = liveBundleIds(picks, key, kind, cards);
+  const left = unansweredIds(picks, key, kind, cards);
+  if (done || left.length === all.length) return { day: picks.day, ids: all };
+  const asked = new Set(left);
+  const answeredEarlier: AnsweredEarlier = { right: [], wrong: [], unknown: [] };
+  for (const id of all) {
+    if (asked.has(id)) continue;
+    const right = picks.results?.[id];
+    answeredEarlier[right === undefined ? 'unknown' : right ? 'right' : 'wrong'].push(id);
+  }
+  return { day: picks.day, ids: left, answeredEarlier };
+}
+
+/**
+ * Keeps whether a picked card was answered right, so a bundle left halfway can count on. `card` is the card before
+ * the answer: only its first answer of the day counts, as on the quiz screen. Returns `picks` itself when nothing is kept.
+ */
+export function recordTodayResult(
+  picks: TodayPicks,
+  card: Pick<Card, 'id' | 'memory'>,
+  answer: QuizAnswer,
+  now: number
+): TodayPicks {
+  if (picks.day !== localDay(now) || answeredOn(card, picks.day) || !pickedIds(picks.folders).has(card.id)) return picks;
+  return { ...picks, results: { ...picks.results, [card.id]: gradeOf(answer) === 'good' } };
 }
 
 /** Marks a bundle finished, but only for the day the session started on. */
@@ -339,6 +411,11 @@ export function drawMore(
   if (todayProgress(picks, group.key, kind, cards).left > 0) return picks;
   const ids = nextMoreIds(picks, group, kind, now);
   if (!ids.length) return null;
-  const next = { ...folder, bundles: { ...folder.bundles, [kind]: ids }, done: folder.done.filter((item) => item !== kind) };
+  const next = {
+    ...folder,
+    bundles: { ...folder.bundles, [kind]: ids },
+    done: folder.done.filter((item) => item !== kind),
+    pickStamps: stampedAgain(folder, kind, now),
+  };
   return { ...picks, folders: { ...picks.folders, [group.key]: next } };
 }

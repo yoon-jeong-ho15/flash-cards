@@ -27,7 +27,7 @@ export function TodaySession({ group, bundle, onExit }: { group: string; bundle:
 
   if (!session) return null;
   if (!session.ids.length) return <NoticeDialog title="오늘 볼 카드가 없어요" buttons={[{ text: '오늘로 돌아가기', onPress: onExit }]} />;
-  const today = { bundle, ids: session.ids };
+  const today = { bundle, ids: session.ids, answeredEarlier: session.answeredEarlier };
   if (bundle === 'list') return <ListQuiz today={today} onExit={onExit} onFinished={finish} />;
   return <Quiz today={today} onExit={onExit} onFinished={finish} />;
 }

@@ -1,4 +1,4 @@
-import { effectiveMemory, gradeOf, reviewMemory, upgradeStoredCard, type QuizAnswer, type SyncWriteResult } from '@flashcards/types';
+import { effectiveMemory, gradeOf, isTodayPicks, localDay, mergeTodayPicks, recordTodayResult, reviewMemory, sameTodayPicks, upgradeStoredCard, type QuizAnswer, type SyncWriteResult, type TodayPicks } from '@flashcards/types';
 import { accountKey, emptySnapshot, type Card, type CardInput, type Data, type SetInput, type Draft, type Folder,
   type ImageUpload, type Preferences, type Snapshot, type State, type Storage, type Transport, type UserProfile } from './types';
 import { mergeCardImage, mapSources } from './imageSync';
@@ -9,6 +9,8 @@ const conflictMessage = '다른 탭 또는 기기에서 저장한 카드가 반�
 const deleteRetryInterval = 5_000;
 const maxDeleteRetryInterval = 300_000;
 const message = (error: unknown) => error instanceof Error ? error.message : '저장 중 오류가 발생했습니다.';
+/** The stored list, unless it was saved by a version that kept it in another shape. */
+const todayOf = ({ today }: Preferences): TodayPicks | undefined => (isTodayPicks(today) ? today : undefined);
 const snapshotOf = (s: State): Snapshot => ({ folders: s.folders, sets: s.sets, cards: s.cards,
   imageCache: s.imageCache, cardConflicts: s.cardConflicts, outbox: s.outbox, revision: s.revision, preferences: s.preferences });
 
@@ -66,6 +68,8 @@ export class FlashcardStore {
   private queue: Promise<unknown> = Promise.resolve();
   private running: Promise<void> | null = null;
   private pullRequested = false;
+  /** Today's list as last offered to the cloud; a different one still has to go. */
+  private offeredToday: TodayPicks | undefined;
   private deleteRetry: ReturnType<typeof setTimeout> | undefined;
   private deleteRetryDelay = deleteRetryInterval;
   constructor(private storage: Storage, private transport: Transport, private uuid: () => string) {}
@@ -88,6 +92,7 @@ export class FlashcardStore {
     this.publish({ ready: false });
     return this.serial(async () => {
       const session = this.state.session + 1;
+      this.offeredToday = undefined;
       this.publish({ ...emptySnapshot(), user, session, ready: false, error: null, status: 'offline', lastSyncedAt: null });
       try {
         const raw = await this.storage.getItem(accountKey(user?.uid));
@@ -103,7 +108,7 @@ export class FlashcardStore {
     else clearTimeout(this.deleteRetry);
   };
   private canSync() { return this.state.ready && this.state.online && this.transport.available && Boolean(this.state.user); }
-  private mutate<T>(change: (s: State) => { data: Data; result: T }, cardChange?: 'progress'): Promise<T> {
+  private mutate<T>(change: (s: State) => { data: Data & { preferences?: Preferences }; result: T }, cardChange?: 'progress'): Promise<T> {
     const session = this.state.session;
     return this.serial(async () => {
       const before = this.state;
@@ -112,7 +117,7 @@ export class FlashcardStore {
       const revision = before.revision + 1;
       const outbox = enqueueChanges(before, data, revision, cardChange);
       const next: Snapshot = { folders: data.folders, sets: data.sets, cards: data.cards,
-        imageCache: before.imageCache, cardConflicts: before.cardConflicts, revision, outbox, preferences: before.preferences };
+        imageCache: before.imageCache, cardConflicts: before.cardConflicts, revision, outbox, preferences: data.preferences ?? before.preferences };
       try { await this.persist(next, before.user?.uid); }
       catch (error) { this.publish({ error: '기기 저장에 실패했습니다. 저장 공간을 확인해 주세요.' }); throw error; }
       this.publish({ ...next, error: null });
@@ -219,9 +224,15 @@ export class FlashcardStore {
   recordReview = (id: string, answer: QuizAnswer): Promise<void> => {
     if (!this.state.cards.some(c => c.id === id)) return Promise.resolve();
     const now = Date.now();
-    return this.mutate(s => s.cards.some(c => c.id === id) ? { data: { ...s, cards: s.cards.map(c => c.id === id ? { ...c,
-      memory: reviewMemory(effectiveMemory(c), gradeOf(answer), now) } : c) }, result: undefined }
-      : { data: s, result: undefined }, 'progress');
+    return this.mutate(s => {
+      const card = s.cards.find(c => c.id === id);
+      if (!card) return { data: s, result: undefined };
+      const memory = reviewMemory(effectiveMemory(card), gradeOf(answer), now);
+      const today = todayOf(s.preferences);
+      // Saved together with the card, so an answer costs one write and none is lost between two.
+      const preferences = today ? { ...s.preferences, today: recordTodayResult(today, card, answer, now) } : s.preferences;
+      return { data: { ...s, cards: s.cards.map(c => c.id === id ? { ...c, memory } : c), preferences }, result: undefined };
+    }, 'progress');
   };
   /** Clears every score and memory in the set, so a reset card cannot reload as 75. */
   resetProgress = (id: string) => this.mutate(s => ({ data: { ...s, cards: s.cards.map(c => {
@@ -229,15 +240,25 @@ export class FlashcardStore {
     const { familiarity: _f, familiarityAt: _at, memory: _m, ...rest } = c;
     return rest;
   }) }, result: undefined }), 'progress');
-  setPreferences = (update: Partial<Preferences>) => {
+  /** Saves what `change` returns for the latest preferences; nothing is written when that is what they hold already. */
+  private updatePreferences(change: (latest: Preferences) => Partial<Preferences>): Promise<void> {
     const session = this.state.session;
     return this.serial(async () => {
       if (!this.state.ready || session !== this.state.session) return;
-      const next = { ...snapshotOf(this.state), preferences: { ...this.state.preferences, ...update } };
-      await this.persist(next, this.state.user?.uid);
-      this.publish({ preferences: next.preferences });
+      const latest = this.state.preferences;
+      const preferences = { ...latest, ...change(latest) };
+      if ((Object.keys(preferences) as (keyof Preferences)[]).every(key => preferences[key] === latest[key])) return;
+      await this.persist({ ...snapshotOf(this.state), preferences }, this.state.user?.uid);
+      this.publish({ preferences });
     });
-  };
+  }
+  setPreferences = (update: Partial<Omit<Preferences, 'today'>>) => this.updatePreferences(() => update);
+  /** Saves today's list and shares it. */
+  saveToday = (next: TodayPicks): Promise<void> => this.updatePreferences(latest => {
+    const kept = todayOf(latest);
+    // `next` may be based on an older list, so what arrived meanwhile is merged in. A list of another day is over.
+    return { today: kept?.day === next.day ? mergeTodayPicks(kept, next) : next };
+  }).then(() => { void this.sync(false); });
   draftKey = (setId?: string, folderId?: string) => `${accountKey(this.state.user?.uid)}:draft:${setId || `new:${folderId || 'root'}`}`;
   readDraft = async (key: string): Promise<Draft | null> => { const raw = await this.storage.getItem(key); return raw ? JSON.parse(raw) : null; };
   writeDraft = (key: string, draft: Draft) => this.serial(() => this.storage.setItem(key, JSON.stringify(draft)));
@@ -269,7 +290,12 @@ export class FlashcardStore {
         const snapshot = snapshotOf(this.state);
         const outbox = omitDeferredDeletes(snapshot.outbox, run.deferredDeletes);
         const pending = Object.keys(outbox).length > 0;
-        if (!pending && !this.pullRequested) break;
+        const todayChanged = snapshot.preferences.today !== this.offeredToday;
+        if (!pending && !this.pullRequested && !todayChanged) break;
+        // Before the cards: an answer known without its outcome could not be counted on another device.
+        if (todayChanged || !pending) await this.syncToday(run);
+        if (!pending && !this.pullRequested) continue;
+        if (!run.active()) return;
         if (this.state.status !== 'syncing') this.publish({ status: 'syncing', error: null });
         if (pending) await this.pushChanges(run, { ...snapshot, outbox });
         else await this.pullCloud(run, snapshot.revision);
@@ -281,6 +307,20 @@ export class FlashcardStore {
         this.publish({ status: this.state.online ? 'error' : 'offline', error: message(error) });
       }
     }
+  }
+
+  /** Shares today's list. A failure only leaves the list on this device until the next sync, so it is no sync error. */
+  private async syncToday({ uid, active }: SyncRun) {
+    const { preferences } = this.state;
+    this.offeredToday = preferences.today;
+    let shared: TodayPicks | undefined;
+    try { shared = await this.transport.syncToday?.(uid, localDay(Date.now()), todayOf(preferences)); }
+    catch (error) { console.warn('Failed to share today\'s list', error); }
+    if (!shared || !active()) return;
+    const fromCloud = shared;
+    await this.updatePreferences(latest => ({ today: mergeTodayPicks(todayOf(latest), fromCloud) }));
+    const { today } = this.state.preferences;
+    if (sameTodayPicks(today, fromCloud)) this.offeredToday = today;
   }
 
   private publishSyncOutcome({ hadConflict, deferredDeletes, didSync }: SyncRun) {
@@ -297,7 +337,8 @@ export class FlashcardStore {
       return;
     }
     if (!this.canSync() || this.state.status === 'error') return;
-    if (this.pullRequested || Object.keys(omitDeferredDeletes(this.state.outbox, deferredDeletes)).length) {
+    if (this.pullRequested || this.state.preferences.today !== this.offeredToday ||
+        Object.keys(omitDeferredDeletes(this.state.outbox, deferredDeletes)).length) {
       void this.sync(false);
     } else if (!deferredDeletes.size) {
       this.deleteRetryDelay = deleteRetryInterval;

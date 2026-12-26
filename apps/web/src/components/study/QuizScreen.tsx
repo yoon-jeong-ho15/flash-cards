@@ -29,8 +29,8 @@ interface QuizScreenProps<Q extends { cardId: string }, A> {
   /** Keeps the buttons in view while a long list of choices scrolls. */
   stickyActions?: boolean;
   renderQuestion: (question: Q, card: Card) => React.ReactNode;
-  /** A wrong question's row on the result. */
-  renderWrong: (question: Q, card: Card) => React.ReactNode;
+  /** A wrong card's row on the result; without the question when it was answered on an earlier visit. */
+  renderWrong: (card: Card, question?: Q) => React.ReactNode;
 }
 
 /** What every quiz screen shares: the missing and too-few-cards notices, the result, and the frame around a question. */
@@ -48,7 +48,7 @@ export function QuizScreen<Q extends { cardId: string }, A>({
   renderQuestion,
   renderWrong,
 }: QuizScreenProps<Q, A>) {
-  const { byId, questions, index, round, question, correctCount, wrong } = quiz;
+  const { byId, questions, index, round, question, outcome } = quiz;
   const answered = quiz.answer !== undefined;
 
   if (title === undefined)
@@ -69,6 +69,7 @@ export function QuizScreen<Q extends { cardId: string }, A>({
       </div>
     );
   if (!question) {
+    const { total, correctCount, wrong, unknownCount } = outcome;
     const startRound = (start: () => void) => () => {
       onNewRound?.();
       start();
@@ -77,19 +78,19 @@ export function QuizScreen<Q extends { cardId: string }, A>({
       <QuizResult
         title={title}
         round={round}
-        total={questions.length}
+        total={total}
         correctCount={correctCount}
         wrongCount={wrong.length}
-        summary={summary}
+        summary={unknownCount ? `${summary} 앞서 푼 ${unknownCount}문제는 맞았는지 기록이 없어 뺐어요.` : summary}
         backLabel={backLabel}
         onPrevious={quiz.previous}
         onRetryWrong={startRound(quiz.retryWrong)}
         onRestartAll={startRound(quiz.restartAll)}
         onExit={onExit}
       >
-        {wrong.map((q, i) => (
-          <li key={q.cardId} className={cn('px-4 py-3', i > 0 && 'border-t border-border')}>
-            {renderWrong(q, byId.get(q.cardId)!)}
+        {wrong.map(({ cardId, question }, i) => (
+          <li key={cardId} className={cn('px-4 py-3', i > 0 && 'border-t border-border')}>
+            {renderWrong(byId.get(cardId)!, question)}
           </li>
         ))}
       </QuizResult>
@@ -102,10 +103,8 @@ export function QuizScreen<Q extends { cardId: string }, A>({
         title={title}
         mode={mode}
         round={round}
-        index={index}
-        total={questions.length}
+        progress={quiz.header}
         answered={answered}
-        correctCount={correctCount}
         onExit={onExit}
       />
       <div className="flex flex-1 flex-col gap-4 px-5 pb-[max(14px,env(safe-area-inset-bottom))] pt-5">

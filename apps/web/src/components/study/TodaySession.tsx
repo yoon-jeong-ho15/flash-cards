@@ -41,7 +41,7 @@ export const TodaySession: React.FC<TodaySessionProps> = ({ group, bundle, onExi
         <EmptyState title="오늘 볼 카드가 없어요" action={<Button onClick={onExit}>오늘로 돌아가기</Button>} />
       </div>
     );
-  const today = { bundle, ids: session.ids };
+  const today = { bundle, ids: session.ids, answeredEarlier: session.answeredEarlier };
   if (bundle === 'list') return <ListQuizView today={today} onExit={onExit} onFinished={finish} />;
   return <QuizView today={today} onExit={onExit} onFinished={finish} />;
 };

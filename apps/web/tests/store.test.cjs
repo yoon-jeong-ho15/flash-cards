@@ -1,5 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const path = require('node:path');
 const { createHarness, seed, deferred, tick } = require('./support.cjs');
 const { DELETE_FIELD } = require('../../../tests/learned-sync-fixture.cjs');
 
@@ -65,6 +66,21 @@ test('recordReview stores memory and queues a progress write', async () => {
   assert.deepEqual([...h.store.getState().pendingSync.cardIds], ['c1']);
   assert.deepEqual([...h.store.getState().pendingSync.learnedOnlyCardIds], ['c1']);
   assert.equal(h.store.getState().cards.find(item => item.id === 'c2').memory, undefined);
+});
+
+test("recordReview keeps whether today's cards were answered right, first answers only", async () => {
+  const h = createHarness();
+  h.navigator.onLine = false;
+  h.storage.set('flashcards_account_v1:user:a', JSON.stringify(seed.snapshot()));
+  h.store.getState().setUser({ uid: 'a' });
+  const { loadTodayPicks, saveTodayPicks } = h.load(path.join(h.root, 'services/todayStorage.ts'));
+  const { localDay } = h.load(path.resolve(__dirname, '../../../packages/types/src/index.ts'));
+  const folder = { newPerDay: 2, reviewPerDay: 0, bundles: { new: ['c1', 'c2'] }, done: [] };
+  saveTodayPicks('a', { day: localDay(Date.now()), folders: { none: folder } });
+  const { recordReview } = h.store.getState();
+  await Promise.all([recordReview('c1', correctChoice), recordReview('c2', { kind: 'choice', correct: false })]);
+  await recordReview('c2', correctChoice);
+  assert.equal(JSON.stringify(loadTodayPicks('a').results), JSON.stringify({ c1: true, c2: false }));
 });
 
 test('recordReview starts from the legacy score and leaves it on the card', async () => {
@@ -292,7 +308,7 @@ function createMultiAccountCloudHarness(beforeBatch = async () => {}) {
     },
     query: (name, ...filters) => ({ name, filters }),
     deleteField: () => DELETE_FIELD,
-    getDocsFromServer: async ({ name, filters }) => {
+    runTransaction: async () => undefined, getDocsFromServer: async ({ name, filters }) => {
       const docs = Array.from(collections[name], ([id, data]) => ({ id, data }))
         .filter(({ id, data }) => filters.every(({ field, value }) => (field === '__name__' ? id : data[field]) === value))
         .map(({ id, data }) => ({ id, data: () => ({ ...data }) }));

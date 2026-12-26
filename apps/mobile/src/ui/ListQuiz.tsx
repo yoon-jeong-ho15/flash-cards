@@ -4,7 +4,7 @@ import * as Haptics from 'expo-haptics';
 import React, { useState } from "react";
 import { Pressable, StyleSheet, View } from 'react-native';
 import { QUIZ_MODE_LABEL, isListAnswerCorrect, listAnswerCount, type TodaySource } from "@flashcards/types";
-import { isListQuestionOutdated, listQuiz, plainText } from "@flashcards/shared";
+import { cardListItems, isListQuestionOutdated, listQuiz, plainText } from "@flashcards/shared";
 import { Button } from "./kit";
 import { Icon } from "./Icon";
 import { QuizQuestionCard } from "./QuizQuestionCard";
@@ -32,8 +32,13 @@ export function ListQuiz({
   const { colors, s } = useUI();
   const styles = useThemedStyles(createStyles);
   const source = useQuizSource(setId, today, folderId);
-  const quiz = useQuizSession(listQuiz, { cards: source.cards, onlyIds: source.onlyIds, onFinished });
-  const { questions, question, answer: submitted, answers, correctCount, wrong, submit: submitAnswer } = quiz;
+  const quiz = useQuizSession(listQuiz, {
+    cards: source.cards,
+    onlyIds: source.onlyIds,
+    answeredEarlier: source.answeredEarlier,
+    onFinished,
+  });
+  const { question, answer: submitted, answers, outcome, submit: submitAnswer } = quiz;
   // Picks not submitted yet; looking back at earlier questions keeps them.
   const [picked, setPicked] = useState<number[]>([]);
   const need = question ? listAnswerCount(question) : 0;
@@ -68,7 +73,7 @@ export function ListQuiz({
       quiz={quiz}
       mode={QUIZ_MODE_LABEL.list}
       requirement="뒷면에 항목을 한 줄씩 적은 카드가 여러 장 있어야 테스트를 만들 수 있어요."
-      summary={wrong.length ? `${questions.length}문제 중 ${correctCount}문제의 항목을 모두 골랐어요.` : "모든 문제의 항목을 빠짐없이 골랐어요."}
+      summary={outcome.wrong.length ? `${outcome.total}문제 중 ${outcome.correctCount}문제의 항목을 모두 골랐어요.` : "모든 문제의 항목을 빠짐없이 골랐어요."}
       onDontKnow={giveUp}
       onExit={onExit}
       onNewRound={() => setPicked([])}
@@ -148,26 +153,28 @@ export function ListQuiz({
           </>
         );
       }}
-      renderWrong={(q, card) => {
-        const mine = new Set(answers[q.cardId]);
-        const hits = q.choices.filter((c, at) => c.correct && mine.has(at)).length;
+      renderWrong={(card, q) => {
+        const mine = new Set(answers[card.id]);
+        // Without its question, only the card's items are left to show.
+        const choices = q?.choices ?? cardListItems(card).map((text) => ({ text, correct: true }));
+        const hits = choices.filter((c, at) => c.correct && mine.has(at)).length;
         return (
           <View style={{ gap: 6 }}>
             <View style={[s.row, { flexWrap: "nowrap", alignItems: "baseline", gap: 8 }]}>
               <Text style={[s.text, { flexShrink: 1, fontWeight: "600" }]}>
                 {plainText(card.termRichText) || "이미지 카드"}
               </Text>
-              <Text style={[s.muted, { fontSize: 12, flexShrink: 0 }]}>{mine.size ? `${listAnswerCount(q)}개 중 ${hits}개 맞힘` : "모르겠어요"}</Text>
+              <Text style={[s.muted, { fontSize: 12, flexShrink: 0 }]}>{q && (mine.size ? `${listAnswerCount(q)}개 중 ${hits}개 맞힘` : "모르겠어요")}</Text>
             </View>
-            {q.choices.map((choice, at) => {
+            {choices.map((choice, at) => {
               if (!choice.correct && !mine.has(at)) return null;
-              const color = !choice.correct ? colors.red : mine.has(at) ? colors.success : colors.warm;
+              const color = !choice.correct ? colors.red : !q || mine.has(at) ? colors.success : colors.warm;
               return (
                 <View key={at} style={[s.row, { flexWrap: "nowrap", alignItems: "flex-start", gap: 6 }]}>
                   <Icon name={choice.correct ? "check" : "close"} size={16} color={color} />
                   <Text style={[s.muted, { flex: 1, color }]}>
                     {choice.correct ? choice.text : `내 답: ${choice.text}`}
-                    {choice.correct && !mine.has(at) ? "  (놓침)" : ""}
+                    {q && choice.correct && !mine.has(at) ? "  (놓침)" : ""}
                   </Text>
                 </View>
               );

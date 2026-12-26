@@ -1,12 +1,12 @@
 import { digest, CryptoDigestAlgorithm, randomUUID } from 'expo-crypto';
 import { bounded, cardDataImages, createCloudSync, replaceCardImage, type CloudWrite } from '@flashcards/shared';
-import { collection, deleteDoc, deleteField, doc, documentId, getDocsFromServer, query, updateDoc, where, writeBatch } from 'firebase/firestore';
+import { collection, deleteDoc, deleteField, doc, documentId, getDocsFromServer, query, runTransaction, updateDoc, where, writeBatch } from 'firebase/firestore';
 import { auth, configured, db, storage } from './firebase';
 import { getDownloadURL, ref, uploadBytesResumable, type UploadTaskSnapshot } from 'firebase/storage';
 import type { Card, ImageUpload, Operation, Snapshot, Transport } from '../core/types';
 
 const sync = createCloudSync({
-  sdk: { collection, deleteDoc, deleteField, doc, documentId, getDocsFromServer, query, updateDoc, where, writeBatch },
+  sdk: { collection, deleteDoc, deleteField, doc, documentId, getDocsFromServer, query, runTransaction, updateDoc, where, writeBatch },
   db: () => db,
   currentUid: () => auth?.currentUser?.uid,
   randomUUID,
@@ -66,6 +66,7 @@ function queuedWrite(snapshot: Snapshot, { kind, id, deleted, learnedOnly, progr
 export const cloud: Transport = {
   available: configured,
   waitForWrites: sync.waitForWrites,
+  syncToday: sync.syncToday,
   async push(uid, snapshot, active, onImage, record) {
     if (!db) throw new Error('Firebase 설정을 확인해 주세요.');
     const cache = new Map<string, string>(Object.entries(snapshot.imageCache || {}).map(([url, data]) => [data, url]));

@@ -3,7 +3,7 @@ import { effectiveMemory } from './memory.ts';
 import type { Card } from './models.ts';
 import { QUIZ_MODE_LABEL } from './quiz.ts';
 import {
-  nextMoreIds, todayProgress, type MoreKind, type TodayBundleKind, type TodayGroup, type TodayPicks,
+  PICK_BLOCKS, nextMoreIds, todayProgress, type MoreKind, type TodayBundleKind, type TodayGroup, type TodayPicks,
 } from './today.ts';
 
 /** One bundle's button on the today tab. */
@@ -47,8 +47,8 @@ export interface TodayFolder {
 }
 
 const BLOCKS = {
-  review: { title: '오늘의 복습', kinds: ['choice', 'list'], more: 'more-review' },
-  fresh: { title: '오늘의 새 카드', kinds: ['new'], more: 'more-new' },
+  review: { title: '오늘의 복습', kinds: PICK_BLOCKS.review, more: 'more-review' },
+  fresh: { title: '오늘의 새 카드', kinds: PICK_BLOCKS.new, more: 'more-new' },
 } as const satisfies Record<TodayBlockKey, { title: string; kinds: readonly TodayBundleKind[]; more: MoreKind }>;
 
 function moreButton(

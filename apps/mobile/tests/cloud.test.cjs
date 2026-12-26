@@ -16,6 +16,7 @@ async function fixture(firestoreOverride) {
     query: (name, condition) => { context.queries.push({ name, condition }); return name; },
     getDocsFromServer: async name => ({ docs: (context.records[name] || []).map(([id,data]) => ({ id, data: () => data })) }),
     deleteField: () => DELETE_FIELD,
+    runTransaction: async (_, update) => update({ get: async () => ({ data: () => undefined }), set: () => {} }),
     writeBatch: () => { const operations = []; return { set: (doc, data, options) => operations.push({ type: 'set', doc, data, options }), delete: doc => operations.push({ type: 'delete', doc }), commit: async () => (() => { if (context.failBatch === context.batches.length + 1) throw Error('batch failed'); context.batches.push(operations); })() }; },
   };
   const storage = {
@@ -444,7 +445,7 @@ async function multiAccountFixture(beforeBatch = async () => {}) {
     },
     query: (name, ...filters) => ({ name, filters }),
     deleteField: () => DELETE_FIELD,
-    getDocsFromServer: async ({ name, filters }) => {
+    runTransaction: async () => undefined, getDocsFromServer: async ({ name, filters }) => {
       const docs = Array.from(context.collections[name], ([id, data]) => ({ id, data }))
         .filter(({ id, data }) => filters.every(({ field, value }) => (field === '__name__' ? id : data[field]) === value))
         .map(({ id, data }) => ({ id, data: () => ({ ...data }) }));

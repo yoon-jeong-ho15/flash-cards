@@ -1,6 +1,6 @@
 import {
-  PROGRESS_FIELDS, isDailyAmount, progressFromStored, progressWriteFields,
-  type Card, type CardSet, type Folder, type RecordSyncWrites, type SyncWriteResult,
+  PROGRESS_FIELDS, addDays, isDailyAmount, isTodayPicks, mergeTodayPicks, progressFromStored, progressWriteFields, sameTodayPicks,
+  type Card, type CardSet, type Folder, type RecordSyncWrites, type SyncWriteResult, type TodayPicks,
 } from '@flashcards/types';
 import { bounded } from './bounded';
 import { cardDataImages, validateDocument } from './imageSync';
@@ -33,6 +33,10 @@ export interface FirestoreSdk {
   updateDoc(ref: any, data: any): Promise<void>;
   deleteDoc(ref: any): Promise<void>;
   deleteField(): any;
+  runTransaction<T>(db: any, update: (transaction: {
+    get(ref: any): Promise<{ data(): Record<string, any> | undefined }>;
+    set(ref: any, data: any): unknown;
+  }) => Promise<T>): Promise<T>;
   writeBatch(db: any): { set(ref: any, data: any, options: { merge: boolean }): unknown; commit(): Promise<void> };
 }
 
@@ -63,6 +67,8 @@ const optionalFields: Record<CloudKind, string[]> = {
 };
 const BATCH_LIMIT = 400;
 const PARALLEL_WRITES = 25;
+/** Today's list is a convenience on top of the cards, so a slow answer must not hold up their sync for long. */
+const TODAY_TIMEOUT_MS = 8000;
 const rejections = ['permission-denied', 'invalid-argument', 'failed-precondition'];
 const codeOf = (error: unknown) => (error as { code?: string }).code;
 
@@ -82,6 +88,16 @@ function readCard(stored: DocSnapshot, userId: string): Card {
     ...progressFromStored(v),
     ...(typeof v.contentVersion === 'string' && { contentVersion: v.contentVersion }),
   };
+}
+
+/** One document per account, named after it. The list is kept as text: Firestore would index every card id in it. */
+function readToday(stored: Record<string, any> | undefined): TodayPicks | undefined {
+  try {
+    const picks: unknown = JSON.parse(stored?.picks);
+    return isTodayPicks(picks) ? picks : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 function readFolder(stored: DocSnapshot, userId: string): Folder {
@@ -259,6 +275,26 @@ export function createCloudSync({ sdk, db, currentUid, randomUUID }: CloudSyncOp
         }, active);
       }
       return missingDeletes;
+    },
+
+    /**
+     * Merges this device's list of `day` with the account's, stores the outcome and returns it. Lists of other days
+     * are left out; undefined when neither side has one for `day`.
+     */
+    syncToday(uid: string, day: string, local: TodayPicks | undefined): Promise<TodayPicks | undefined> {
+      const ref = sdk.doc(db(), 'flashcard_today', uid);
+      const own = local?.day === day ? local : undefined;
+      return bounded(sdk.runTransaction(db(), async (transaction) => {
+        check(() => currentUid() === uid);
+        const stored = readToday((await transaction.get(ref)).data());
+        const remote = stored?.day === day ? stored : undefined;
+        if (!own) return remote;
+        const merged = mergeTodayPicks(remote, own);
+        // Another time zone may be a day ahead: its list stays, and this device keeps its own.
+        if (stored?.day !== addDays(day, 1) && !sameTodayPicks(remote, merged))
+          transaction.set(ref, { day, picks: JSON.stringify(merged) });
+        return merged;
+      }), TODAY_TIMEOUT_MS);
     },
 
     /** Everything the account has, without cards whose set is gone. */

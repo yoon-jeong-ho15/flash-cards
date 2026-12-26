@@ -23,7 +23,9 @@ export function useAccountSyncLifecycle() {
       }
     };
     const onVisible = () => {
-      if (document.visibilityState === 'visible') refresh();
+      if (document.visibilityState !== 'visible') return;
+      refresh();
+      void useFlashcardStore.getState().checkToday();
     };
     window.addEventListener('storage', onStorage);
     window.addEventListener('pageshow', refresh);

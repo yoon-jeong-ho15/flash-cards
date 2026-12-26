@@ -7,7 +7,7 @@ import { useQuizSession } from '../../hooks/useQuizSession';
 import { Button } from '@/components/ui/button';
 import { QuizQuestionCard } from './QuizQuestionCard';
 import { QuizScreen } from './QuizScreen';
-import { isListQuestionOutdated, listQuiz, plainText } from '@flashcards/shared';
+import { cardListItems, isListQuestionOutdated, listQuiz, plainText } from '@flashcards/shared';
 import { cn } from '@/lib/utils';
 
 interface ListQuizViewProps {
@@ -24,8 +24,13 @@ interface ListQuizViewProps {
 /** "Pick every item" test: the card's front and how many items its back lists; pick them all among about fifteen. */
 export const ListQuizView: React.FC<ListQuizViewProps> = ({ setId, folderId, today, onExit, onFinished }) => {
   const source = useQuizSource(setId, today, folderId);
-  const quiz = useQuizSession(listQuiz, { cards: source.cards, onlyIds: source.onlyIds, onFinished });
-  const { questions, question, answer: submitted, answers, correctCount, wrong, submit: submitAnswer } = quiz;
+  const quiz = useQuizSession(listQuiz, {
+    cards: source.cards,
+    onlyIds: source.onlyIds,
+    answeredEarlier: source.answeredEarlier,
+    onFinished,
+  });
+  const { question, answer: submitted, answers, outcome, submit: submitAnswer } = quiz;
   // Picks not submitted yet; looking back at earlier questions keeps them.
   const [picked, setPicked] = useState<number[]>([]);
   const need = question ? listAnswerCount(question) : 0;
@@ -64,7 +69,7 @@ export const ListQuizView: React.FC<ListQuizViewProps> = ({ setId, folderId, tod
       quiz={quiz}
       mode={QUIZ_MODE_LABEL.list}
       requirement="뒷면에 항목을 한 줄씩 적은 카드가 여러 장 있어야 테스트를 만들 수 있어요."
-      summary={wrong.length ? `${questions.length}문제 중 ${correctCount}문제의 항목을 모두 골랐어요.` : '모든 문제의 항목을 빠짐없이 골랐어요.'}
+      summary={outcome.wrong.length ? `${outcome.total}문제 중 ${outcome.correctCount}문제의 항목을 모두 골랐어요.` : '모든 문제의 항목을 빠짐없이 골랐어요.'}
       onDontKnow={giveUp}
       onExit={onExit}
       onNewRound={() => setPicked([])}
@@ -152,9 +157,11 @@ export const ListQuizView: React.FC<ListQuizViewProps> = ({ setId, folderId, tod
           </>
         );
       }}
-      renderWrong={(q, card) => {
-        const mine = new Set(answers[q.cardId]);
-        const hits = q.choices.filter((c, at) => c.correct && mine.has(at)).length;
+      renderWrong={(card, q) => {
+        const mine = new Set(answers[card.id]);
+        // Without its question, only the card's items are left to show.
+        const choices = q?.choices ?? cardListItems(card).map((text) => ({ text, correct: true }));
+        const hits = choices.filter((c, at) => c.correct && mine.has(at)).length;
         return (
           <div className="flex flex-col gap-1.5">
             <p className="flex items-baseline gap-2">
@@ -162,20 +169,20 @@ export const ListQuizView: React.FC<ListQuizViewProps> = ({ setId, folderId, tod
                 {plainText(card.termRichText) || '이미지 카드'}
               </span>
               <span className="shrink-0 text-xs font-semibold tabular-nums text-muted-foreground">
-                {mine.size ? `${listAnswerCount(q)}개 중 ${hits}개 맞힘` : '모르겠어요'}
+                {q && (mine.size ? `${listAnswerCount(q)}개 중 ${hits}개 맞힘` : '모르겠어요')}
               </span>
             </p>
             <ul className="flex flex-col gap-1">
-              {q.choices.map((choice, at) =>
+              {choices.map((choice, at) =>
                 choice.correct ? (
                   <li
                     key={at}
-                    className={cn('flex items-start gap-1.5 text-[13px] leading-5', mine.has(at) ? 'text-success' : 'text-warm')}
+                    className={cn('flex items-start gap-1.5 text-[13px] leading-5', !q || mine.has(at) ? 'text-success' : 'text-warm')}
                   >
                     <Check className="mt-[2px] h-4 w-4 shrink-0" strokeWidth={3} />
                     <span className="min-w-0 break-words">
                       {choice.text}
-                      {!mine.has(at) && <span className="ml-1.5 text-xs font-semibold">놓침</span>}
+                      {q && !mine.has(at) && <span className="ml-1.5 text-xs font-semibold">놓침</span>}
                     </span>
                   </li>
                 ) : mine.has(at) ? (

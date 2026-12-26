@@ -846,6 +846,59 @@ test('a folder quiz asks every card of the folder and returns to it', async () =
   } finally { screen.cleanup(); }
 });
 
+for (const name of ['Quiz', 'ListQuiz']) {
+  // Three cards in one set and "early" in another, which holds none of the cards still to ask.
+  const resumed = async earlier => {
+    const { store } = storeHarness();
+    await store.switchUser(null);
+    const make = term => ({ termRichText: `<p>${term}</p>`, definitionRichText: `<p>- ${term}A</p><p>- ${term}B</p>` });
+    await store.saveSet(undefined, { title: '앞' }, [make('early')]);
+    await store.saveSet(undefined, { title: '뒤' }, ['one', 'two', 'three'].map(make));
+    const id = term => store.getState().cards.find(card => card.termRichText === `<p>${term}</p>`).id;
+    const screen = screenHarness(store, name);
+    const none = { right: [], wrong: [], unknown: [] };
+    const props = { today: { bundle: 'choice', ids: [id('two'), id('three')], answeredEarlier: { ...none, ...earlier(id) } }, onExit() {} };
+    const giveUp = async nextTitle => {
+      button(screen.render(props), '모르겠어요').onPress();
+      await tick();
+      button(screen.render(props), nextTitle).onPress();
+    };
+    return { screen, render: () => screen.render(props), giveUp };
+  };
+
+  test(`${name} of a bundle left halfway counts on, and its result and retry take in the earlier wrong answers`, async () => {
+    const { screen, render, giveUp } = await resumed(id => ({ right: [id('one')], wrong: [id('early')] }));
+    try {
+      let tree = render();
+      assert.ok(text(tree).includes('문제 3/4') && text(tree).includes('정답 1개') && !text(tree).includes('이번 정답'));
+      assert.deepEqual(accessible(tree, 'progressbar', '테스트 진행').accessibilityValue, { min: 0, max: 4, now: 3 });
+      await giveUp('다음 문제');
+      assert.ok(text(render()).includes('문제 4/4'));
+      await giveUp('결과 보기');
+      tree = render();
+      assert.equal(component(tree, 'ResultRing').props.label, '1/4');
+      assert.ok(text(tree).includes('4문제 중 1문제') && text(tree).includes('early'));
+      assert.equal(text(tree).split('모르겠어요').length - 1, 2, 'the earlier card does not claim an answer');
+      button(tree, '틀린 문제 다시 풀기').onPress();
+      assert.ok(text(render()).includes('문제 1/3'));
+      for (const title of ['다음 문제', '다음 문제', '결과 보기']) await giveUp(title);
+      button(render(), '전체 다시 풀기').onPress();
+      assert.ok(text(render()).includes('문제 1/4'));
+    } finally { screen.cleanup(); }
+  });
+
+  test(`${name} says when it does not know how earlier answers went`, async () => {
+    const { screen, render, giveUp } = await resumed(id => ({ right: [id('one')], unknown: [id('early')] }));
+    try {
+      assert.ok(text(render()).includes('문제 3/4') && text(render()).includes('이번 정답 0개'));
+      await giveUp('다음 문제');
+      await giveUp('결과 보기');
+      const result = text(render());
+      assert.ok(result.includes('3문제 중 1문제') && result.includes('앞서 푼 1문제는 맞았는지 기록이 없어 뺐어요'));
+    } finally { screen.cleanup(); }
+  });
+}
+
 test('quiz scores each card once per screen visit, even after "전체 다시 풀기"', async () => {
   const { store } = storeHarness();
   await store.switchUser(null);

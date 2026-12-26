@@ -1,6 +1,7 @@
 import { StateCreator } from 'zustand';
 import { FlashcardStoreState, CardSlice } from '../types';
-import { Card, CardSet, effectiveMemory, gradeOf, PROGRESS_FIELDS, reviewMemory } from '../../types';
+import { Card, CardSet, effectiveMemory, gradeOf, PROGRESS_FIELDS, recordTodayResult, reviewMemory } from '../../types';
+import { loadTodayPicks, saveTodayPicks } from '../../services/todayStorage';
 
 const touchSet = (sets: CardSet[], id: string) => sets.map(item =>
   item.id === id ? { ...item, updatedAt: Date.now() } : item);
@@ -91,8 +92,14 @@ export const createCardSlice: StateCreator<FlashcardStoreState, [], [], CardSlic
   },
   recordReview: async (id, answer) => {
     // A card deleted elsewhere (for example during a quiz) is skipped without a write.
-    if (!get().cards.some(card => card.id === id)) return;
+    const unansweredCard = get().cards.find(card => card.id === id);
+    if (!unansweredCard) return;
     const now = Date.now();
+    const uid = get().user?.uid;
+    // Before the card, whose sync takes it along. Without the card's answer it counts for nothing.
+    const picks = loadTodayPicks(uid);
+    const next = picks && recordTodayResult(picks, unansweredCard, answer, now);
+    if (next && next !== picks) saveTodayPicks(uid, next);
     // familiarity/familiarityAt stay as they are: they are only the starting point for a card
     // that has no memory yet.
     await get().applyChanges(state => ({

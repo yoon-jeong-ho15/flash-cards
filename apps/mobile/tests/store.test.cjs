@@ -342,6 +342,20 @@ test('recordReview stores memory and queues a progress write', async () => {
   // A card created offline keeps its full write; a synced card's rating is progress-only.
   assert.equal(store.getState().outbox[`cards:${a.id}`].learnedOnly, undefined);
 });
+test("recordReview keeps whether today's cards were answered right, first answers only", async () => {
+  const { store, map } = harness(); await store.switchUser(user('a'));
+  await store.saveSet(undefined, { title: '세트' }, [item('A'), item('B')]);
+  const [a, b] = store.getState().cards;
+  const now = new Date();
+  const day = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map(n => String(n).padStart(2, '0')).join('-');
+  const folder = { newPerDay: 2, reviewPerDay: 0, bundles: { new: [a.id, b.id] }, done: [] };
+  await store.saveToday({ day, folders: { none: folder } });
+  await Promise.all([store.recordReview(a.id, correctChoice), store.recordReview(b.id, { kind: 'choice', correct: false })]);
+  await store.recordReview(b.id, correctChoice);
+  const results = { [a.id]: true, [b.id]: false };
+  assert.deepEqual(store.getState().preferences.today.results, results);
+  assert.deepEqual(JSON.parse(map.get(accountKey('a'))).preferences.today.results, results);
+});
 test('a rating on a synced card is queued as a progress-only operation', async () => {
   const { store, cloud } = harness(); await store.switchUser(user('a'));
   await store.saveSet(undefined, { title: '세트' }, [item('A')]);
@@ -411,7 +425,7 @@ test('a folder keeps its daily amounts when only its text is saved', async () =>
 test("today's picks persist per account in preferences", async () => {
   const { store, map } = harness(); await store.switchUser(user('a'));
   const today = { day: '2026-12-17', folders: { f1: { newPerDay: 10, reviewPerDay: 50, bundles: { choice: ['c1'], list: ['c2'] }, done: ['choice'] } } };
-  await store.setPreferences({ today });
+  await store.saveToday(today);
   const restarted = harness({}, map).store; await restarted.switchUser(user('a'));
   assert.deepEqual(restarted.getState().preferences.today, today);
   await restarted.switchUser(user('b'));
@@ -443,4 +457,25 @@ test('stored memory is validated on load: a broken memory is dropped', async () 
   const [first, second] = restarted.getState().cards;
   assert.deepEqual(first.memory, good);
   assert.equal('memory' in second, false); assert.equal(second.familiarity, 50);
+});
+test("sharing today's list writes only when it brought something, and never into another account", async () => {
+  const list = results => { const now = new Date(); return { folders: {}, results,
+    day: [now.getFullYear(), now.getMonth() + 1, now.getDate()].map(n => String(n).padStart(2, '0')).join('-') }; };
+  const { store, storage, cloud } = harness({ available: true, syncToday: async (_uid, _day, local) => local });
+  await store.switchUser(user('a')); await store.sync();
+  let writes = 0;
+  const { setItem } = storage;
+  storage.setItem = (...args) => { writes++; return setItem(...args); };
+  await store.saveToday(list({ c1: true })); await store.sync(false);
+  assert.equal(writes, 1);
+
+  const reply = deferred();
+  const asked = deferred();
+  cloud.syncToday = async uid => { if (uid !== 'a') return undefined; asked.resolve(); return reply.promise; };
+  await store.saveToday(list({ c1: true, c2: false }));
+  await asked.promise;
+  await store.switchUser(user('b'));
+  reply.resolve(list({ c9: true })); await store.sync(); await tick();
+  assert.equal(store.getState().user.uid, 'b');
+  assert.equal(store.getState().preferences.today, undefined);
 });
