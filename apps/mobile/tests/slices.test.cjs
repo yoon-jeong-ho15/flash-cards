@@ -35,3 +35,13 @@ test('making a quiz never lowercases by locale, which takes milliseconds per cal
   assert.equal(listQuiz.build(cards).length, 3);
   assert.equal(slow.mock.callCount(), 0);
 });
+
+test('searching ignores case without lowercasing by locale', t => {
+  const { cardMatches, titleMatches } = load('../../../packages/shared/src/search.ts');
+  const card = { termRichText: '<p>GDP 디플레이터</p>', definitionRichText: '<p>Price Index</p>' };
+  const slow = t.mock.method(String.prototype, 'toLocaleLowerCase');
+  assert.ok(cardMatches(card, ' gdp 디플') && cardMatches(card, 'price INDEX'));
+  assert.ok(!cardMatches(card, 'cpi'));
+  assert.ok(titleMatches({ title: 'JavaScript 기초' }, 'javascript'));
+  assert.equal(slow.mock.callCount(), 0);
+});
