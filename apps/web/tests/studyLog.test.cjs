@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const {
   mergeStudyDays,
+  mergeStudyLog,
   recordStudyAnswer,
   sameStudyDays,
   studyDayText,
@@ -44,6 +45,19 @@ test('merging keeps the larger count per device, in any order and any number of 
   assert.equal(sameStudyDays(all, mergeStudyDays(c, mergeStudyDays(b, a))), true);
   assert.equal(sameStudyDays(all, a), false);
   assert.equal(sameStudyDays(a, all), false);
+});
+
+test("the account's days join this device's log, which keeps its id", () => {
+  let made = 0;
+  const id = () => `d${++made}`;
+  const log = { device: 'p', days: { '2026-12-24': { p: [5, 3] } } };
+  const shared = { '2026-12-24': { p: [4, 3], w: [2, 2] } };
+  assert.deepEqual(mergeStudyLog(log, shared, id), { device: 'p', days: { '2026-12-24': { p: [5, 3], w: [2, 2] } } });
+  // Nothing new: the log itself, so callers can skip saving. Without a log none is made.
+  assert.equal(mergeStudyLog(log, { '2026-12-24': { p: [4, 3] } }, id), log);
+  assert.equal(mergeStudyLog(undefined, {}, id), undefined);
+  assert.equal(made, 0);
+  assert.deepEqual(mergeStudyLog(undefined, shared, id), { device: 'd1', days: shared });
 });
 
 test('only broken entries of a stored log are dropped', () => {

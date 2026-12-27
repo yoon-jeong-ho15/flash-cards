@@ -1,4 +1,4 @@
-import { effectiveMemory, gradeOf, isTodayPicks, localDay, mergeStudyDays, mergeTodayPicks, recordStudyAnswer, recordTodayResult, reviewMemory, sameStudyDays, sameTodayPicks, studyLogFromStored, upgradeStoredCard, type QuizAnswer, type StudyLog, type SyncWriteResult, type TodayPicks } from '@flashcards/types';
+import { effectiveMemory, gradeOf, isTodayPicks, localDay, mergeStudyLog, mergeTodayPicks, recordStudyAnswer, recordTodayResult, reviewMemory, sameStudyDays, sameTodayPicks, studyLogFromStored, upgradeStoredCard, type QuizAnswer, type StudyLog, type SyncWriteResult, type TodayPicks } from '@flashcards/types';
 import { accountKey, emptySnapshot, type Card, type CardInput, type Data, type SetInput, type Draft, type Folder,
   type ImageUpload, type Preferences, type Snapshot, type State, type Storage, type Transport, type UserProfile } from './types';
 import { mergeCardImage, mapSources } from './imageSync';
@@ -357,9 +357,8 @@ export class FlashcardStore {
       if (!shared || !active()) return;
       await this.updatePreferences(latest => {
         const log = studyLogFromStored(latest.studyLog);
-        const kept = log?.days ?? {};
-        const days = mergeStudyDays(kept, shared);
-        return days === kept ? {} : { studyLog: { device: log?.device ?? this.uuid(), days } };
+        const next = mergeStudyLog(log, shared, this.uuid);
+        return next === log ? {} : { studyLog: next };
       });
       const latest = this.state.preferences.studyLog;
       if (active() && latest && sameStudyDays(studyLogFromStored(latest)?.days ?? {}, shared)) this.offeredStudy = latest;
