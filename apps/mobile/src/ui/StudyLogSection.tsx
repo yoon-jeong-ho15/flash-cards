@@ -1,22 +1,19 @@
 import React, { useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import {
-  localDay, studyDayText, studyLogFromStored, studyMonth, studyStart, studyWeeks, type StudyCalendarDay, type StudyLevel,
+  localDay, studyDayText, studyLogFromStored, studyMonth, studyStart, studyWeeks, WEEKDAY_NAMES, type StudyCalendarDay, type StudyLevel,
 } from '@flashcards/types';
 import { useStore } from '../platform/runtime';
 import { Icon } from './Icon';
 import { useUI } from './theme';
 import { Text } from './Typography';
 
-const weekdays = ['일', '월', '화', '수', '목', '금', '토'];
-
 /** Opacity (hex) behind each step's digits; darker means more cards. */
 const levelAlpha: Record<StudyLevel, string> = { 0: '00', 1: '33', 2: '66', 3: 'BF', 4: 'FF' };
 
-function DayCell({ cell, isToday, isSelected, onPress }: { cell: StudyCalendarDay; isToday: boolean; isSelected: boolean; onPress: () => void }) {
+function DayCell({ cell, isSelected, onPress }: { cell: StudyCalendarDay; isSelected: boolean; onPress: () => void }) {
   const { colors, dark } = useUI();
-  const { level, isFuture, beforeStart } = cell;
-  const isFaint = isFuture || (beforeStart && level === 0);
+  const { level, isToday, isFuture, isFaint } = cell;
   // Digits keep a 4.5:1 contrast on every step in both themes.
   const color = isFaint ? colors.muted : level === 4 || (level === 3 && dark) ? colors.onSuccess : colors.ink;
   return (
@@ -86,7 +83,7 @@ export function StudyLogSection({ now }: { now: number }) {
             </View>
             <View style={{ gap: 4 }}>
               <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ flexDirection: 'row', gap: 4 }}>
-                {weekdays.map((weekday) => (
+                {WEEKDAY_NAMES.map((weekday) => (
                   <Text key={weekday} style={[s.label, { flex: 1, textAlign: 'center' }]}>{weekday}</Text>
                 ))}
               </View>
@@ -97,9 +94,8 @@ export function StudyLogSection({ now }: { now: number }) {
                     <DayCell
                       key={cell.day}
                       cell={cell}
-                      isToday={cell.day === today}
                       isSelected={cell.day === selected}
-                      onPress={() => setPickedDay(cell.day === today ? null : cell.day)}
+                      onPress={() => setPickedDay(cell.isToday ? null : cell.day)}
                     />
                   ) : <View key={`blank-${column}`} style={{ flex: 1, borderWidth: 2, borderColor: 'transparent' }} />)}
                 </View>

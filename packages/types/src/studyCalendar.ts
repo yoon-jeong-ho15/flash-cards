@@ -3,6 +3,9 @@ import type { StudyDays } from './studyLog.ts';
 
 /** What the study log shows: weeks start on Sunday, and days before the first record are not days without study. */
 
+/** The heads of the calendar's columns. */
+export const WEEKDAY_NAMES = ['일', '월', '화', '수', '목', '금', '토'];
+
 interface StudyTotal {
   answered: number;
   correct: number;
@@ -72,8 +75,10 @@ export interface StudyCalendarDay {
   day: string;
   date: number;
   level: StudyLevel;
-  beforeStart: boolean;
+  isToday: boolean;
   isFuture: boolean;
+  /** Outside the record: still to come, or before its first day. */
+  isFaint: boolean;
   /** The day in words, as in `studyDayText`. */
   label: string;
 }
@@ -96,8 +101,10 @@ export function studyMonth(days: StudyDays, month: string, today: string): Study
   for (; day.startsWith(month); day = addDays(day, 1)) {
     const total = totalOf({ [day]: days[day] ?? {} }, day, day);
     const beforeStart = isBeforeStart(start, day);
+    const isFuture = day > today;
     cells.push({
-      day, date: Number(day.slice(8)), level: studyLevel(total.answered), beforeStart, isFuture: day > today,
+      day, date: Number(day.slice(8)), level: studyLevel(total.answered),
+      isToday: day === today, isFuture, isFaint: isFuture || beforeStart,
       label: dayText(total, day, beforeStart),
     });
   }

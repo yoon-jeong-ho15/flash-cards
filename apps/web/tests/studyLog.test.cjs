@@ -94,10 +94,15 @@ test('the calendar runs from the first record to this month', () => {
   assert.deepEqual(month.weeks[0].slice(0, 3).map(cell => cell && cell.date), [null, null, 1]); // 12/1 is a Tuesday
   const cells = month.weeks.flat().filter(Boolean);
   assert.equal(cells.length, 31);
-  assert.deepEqual(cells[23], { day: '2026-12-24', date: 24, level: 1, beforeStart: false, isFuture: false, label: '12월 24일 · 1장 · 정답률 100%' });
-  assert.deepEqual([cells[26].isFuture, cells[27].isFuture], [false, true]);
+  assert.deepEqual(cells[23], { day: '2026-12-24', date: 24, level: 1, isToday: false, isFuture: false, isFaint: false, label: '12월 24일 · 1장 · 정답률 100%' });
+  assert.deepEqual(cells.filter(cell => cell.isToday).map(cell => cell.date), [27]);
+  // 12/27 is today; a studied day, a day without answers and today are plain, a coming day is faint and off.
+  assert.deepEqual([24, 25, 27, 28].map(date => [cells[date - 1].isFuture, cells[date - 1].isFaint]),
+    [[false, false], [false, false], [false, false], [true, true]]);
   const first = studyMonth(days, '2026-11', '2026-12-27');
-  assert.deepEqual(['previous' in first, first.next, first.weeks.flat().filter(Boolean)[28].beforeStart], [false, '2026-12', true]);
+  assert.deepEqual(['previous' in first, first.next], [false, '2026-12']);
+  // Days before the first record are faint, but not off.
+  assert.deepEqual(first.weeks.flat().filter(Boolean).slice(28).map(cell => [cell.date, cell.isFaint, cell.isFuture]), [[29, true, false], [30, false, false]]);
   assert.equal(studyMonth(days, '2027-01', '2027-01-03').previous, '2026-12');
 });
 
