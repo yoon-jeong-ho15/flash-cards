@@ -848,7 +848,8 @@ test('a folder quiz asks every card of the folder and returns to it', async () =
 
 test('a folder offers its often-wrong cards only when it has some, and the quiz asks just those', async () => {
   const f = await fixture();
-  const folder = screenHarness(f.store, 'StudyFolder');
+  const folder = screenHarness(f.store, 'SetLibrary');
+  const studyFolder = screenHarness(f.store, 'StudyFolder');
   const quiz = screenHarness(f.store, 'Quiz');
   let destination;
   const folderProps = { folderId: f.folder, nav: { go: route => { destination = route; }, back() {} } };
@@ -859,6 +860,7 @@ test('a folder offers its often-wrong cards only when it has some, and the quiz 
     await f.store.updateCard(weak, { memory: { ...FORGETTING(), lapses: 3 } });
     const start = offer(folder.render(folderProps));
     assert.equal(start.props.title, '자주 틀리는 카드 1장');
+    assert.equal(offer(studyFolder.render(folderProps)), undefined, 'only the library folder offers it');
     start.props.onPress();
     assert.deepEqual(destination, { type: 'folder-quiz', folderId: f.folder, mode: 'choice', oftenWrong: true });
 
@@ -875,7 +877,7 @@ test('a folder offers its often-wrong cards only when it has some, and the quiz 
     assert.equal(offer(folder.render(folderProps)), undefined);
     button(quiz.render(props), '전체 다시 풀기').onPress();
     assert.ok(text(quiz.render(props)).includes('문제 1/1'));
-  } finally { folder.cleanup(); quiz.cleanup(); }
+  } finally { folder.cleanup(); studyFolder.cleanup(); quiz.cleanup(); }
 });
 
 for (const name of ['Quiz', 'ListQuiz']) {

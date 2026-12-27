@@ -1,7 +1,8 @@
 import React, { useDeferredValue, useMemo, useState } from 'react';
 import { FlatList, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { setMatches, sortSets, tallyOf } from '../core/content';
-import { RECALL_FILTER_OPTIONS, setMatchesRecall, type RecallFilter } from '@flashcards/types';
+import { folderCards, setMatches, sortSets, tallyOf } from '../core/content';
+import { choiceQuiz } from '@flashcards/shared';
+import { OFTEN_WRONG_LABEL, RECALL_FILTER_OPTIONS, oftenWrongIds, setMatchesRecall, type RecallFilter } from '@flashcards/types';
 import { store, useStore } from '../platform/runtime';
 import { SetTile } from './SetTile';
 import { FolderForm } from './FolderForm';
@@ -70,6 +71,12 @@ export function SetLibrary({
     [listedSets, cards, folderId, statusFilter, deferredQuery, sortOption, now]
   );
 
+  const ownCards = useMemo(() => (folderId ? folderCards(cards, sets, folderId) : []), [cards, sets, folderId]);
+  const oftenWrongCount = useMemo(
+    () => (choiceQuiz.canBuild(ownCards) ? oftenWrongIds(ownCards, now).length : 0),
+    [ownCards, now]
+  );
+
   if (folderId && !currentFolder) {
     return (
       <NoticeDialog
@@ -105,13 +112,21 @@ export function SetLibrary({
                   {Boolean(currentFolder.description) && (
                     <Text style={s.muted}>{currentFolder.description}</Text>
                   )}
-                  <View style={{ alignSelf: 'flex-start', marginTop: 6 }}>
+                  <View style={[s.row, { marginTop: 6, gap: 8 }]}>
                     <Button
                       title="폴더 전체 학습"
                       icon="play"
                       tone="secondary"
                       onPress={() => nav.go({ type: 'study-folder', folderId: currentFolder.id })}
                     />
+                    {oftenWrongCount > 0 && (
+                      <Button
+                        title={`${OFTEN_WRONG_LABEL} ${oftenWrongCount}장`}
+                        icon="target"
+                        tone="secondary"
+                        onPress={() => nav.go({ type: 'folder-quiz', folderId: currentFolder.id, mode: 'choice', oftenWrong: true })}
+                      />
+                    )}
                   </View>
                 </View>
                 <Pressable
