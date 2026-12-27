@@ -97,6 +97,26 @@ test('the screen reads the log again when it changes, for the account signed in'
   assert.deepEqual(render(), {});
 });
 
+test('a page brought back by the browser reads the log again', () => {
+  const renderer = hookRenderer();
+  const calls = [];
+  const state = { user: null, setUser() {}, initCloudSync() {}, setSyncStatus() {}, checkToday() {},
+    refreshAccount: () => calls.push('account'), refreshStudyLog: () => calls.push('log') };
+  const useFlashcardStore = Object.assign(select => select(state), { getState: () => state });
+  const h = createHarness({}, new Map(), { react: renderer.react, 'firebase/auth': { onAuthStateChanged: () => () => {} },
+    [path.join(createHarness().root, 'store/useFlashcardStore.ts')]: { useFlashcardStore } });
+  const listeners = new Map();
+  Object.assign(h.window, { addEventListener: (type, fn) => listeners.set(type, fn), removeEventListener: type => listeners.delete(type) });
+  h.context.document = { addEventListener() {}, removeEventListener() {} };
+  const { useAccountSyncLifecycle } = h.load(path.join(h.root, 'hooks/useAccountSyncLifecycle.ts'));
+  renderer.render(() => useAccountSyncLifecycle());
+  calls.length = 0;
+  listeners.get('pageshow')();
+  assert.deepEqual(calls.sort(), ['account', 'log']);
+  renderer.cleanup();
+  assert.equal(listeners.size, 0);
+});
+
 // ---- sync ----
 
 test("the log goes after the cards and brings the other device's days", async () => {

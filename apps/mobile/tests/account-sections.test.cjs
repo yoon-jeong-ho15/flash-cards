@@ -77,6 +77,18 @@ test('a screen left open past midnight moves on to the new day', () => {
   assert.ok(texts(render({ now: now + DAY })).includes('12월 28일 · 푼 카드가 없어요'));
 });
 
+test('today keeps its own mark on every color, also while another day is picked', () => {
+  const render = section('StudyLogSection', { days: { '2026-12-26': { p: [5, 5] }, '2026-12-27': { p: [200, 150] } } });
+  const today = '오늘, 12월 27일 · 200장 · 정답률 75%';
+  const marks = all => all.filter(node => node.props.testID === 'today-mark').length;
+  assert.equal(marks(render()), 1);
+  button(render(), '12월 26일 · 5장 · 정답률 100%').onPress();
+  const all = render();
+  assert.equal(button(all, today).accessibilityState.selected, false);
+  assert.equal(marks(all), 1);
+  assert.equal(marks(nodes(button(all, today).children)), 1);
+});
+
 test('folders open from their row; cards outside every folder have nothing to open', () => {
   const routes = [];
   const nav = { go: route => routes.push(route) };

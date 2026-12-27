@@ -21,7 +21,7 @@ export function Account({ nav }: { nav: Navigation }) {
   const state = useStore();
   const expoGo = isRunningInExpoGo();
   const [busy, run] = useBusyAction();
-  const now = useScreenNow();
+  const now = useScreenNow(true);
   const recall = recallTally(state.cards, now);
   const labels = {
     syncing: "자료를 동기화하고 있어요",

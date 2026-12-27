@@ -20,18 +20,23 @@ export function useAccountSyncLifecycle() {
       if (event.key === null || event.key === accountStorageKey(user?.uid)) refresh();
       if (event.key === null || event.key === studyLogStorageKey(user?.uid)) refreshStudyLog();
     };
+    // A page kept by the browser missed the storage events of other tabs.
+    const onPageShow = () => {
+      refresh();
+      useFlashcardStore.getState().refreshStudyLog();
+    };
     const onVisible = () => {
       if (document.visibilityState !== 'visible') return;
       refresh();
       void useFlashcardStore.getState().checkToday();
     };
     window.addEventListener('storage', onStorage);
-    window.addEventListener('pageshow', refresh);
+    window.addEventListener('pageshow', onPageShow);
     document.addEventListener('visibilitychange', onVisible);
     refresh();
     return () => {
       window.removeEventListener('storage', onStorage);
-      window.removeEventListener('pageshow', refresh);
+      window.removeEventListener('pageshow', onPageShow);
       document.removeEventListener('visibilitychange', onVisible);
     };
   }, []);

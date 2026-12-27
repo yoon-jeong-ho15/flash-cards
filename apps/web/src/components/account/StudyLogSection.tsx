@@ -26,8 +26,10 @@ export function StudyLogSection({ now }: { now: number }) {
   const [pickedDay, setPickedDay] = useState<string | null>(null);
   const [pickedMonth, setPickedMonth] = useState<string | null>(null);
   const selected = pickedDay ?? today;
-  const month = useMemo(() => studyMonth(days, pickedMonth ?? today.slice(0, 7), today), [days, pickedMonth, today]);
+  const thisMonth = today.slice(0, 7);
+  const month = useMemo(() => studyMonth(days, pickedMonth ?? thisMonth, today), [days, pickedMonth, thisMonth, today]);
   const weeks = useMemo(() => studyWeeks(days, today), [days, today]);
+  const turnTo = (next = thisMonth) => setPickedMonth(next === thisMonth ? null : next);
 
   return (
     <section aria-labelledby="study-log" className="mt-2 flex flex-col gap-2.5">
@@ -38,11 +40,11 @@ export function StudyLogSection({ now }: { now: number }) {
         ) : (
           <>
             <div className="flex items-center justify-between">
-              <button type="button" aria-label="이전 달" disabled={!month.previous} onClick={() => setPickedMonth(month.previous ?? null)} className={turnClasses}>
+              <button type="button" aria-label="이전 달" disabled={!month.previous} onClick={() => turnTo(month.previous)} className={turnClasses}>
                 <ChevronLeft aria-hidden="true" className="h-5 w-5" />
               </button>
               <h3 aria-live="polite" className="text-[15px] font-semibold tabular-nums">{month.title}</h3>
-              <button type="button" aria-label="다음 달" disabled={!month.next} onClick={() => setPickedMonth(month.next ?? null)} className={turnClasses}>
+              <button type="button" aria-label="다음 달" disabled={!month.next} onClick={() => turnTo(month.next)} className={turnClasses}>
                 <ChevronRight aria-hidden="true" className="h-5 w-5" />
               </button>
             </div>
@@ -61,14 +63,15 @@ export function StudyLogSection({ now }: { now: number }) {
                     disabled={cell.isFuture}
                     onClick={() => setPickedDay(cell.day === today ? null : cell.day)}
                     className={cn(
-                      'flex h-10 min-w-0 items-center justify-center rounded-[10px] border-2 border-transparent text-[13px] font-semibold tabular-nums focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/25 disabled:pointer-events-none',
+                      'relative flex h-10 min-w-0 items-center justify-center rounded-[10px] border-2 border-transparent text-[13px] font-semibold tabular-nums focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/25 disabled:pointer-events-none',
                       levelClasses[cell.level],
                       (cell.isFuture || (cell.beforeStart && cell.level === 0)) && 'font-normal text-muted-foreground',
-                      cell.day === today && 'border-primary/50',
                       cell.day === selected && 'border-foreground'
                     )}
                   >
                     {cell.date}
+                    {/* In the digits' color, so today shows on every step. The outline is for the picked day. */}
+                    {cell.day === today && <span data-today-mark="" aria-hidden="true" className="absolute bottom-1 h-1 w-1 rounded-full bg-current" />}
                   </button>
                 ) : (
                   <span key={`blank-${index}`} />

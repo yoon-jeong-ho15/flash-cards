@@ -531,6 +531,31 @@ test('addMore stores the next cards for the quiz screen, or says why it could no
   assert.equal(h.loadTodayPicks('u1').folders.f1.bundles['more-review'].length, 20);
 });
 
+test('useScreenNow moves on with the day only for a screen that follows it', () => {
+  const realNow = Date.now;
+  let clock = new Date(2026, 11, 31, 23, 58).getTime();
+  Date.now = () => clock;
+  try {
+    for (const follows of [true, false]) {
+      clock = new Date(2026, 11, 31, 23, 58).getTime();
+      const renderer = hookRenderer();
+      const h = createHarness({}, new Map(), { react: renderer.react });
+      const timers = new Set();
+      Object.assign(h.context, { document: { addEventListener() {}, removeEventListener() {} },
+        setInterval: fn => { timers.add(fn); return fn; }, clearInterval: fn => timers.delete(fn) });
+      const { useScreenNow } = h.load(path.join(h.root, 'hooks/useScreenNow.ts'));
+      const show = () => renderer.render(() => useScreenNow(follows));
+      const first = show();
+      clock += 60_000; timers.forEach(fn => fn());
+      assert.equal(show(), first, 'the same day keeps its value');
+      clock += 120_000; timers.forEach(fn => fn());
+      assert.equal(show(), follows ? clock : first);
+      renderer.cleanup();
+      assert.equal(timers.size, 0);
+    }
+  } finally { Date.now = realNow; }
+});
+
 test('useScreenNow keeps one value across renders and moves on when the page is visible again', () => {
   const renderer = hookRenderer();
   const h = createHarness({}, new Map(), { react: renderer.react });

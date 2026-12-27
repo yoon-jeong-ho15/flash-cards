@@ -28,11 +28,13 @@ function DayCell({ cell, isToday, isSelected, onPress }: { cell: StudyCalendarDa
       onPress={onPress}
       style={{
         flex: 1, minHeight: 44, borderRadius: 10, borderWidth: 2, alignItems: 'center', justifyContent: 'center',
-        borderColor: isSelected ? colors.ink : isToday ? colors.primary : 'transparent',
+        borderColor: isSelected ? colors.ink : 'transparent',
         backgroundColor: level === 0 ? 'transparent' : `${colors.success}${levelAlpha[level]}`,
       }}
     >
       <Text style={{ fontSize: 13, lineHeight: 18, fontWeight: isFaint ? '400' : '600', color }}>{cell.date}</Text>
+      {/* In the digits' color, so today shows on every step. The outline is for the picked day. */}
+      {isToday && <View testID="today-mark" style={{ position: 'absolute', bottom: 4, width: 4, height: 4, borderRadius: 2, backgroundColor: color }} />}
     </Pressable>
   );
 }

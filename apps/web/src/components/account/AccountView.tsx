@@ -45,7 +45,7 @@ export function AccountView({ onNavigateFolder }: { onNavigateFolder: (folderId:
   const [isPending, setIsPending] = useState(false);
   const [logoutError, setLogoutError] = useState(false);
   const [exportStatus, setExportStatus] = useState<'idle' | 'started' | 'error'>('idle');
-  const now = useScreenNow();
+  const now = useScreenNow(true);
   const recall = useMemo(() => recallTally(cards, now), [cards, now]);
   const averagePercent = recall.average === undefined ? 0 : Math.round(recall.average);
   const pendingCount = countPending(pendingSync);
