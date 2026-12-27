@@ -1,6 +1,7 @@
 import {
-  PROGRESS_FIELDS, addDays, isDailyAmount, isTodayPicks, mergeTodayPicks, progressFromStored, progressWriteFields, sameTodayPicks,
-  type Card, type CardSet, type Folder, type RecordSyncWrites, type SyncWriteResult, type TodayPicks,
+  PROGRESS_FIELDS, addDays, isDailyAmount, isTodayPicks, mergeStudyDays, mergeTodayPicks, progressFromStored, progressWriteFields,
+  sameStudyDays, sameTodayPicks, studyDaysFromStored,
+  type Card, type CardSet, type Folder, type RecordSyncWrites, type StudyDays, type SyncWriteResult, type TodayPicks,
 } from '@flashcards/types';
 import { bounded } from './bounded';
 import { cardDataImages, validateDocument } from './imageSync';
@@ -67,8 +68,8 @@ const optionalFields: Record<CloudKind, string[]> = {
 };
 const BATCH_LIMIT = 400;
 const PARALLEL_WRITES = 25;
-/** Today's list is a convenience on top of the cards, so a slow answer must not hold up their sync for long. */
-const TODAY_TIMEOUT_MS = 8000;
+/** Today's list and the study log come on top of the cards, so a slow answer must not hold up their sync for long. */
+const EXTRAS_TIMEOUT_MS = 8000;
 const rejections = ['permission-denied', 'invalid-argument', 'failed-precondition'];
 const codeOf = (error: unknown) => (error as { code?: string }).code;
 
@@ -97,6 +98,15 @@ function readToday(stored: Record<string, any> | undefined): TodayPicks | undefi
     return isTodayPicks(picks) ? picks : undefined;
   } catch {
     return undefined;
+  }
+}
+
+/** One document per account, kept as text for the same reason: Firestore would index every day and device. */
+function readStudyDays(stored: Record<string, any> | undefined): StudyDays {
+  try {
+    return studyDaysFromStored(JSON.parse(stored?.days));
+  } catch {
+    return {};
   }
 }
 
@@ -294,7 +304,19 @@ export function createCloudSync({ sdk, db, currentUid, randomUUID }: CloudSyncOp
         if (stored?.day !== addDays(day, 1) && !sameTodayPicks(remote, merged))
           transaction.set(ref, { day, picks: JSON.stringify(merged) });
         return merged;
-      }), TODAY_TIMEOUT_MS);
+      }), EXTRAS_TIMEOUT_MS);
+    },
+
+    /** Merges this device's study log with the account's, stores the outcome and returns it. Sending it again changes nothing. */
+    syncStudyLog(uid: string, local: StudyDays): Promise<StudyDays> {
+      const ref = sdk.doc(db(), 'flashcard_study_log', uid);
+      return bounded(sdk.runTransaction(db(), async (transaction) => {
+        check(() => currentUid() === uid);
+        const remote = readStudyDays((await transaction.get(ref)).data());
+        const merged = mergeStudyDays(remote, local);
+        if (!sameStudyDays(remote, merged)) transaction.set(ref, { days: JSON.stringify(merged) });
+        return merged;
+      }), EXTRAS_TIMEOUT_MS);
     },
 
     /** Everything the account has, without cards whose set is gone. */

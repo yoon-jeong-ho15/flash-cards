@@ -36,6 +36,7 @@ function queuedWrites(snapshot: AccountData & { pendingSync: PendingSync }): Clo
 export const flashcardService = {
   waitForWrites: cloud.waitForWrites,
   syncToday: cloud.syncToday,
+  syncStudyLog: cloud.syncStudyLog,
 
   async commitChanges(snapshot: AccountData & { pendingSync: PendingSync }, userId: string,
     active: () => boolean, record?: RecordSyncWrites): Promise<string[]> {

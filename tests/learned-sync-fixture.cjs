@@ -83,12 +83,14 @@ function firestoreFixture(data) {
     `flashcard_${kind}`, new Map(items.map(item => [item.id, { ...item }])),
   ]));
   documents.flashcard_today = new Map();
+  documents.flashcard_study_log = new Map();
   const cards = documents.flashcard_cards;
   const writes = [];
   const denied = new Set();
   const missingCode = new Map();
   const server = {
-    cards, sets: documents.flashcard_sets, today: documents.flashcard_today, denyToday: false, writes, denied, missingCode,
+    cards, sets: documents.flashcard_sets, today: documents.flashcard_today, denyToday: false,
+    studyLog: documents.flashcard_study_log, denyStudyLog: false, writes, denied, missingCode,
     beforeUpdate: async () => {}, beforeBatch: async () => {},
     serverReads: [], cacheReads: [], beforeRead: async () => {},
     clearCollections: () => Object.values(documents).forEach(items => items.clear()),
@@ -118,12 +120,15 @@ function firestoreFixture(data) {
     },
     getDocsFromServer: read,
     deleteField: () => DELETE_FIELD,
-    // Only today's lists use transactions; each runs alone, as Firestore guarantees.
+    // Only today's lists and study logs use transactions; each runs alone, as Firestore guarantees.
     runTransaction: async (_db, update) => {
-      if (server.denyToday) throw Object.assign(Error('missing rules'), { code: 'permission-denied' });
       const sets = [];
       const result = await update({
-        get: async ({ name, id }) => ({ data: () => documents[name].get(id) }),
+        get: async ({ name, id }) => {
+          const isDenied = name === 'flashcard_today' ? server.denyToday : server.denyStudyLog;
+          if (isDenied) throw Object.assign(Error('missing rules'), { code: 'permission-denied' });
+          return { data: () => documents[name].get(id) };
+        },
         set: ({ name, id }, data) => sets.push([name, id, { ...data }]),
       });
       for (const [name, id, data] of sets) documents[name].set(id, data);

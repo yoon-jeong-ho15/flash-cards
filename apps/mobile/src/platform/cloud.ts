@@ -67,6 +67,7 @@ export const cloud: Transport = {
   available: configured,
   waitForWrites: sync.waitForWrites,
   syncToday: sync.syncToday,
+  syncStudyLog: sync.syncStudyLog,
   async push(uid, snapshot, active, onImage, record) {
     if (!db) throw new Error('Firebase 설정을 확인해 주세요.');
     const cache = new Map<string, string>(Object.entries(snapshot.imageCache || {}).map(([url, data]) => [data, url]));

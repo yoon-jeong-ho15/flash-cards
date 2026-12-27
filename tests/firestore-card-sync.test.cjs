@@ -298,3 +298,26 @@ test("today's list belongs to its account only, and two devices join theirs in i
     await assertFails(setDoc(target(other), valid));
   }
 });
+
+test('the study log belongs to its account only, and two devices add up in it', async () => {
+  const plain = value => JSON.parse(JSON.stringify(value));
+  const devices = [tab(new Map()), tab(new Map())];
+  const phone = { '2026-12-24': { p: [5, 3] } };
+  const web = { '2026-12-24': { w: [2, 2] } };
+  await Promise.all([devices[0].service.syncStudyLog(uid, phone), devices[1].service.syncStudyLog(uid, web)]);
+  const joined = { '2026-12-24': { p: [5, 3], w: [2, 2] } };
+  assert.deepEqual(plain(await devices[0].service.syncStudyLog(uid, {})), joined);
+  // Sent again, as after a lost answer: nothing is counted twice.
+  assert.deepEqual(plain(await devices[1].service.syncStudyLog(uid, web)), joined);
+
+  const target = client => doc(client, 'flashcard_study_log', uid);
+  const { db } = devices[0];
+  const valid = { days: '{}' };
+  await setDoc(target(db), valid);
+  for (const bad of [{}, { days: {} }, { ...valid, extra: 1 }, { days: 'x'.repeat(900000) }])
+    await assertFails(setDoc(target(db), bad));
+  for (const other of [env.authenticatedContext('b').firestore(), env.unauthenticatedContext().firestore()]) {
+    await assertFails(getDocFromServer(target(other)));
+    await assertFails(setDoc(target(other), valid));
+  }
+});
