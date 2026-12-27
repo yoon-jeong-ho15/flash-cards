@@ -33,7 +33,9 @@ export function resolveView(pathname: string, search = ''): ViewMode | null {
     case 'all-sets': return { type: 'all-sets' };
     case 'folder': return { type: 'folder', folderId: folderId! };
     case 'folder-study': return { type: 'folder-study', folderId: folderId! };
-    case 'folder-quiz': return { type: 'folder-quiz', folderId: folderId!, mode: query.get('mode') === 'list' ? 'list' : 'choice' };
+    case 'folder-quiz':
+      if (query.get('cards') === 'often-wrong') return { type: 'folder-quiz', folderId: folderId!, mode: 'choice', oftenWrong: true };
+      return { type: 'folder-quiz', folderId: folderId!, mode: query.get('mode') === 'list' ? 'list' : 'choice' };
     case 'set': return { type: 'set', setId: setId!, focusCardId: query.get('cardId') || undefined };
     case 'new-set': return { type: 'edit-set', folderId: query.get('folderId') || undefined };
     case 'edit-set': return { type: 'edit-set', setId: setId!, focusCardId: query.get('cardId') || undefined };
@@ -57,7 +59,8 @@ export function viewUrl(view: ViewMode): string {
     case 'folder-study': return `/folders/${encodeURIComponent(view.folderId)}/study`;
     case 'folder-quiz':
       path = `/folders/${encodeURIComponent(view.folderId)}/quiz`;
-      if (view.mode === 'list') query.set('mode', 'list');
+      if (view.oftenWrong) query.set('cards', 'often-wrong');
+      else if (view.mode === 'list') query.set('mode', 'list');
       break;
     case 'set':
       path = `/sets/${encodeURIComponent(view.setId)}`;

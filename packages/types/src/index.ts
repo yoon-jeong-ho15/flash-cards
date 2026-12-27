@@ -7,6 +7,7 @@ export * from './quiz.ts';
 export * from './progress.ts';
 export * from './memory.ts';
 export * from './recall.ts';
+export * from './oftenWrong.ts';
 export * from './day.ts';
 export * from './today.ts';
 export * from './todayBlocks.ts';

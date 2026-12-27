@@ -17,6 +17,7 @@ import { useQuizSource } from "./useQuizSource";
 export function Quiz({
   setId,
   folderId,
+  oftenWrong,
   today,
   onExit,
   onFinished,
@@ -24,6 +25,8 @@ export function Quiz({
   setId?: string;
   /** A whole folder; replaces setId. */
   folderId?: string;
+  /** Asks only the folder's often-wrong cards. */
+  oftenWrong?: boolean;
   /** Today's bundle; replaces setId. */
   today?: TodaySource;
   onExit: () => void;
@@ -32,7 +35,7 @@ export function Quiz({
 }) {
   const { colors, s } = useUI();
   const styles = useThemedStyles(createStyles);
-  const source = useQuizSource(setId, today, folderId);
+  const source = useQuizSource(setId, today, folderId, oftenWrong);
   const quiz = useQuizSession(choiceQuiz, {
     cards: source.cards,
     onlyIds: source.onlyIds,
@@ -59,13 +62,17 @@ export function Quiz({
       source={source}
       quiz={quiz}
       mode="뜻 보고 고르기"
-      requirement="앞면이 서로 다른 카드가 2장 이상 있어야 테스트를 만들 수 있어요."
+      requirement={
+        oftenWrong && !source.onlyIds?.length
+          ? "지금은 자주 틀리는 카드가 없어요."
+          : "앞면이 서로 다른 카드가 2장 이상 있어야 테스트를 만들 수 있어요."
+      }
       summary={outcome.wrong.length ? `${outcome.total}문제 중 ${outcome.correctCount}문제를 맞혔어요.` : "모든 문제의 정답을 골랐어요."}
       onDontKnow={giveUp}
       onExit={onExit}
       renderQuestion={(question, card) => (
         <>
-          <QuizQuestionCard card={card} side="back" answered={chosen !== undefined} />
+          <QuizQuestionCard card={card} side="back" answered={chosen !== undefined} lapses={oftenWrong ? card.memory?.lapses : undefined} />
           <Text accessibilityLiveRegion="polite" style={[s.caption, { textAlign: "center" }]}>
             {!chosen
               ? "알맞은 앞면을 골라 주세요"

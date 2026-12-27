@@ -846,6 +846,38 @@ test('a folder quiz asks every card of the folder and returns to it', async () =
   } finally { screen.cleanup(); }
 });
 
+test('a folder offers its often-wrong cards only when it has some, and the quiz asks just those', async () => {
+  const f = await fixture();
+  const folder = screenHarness(f.store, 'StudyFolder');
+  const quiz = screenHarness(f.store, 'Quiz');
+  let destination;
+  const folderProps = { folderId: f.folder, nav: { go: route => { destination = route; }, back() {} } };
+  const offer = tree => nodes(tree).find(node => node.type === 'Button' && node.props.title.startsWith('자주 틀리는 카드'));
+  const [weak] = f.ids;
+  try {
+    assert.equal(offer(folder.render(folderProps)), undefined);
+    await f.store.updateCard(weak, { memory: { ...FORGETTING(), lapses: 3 } });
+    const start = offer(folder.render(folderProps));
+    assert.equal(start.props.title, '자주 틀리는 카드 1장');
+    start.props.onPress();
+    assert.deepEqual(destination, { type: 'folder-quiz', folderId: f.folder, mode: 'choice', oftenWrong: true });
+
+    const props = { folderId: f.folder, oftenWrong: true, onExit() {} };
+    const tree = quiz.render(props);
+    assert.ok(text(tree).includes('문제 1/1') && text(tree).includes('3번 잊음') && text(tree).includes('자주 틀리는 카드'));
+    assert.equal(nodes(tree).filter(node => node.props?.accessibilityRole === 'radio').length, 3, 'choices come from the whole folder');
+    button(tree, '모르겠어요').onPress();
+    await tick();
+    assert.ok(text(quiz.render(props)).includes('4번 잊음'));
+    button(quiz.render(props), '결과 보기').onPress();
+    // The card no longer qualifies, but this visit still asks it.
+    await f.store.updateCard(weak, { memory: { ...REMEMBERED(), lapses: 4 } });
+    assert.equal(offer(folder.render(folderProps)), undefined);
+    button(quiz.render(props), '전체 다시 풀기').onPress();
+    assert.ok(text(quiz.render(props)).includes('문제 1/1'));
+  } finally { folder.cleanup(); quiz.cleanup(); }
+});
+
 for (const name of ['Quiz', 'ListQuiz']) {
   // Three cards in one set and "early" in another, which holds none of the cards still to ask.
   const resumed = async earlier => {

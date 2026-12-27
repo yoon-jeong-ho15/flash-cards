@@ -206,10 +206,10 @@ function FolderStudyScreen({ route, navigation }: NativeStackScreenProps<StackPa
 }
 function FolderQuizScreen({ route, navigation }: NativeStackScreenProps<StackParams, 'folder-quiz'>) {
   const { colors } = useUI();
-  const { folderId, mode } = route.params;
+  const { folderId, mode, oftenWrong } = route.params;
   const exit = () => navigation.goBack();
   return <Frame edges={['top', 'bottom', 'left', 'right']} background={colors.studyBg} immersive>
-    {mode === 'list' ? <ListQuiz folderId={folderId} onExit={exit} /> : <Quiz folderId={folderId} onExit={exit} />}
+    {mode === 'list' ? <ListQuiz folderId={folderId} onExit={exit} /> : <Quiz folderId={folderId} oftenWrong={oftenWrong} onExit={exit} />}
   </Frame>;
 }
 function TodayQuizScreen({ route, navigation }: NativeStackScreenProps<StackParams, 'today-quiz'>) {

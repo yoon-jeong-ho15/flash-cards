@@ -286,6 +286,9 @@ export const App: React.FC = () => {
                     navigate(viewUrl({ type: 'folder-study', folderId }))
                   }
                   onStartFolderQuiz={(folderId, mode) => navigate(viewUrl({ type: 'folder-quiz', folderId, mode }))}
+                  onStartOftenWrongQuiz={(folderId) =>
+                    navigate(viewUrl({ type: 'folder-quiz', folderId, mode: 'choice', oftenWrong: true }))
+                  }
                   onBack={navigateAllFolders}
                 />
               )}
@@ -363,6 +366,7 @@ export const App: React.FC = () => {
                 <QuizView
                   key={`${location.pathname}:${location.search}`}
                   folderId={readyView.folderId}
+                  oftenWrong={readyView.oftenWrong}
                   onExit={() => navigateFolder(readyView.folderId)}
                 />
               )}

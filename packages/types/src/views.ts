@@ -11,5 +11,5 @@ export type ViewMode =
   | { type: 'edit-set'; setId?: string; folderId?: string; focusCardId?: string } // setId가 없으면 신규 생성
   | { type: 'study'; setId: string; notRememberedOnly?: boolean; shuffle?: boolean }
   | { type: 'quiz'; setId: string; mode?: QuizMode }
-  | { type: 'folder-quiz'; folderId: string; mode: QuizMode }
+  | { type: 'folder-quiz'; folderId: string; mode: QuizMode; oftenWrong?: boolean } // oftenWrong: 자주 틀리는 카드만 4지선다로
   | { type: 'today-quiz'; group: string; bundle: TodayBundleKind };

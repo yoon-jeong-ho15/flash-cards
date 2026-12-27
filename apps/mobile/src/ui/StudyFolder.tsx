@@ -8,7 +8,7 @@ import React, { useMemo, useState } from "react";
 import { FlatList, Pressable, View } from 'react-native';
 import { folderCards, sortSets, tallyOf } from "../core/content";
 import { availableQuizModes } from "@flashcards/shared";
-import { QUIZ_MODE_LABEL } from "@flashcards/types";
+import { OFTEN_WRONG_LABEL, QUIZ_MODE_LABEL, oftenWrongIds } from "@flashcards/types";
 import { useSetTallies } from "./useSetTallies";
 import { useStore } from "../platform/runtime";
 import { Button, Empty, NoticeDialog } from "./kit";
@@ -36,6 +36,7 @@ export function StudyFolder({
   const cards = useMemo(() => folderCards(state.cards, state.sets, folderId), [state.cards, state.sets, folderId]);
   const count = cards.length;
   const quizModes = useMemo(() => availableQuizModes(cards), [cards]);
+  const oftenWrongCount = useMemo(() => (quizModes.choice ? oftenWrongIds(cards, now).length : 0), [quizModes, cards, now]);
   const selectedSet = sets.find((cardSet) => cardSet.id === selectedSetId);
   if (!folder)
     return (
@@ -97,6 +98,14 @@ export function StudyFolder({
                 disabled={!quizModes.list}
                 onPress={() => nav.go({ type: "folder-quiz", folderId, mode: "list" })}
               />
+              {oftenWrongCount > 0 && (
+                <Button
+                  title={`${OFTEN_WRONG_LABEL} ${oftenWrongCount}장`}
+                  icon="target"
+                  tone="secondary"
+                  onPress={() => nav.go({ type: "folder-quiz", folderId, mode: "choice", oftenWrong: true })}
+                />
+              )}
             </View>
             <View style={[s.row, { justifyContent: 'space-between', flexWrap: 'nowrap' }]}>
               <Text numberOfLines={1} style={[s.h2, { flex: 1, minWidth: 0 }]}>세트별 학습</Text>

@@ -12,10 +12,12 @@ interface QuizQuestionCardProps {
   answered: boolean;
   /** How many items to pick, shown next to the tag. */
   itemCount?: number;
+  /** How many times the card was forgotten, shown next to the tag. */
+  lapses?: number;
 }
 
 /** The question of a quiz: one side of the card. The front, being short, leaves more room for the choices. */
-export function QuizQuestionCard({ card, side, answered, itemCount }: QuizQuestionCardProps) {
+export function QuizQuestionCard({ card, side, answered, itemCount, lapses }: QuizQuestionCardProps) {
   const isFront = side === 'front';
   const image = isFront ? card.frontImageUrl : card.backImageUrl || card.imageUrl;
   return (
@@ -40,6 +42,9 @@ export function QuizQuestionCard({ card, side, answered, itemCount }: QuizQuesti
             <span className="rounded-full bg-foreground px-3 py-1 text-[13px] font-bold tabular-nums text-background">
               ({itemCount})
             </span>
+          )}
+          {lapses !== undefined && (
+            <span className="text-[13px] font-semibold tabular-nums text-warm">{lapses}번 잊음</span>
           )}
           {answered && <QuizCardEdit key={card.id} card={card} />}
         </div>
