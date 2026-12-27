@@ -479,3 +479,124 @@ test("sharing today's list writes only when it brought something, and never into
   assert.equal(store.getState().user.uid, 'b');
   assert.equal(store.getState().preferences.today, undefined);
 });
+
+// ---- study log ----
+
+const plain = value => JSON.parse(JSON.stringify(value));
+const localToday = () => { const now = new Date(); return [now.getFullYear(), now.getMonth() + 1, now.getDate()].map(n => String(n).padStart(2, '0')).join('-'); };
+/** This device's numbers of today. */
+const studiedToday = store => { const { studyLog } = store.getState().preferences; return plain(studyLog.days[localToday()][studyLog.device]); };
+/** A signed-in store with two cards, both already in the cloud. */
+async function studying(transport) {
+  const saved = { ...emptySnapshot(), sets: [{ id: 's1', title: 's', folderId: null, createdAt: 1, updatedAt: 1 }],
+    cards: ['c1', 'c2'].map((id, order) => ({ ...item(id), id, setId: 's1', order })) };
+  const h = harness({ available: true, ...transport }, new Map([[accountKey('a'), JSON.stringify(saved)]]));
+  h.cloud.pull = async uid => (uid === 'a' ? { folders: [], sets: h.store.getState().sets, cards: h.store.getState().cards } : { folders: [], sets: [], cards: [] });
+  return h;
+}
+async function withoutWarnings(work) {
+  const { warn } = console;
+  console.warn = () => {};
+  try { await work(); } finally { console.warn = warn; }
+}
+
+test('an answer saves the card and the study log in one write', async () => {
+  const { store, storage, map } = await studying({ available: false });
+  await store.switchUser(user('a'));
+  let writes = 0;
+  const { setItem } = storage;
+  storage.setItem = (...args) => { writes++; return setItem(...args); };
+  await store.recordReview('c1', correctChoice);
+  assert.equal(writes, 1);
+  const restarted = harness({}, map).store;
+  await restarted.switchUser(user('a'));
+  assert.equal(restarted.getState().cards[0].memory.reps, 1);
+  assert.deepEqual(studiedToday(restarted), [1, 1]);
+  await restarted.recordReview('c2', { kind: 'choice', correct: false });
+  assert.deepEqual(studiedToday(restarted), [2, 1]);
+});
+
+test('an answer for a missing card counts for nothing', async () => {
+  const { store } = await studying({ available: false });
+  await store.switchUser(user('a'));
+  const deleting = store.deleteCard('c1');
+  await store.recordReview('c1', correctChoice);
+  await deleting;
+  assert.equal(store.getState().preferences.studyLog, undefined);
+});
+
+test('a slow study log does not hold up the sync result', async () => {
+  const asked = deferred();
+  const reply = deferred();
+  const { store } = await studying({ syncStudyLog: async () => { asked.resolve(); return reply.promise; } });
+  await store.switchUser(user('a'));
+  await asked.promise;
+  assert.equal(store.getState().status, 'synced');
+  reply.resolve({});
+  await store.sync(false);
+  assert.equal(store.getState().status, 'synced');
+  assert.equal(store.getState().preferences.studyLog, undefined);
+});
+
+test('a refused study log is no sync error and is not repeated', async () => {
+  let calls = 0;
+  const { store } = await studying({ syncStudyLog: async () => { calls++; throw Error('missing rules'); } });
+  await withoutWarnings(async () => {
+    await store.switchUser(user('a')); await store.sync();
+    calls = 0;
+    await store.recordReview('c1', correctChoice); await store.sync(false); await tick(); await store.sync(false);
+    assert.equal(calls, 1);
+    assert.deepEqual([store.getState().status, store.getState().error], ['synced', null]);
+    await store.recordReview('c2', correctChoice); await store.sync(false); await tick(); await store.sync(false);
+  });
+  assert.equal(calls, 2);
+  assert.deepEqual(studiedToday(store), [2, 2]);
+});
+
+test('an answer given while the log is on its way goes next', async () => {
+  const sent = [];
+  const asked = deferred();
+  const reply = deferred();
+  const { store } = await studying({ syncStudyLog: async (_uid, days) => {
+    const [count] = Object.values(days[localToday()] ?? {});
+    if (!count) return {};
+    sent.push(count[0]);
+    if (sent.length === 1) { asked.resolve(); await reply.promise; }
+    return plain(days);
+  } });
+  await store.switchUser(user('a')); await store.sync();
+  await store.recordReview('c1', correctChoice);
+  await asked.promise;
+  await store.recordReview('c2', correctChoice);
+  reply.resolve();
+  await store.sync(false); await tick(); await store.sync(false);
+  assert.deepEqual(sent, [1, 2]);
+  assert.deepEqual(studiedToday(store), [2, 2]);
+});
+
+test('a study log that arrives after an account switch is dropped', async () => {
+  const asked = deferred();
+  const reply = deferred();
+  const { store, map } = await studying({ syncStudyLog: async uid => {
+    if (uid !== 'a') return {};
+    asked.resolve();
+    return reply.promise;
+  } });
+  await store.switchUser(user('a'));
+  await asked.promise;
+  await store.switchUser(user('b'));
+  reply.resolve({ '2026-12-01': { phone: [4, 2] } });
+  await store.sync(); await tick();
+  assert.equal(store.getState().user.uid, 'b');
+  assert.equal(store.getState().preferences.studyLog, undefined);
+  assert.equal(JSON.parse(map.get(accountKey('a'))).preferences.studyLog, undefined);
+});
+
+test('a study log that cannot be stored is no sync error', async () => {
+  const { store, storage } = await studying({ syncStudyLog: async () => {
+    storage.setItem = async () => { throw Error('disk full'); };
+    return { '2026-12-01': { phone: [4, 2] } };
+  } });
+  await withoutWarnings(async () => { await store.switchUser(user('a')); await store.sync(); });
+  assert.deepEqual([store.getState().status, store.getState().error], ['synced', null]);
+});

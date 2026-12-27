@@ -1,5 +1,5 @@
 import type { RecordSyncWrites } from '@flashcards/types';
-import type { Card, CardMemory, CardSet, Folder, UserProfile, SetSortOption, StudyDays, TodayPicks } from '@flashcards/types';
+import type { Card, CardMemory, CardSet, Folder, UserProfile, SetSortOption, StudyDays, StudyLog, TodayPicks } from '@flashcards/types';
 export type { Card, CardSet, Folder, UserProfile, SetSortOption };
 
 export interface Data { folders: Folder[]; sets: CardSet[]; cards: Card[] }
@@ -34,6 +34,8 @@ export interface Preferences {
   folderSort?: SetSortOption;
   /** Today's bundles of this account, shared between its devices (see TodayPicks). */
   today?: TodayPicks;
+  /** Cards answered per day, added up over this account's devices (see StudyDays). */
+  studyLog?: StudyLog;
 }
 export interface Snapshot extends Data {
   /** Account-local offline originals, keyed by their canonical remote URL. Never sent to Firestore. */

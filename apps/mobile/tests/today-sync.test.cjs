@@ -77,6 +77,7 @@ function web(server) {
   const { useTodayPicks } = screen.load(path.join(src, 'hooks/useTodayPicks.ts'));
   const device = {
     state,
+    storage,
     picks: () => renderer.render(() => useTodayPicks()).picks,
     cards: () => state().cards,
     open: async () => { await state().initCloudSync(); device.picks(); await device.settle(); },
@@ -213,4 +214,43 @@ test('a save based on an older list drops nothing that arrived meanwhile', async
   await mobile.save(types.markTodayDone(stale, 'f1', 'choice', today()));
   assert.deepEqual(mobile.picks().results, { [ids[0]]: true });
   assert.deepEqual(mobile.picks().folders.f1.done, ['choice']);
+});
+
+// ---- study log ----
+
+const webLogKey = 'flashcards_study_log_v1:user:a';
+/** Every device's numbers of today, added up: [devices, answered, correct]. */
+const studied = days => {
+  const counts = Object.values(days[today()] ?? {});
+  return [counts.length, counts.reduce((sum, [n]) => sum + n, 0), counts.reduce((sum, [, n]) => sum + n, 0)];
+};
+
+test('answers on both devices add up on both', async () => {
+  const server = account();
+  const mobile = await phone(server);
+  const desktop = web(server);
+  await desktop.open();
+  await answerAll(mobile, ['c0', 'c1', 'c2'], ['c1']);
+  await answerAll(desktop, ['c3', 'c4'], []);
+  await mobile.foreground();
+  await desktop.open();
+  assert.deepEqual(studied(mobile.state().preferences.studyLog.days), [2, 5, 4]);
+  assert.deepEqual(studied(JSON.parse(desktop.storage.get(webLogKey)).days), [2, 5, 4]);
+});
+
+test('without the server rules cards still sync and the log goes later', async () => {
+  const server = account();
+  server.denyStudyLog = true;
+  const { warn } = console;
+  console.warn = () => {};
+  try {
+    const mobile = await phone(server);
+    await answerAll(mobile, ['c0'], []);
+    assert.deepEqual([mobile.state().status, mobile.state().error], ['synced', null]);
+    assert.equal(server.cards.get('c0').memory.reps, 3);
+    assert.equal(server.studyLog.size, 0);
+    server.denyStudyLog = false;
+    await mobile.foreground();
+  } finally { console.warn = warn; }
+  assert.deepEqual(studied(JSON.parse(server.studyLog.get('a').days)), [1, 1, 1]);
 });
