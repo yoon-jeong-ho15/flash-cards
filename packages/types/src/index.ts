@@ -14,5 +14,6 @@ export * from './todayBlocks.ts';
 export * from './todayMerge.ts';
 export * from './studyLog.ts';
 export * from './studyCalendar.ts';
+export * from './folderProgress.ts';
 export * from './shuffle.ts';
 export * from './study.ts';
