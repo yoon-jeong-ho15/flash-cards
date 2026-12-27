@@ -112,7 +112,7 @@ function HomeScreen({ route }: NativeStackScreenProps<StackParams, 'home'>) {
     <View style={{ flex: 1 }}>
       {pane('dashboard', <Dashboard nav={nav} />)}
       {pane('library', <FolderLibrary nav={nav} onNewFolder={() => setFolderForm(true)} />)}
-      {pane('account', <Account />)}
+      {pane('account', <Account nav={nav} />)}
       {creating && <Pressable accessibilityLabel="만들기 메뉴 닫기" onPress={() => setCreating(false)} style={[StyleSheet.absoluteFill, { backgroundColor: colors.overlay }]} />}
       {tab === 'library' && <View pointerEvents="box-none" style={styles.createArea}>
         {creating && <>
