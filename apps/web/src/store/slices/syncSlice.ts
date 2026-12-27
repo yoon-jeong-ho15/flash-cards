@@ -24,6 +24,8 @@ export const createSyncSlice: StateCreator<FlashcardStoreState, [], [], SyncSlic
   let offeredToday: string | undefined;
   const todayText = (uid: string | undefined) => `${uid}:${todayStorageText(uid)}`;
   let studyCheckRequested = false;
+  // The session whose study log is on its way.
+  let studySender: { active: () => boolean } | undefined;
   // The study log as last offered to the cloud, likewise.
   let offeredStudy: string | undefined;
   const studyText = (uid: string | undefined) => `${uid}:${studyLogText(uid)}`;
@@ -89,6 +91,17 @@ export const createSyncSlice: StateCreator<FlashcardStoreState, [], [], SyncSlic
     }
   };
 
+  /** Sends the study log until it is up to date. Runs beside the card sync, so a slow answer holds up nothing else. */
+  const sendStudyLog = async () => {
+    // Its loop picks up what changes meanwhile. A sender of an earlier session only waits for its last answer.
+    if (studySender?.active()) return;
+    const { uid, active } = sessionContext();
+    const sender = { active };
+    studySender = sender;
+    while (active() && online() && (studyCheckRequested || studyText(uid) !== offeredStudy)) await syncStudyLog(uid!, active);
+    if (studySender === sender) studySender = undefined;
+  };
+
   const run = (pull: boolean): Promise<void> => {
     pullRequested ||= pull;
     if (running) { rerunRequested = true; return running; }
@@ -104,14 +117,6 @@ export const createSyncSlice: StateCreator<FlashcardStoreState, [], [], SyncSlic
       let didSync = false;
       let hadConflict = false;
       let pulling = false;
-      const publishOutcome = () => {
-        if (!online()) set({ isInitialSyncComplete: true, syncStatus: 'offline' });
-        else if (hadConflict) set({ isInitialSyncComplete: true, syncStatus: 'error', syncError: conflictMessage });
-        else if (deferredDeletes.size) set({ isInitialSyncComplete: true, syncStatus: 'pending' });
-        else if (didSync) set({ isInitialSyncComplete: true, syncStatus: 'synced', lastSyncedAt: Date.now() });
-        else set({ isInitialSyncComplete: true });
-        didSync = false;
-      };
       try {
         // The account lock covers this browser sync pass, including the bounded wait.
         // A timeout or tab closure can release it before Firestore settles.
@@ -145,13 +150,7 @@ export const createSyncSlice: StateCreator<FlashcardStoreState, [], [], SyncSlic
             const pending = hasPending(pendingSync);
             const cardsDue = images.size > 0 || pending || pullRequested;
             const todayDue = todayCheckRequested || todayText(uid) !== offeredToday;
-            if (!cardsDue && !todayDue) {
-              if (!studyCheckRequested && studyText(uid) === offeredStudy) break;
-              // Last, and after the outcome is shown: nothing waits for the study log.
-              publishOutcome();
-              await syncStudyLog(uid!, active);
-              continue;
-            }
+            if (!cardsDue && !todayDue) break;
             // Before the cards: an answer known without its outcome could not be counted on another device.
             if (todayDue || (!images.size && !pending)) await syncToday(uid!, active);
             if (!active()) return;
@@ -241,7 +240,14 @@ export const createSyncSlice: StateCreator<FlashcardStoreState, [], [], SyncSlic
             pulling = false;
           }
         });
-        if (active()) publishOutcome();
+        if (active()) {
+          if (!online()) set({ isInitialSyncComplete: true, syncStatus: 'offline' });
+          else if (hadConflict) set({ isInitialSyncComplete: true, syncStatus: 'error', syncError: conflictMessage });
+          else if (deferredDeletes.size) set({ isInitialSyncComplete: true, syncStatus: 'pending' });
+          else if (didSync) set({ isInitialSyncComplete: true, syncStatus: 'synced', lastSyncedAt: Date.now() });
+          else set({ isInitialSyncComplete: true });
+          void sendStudyLog();
+        }
       } catch (error) {
         if (active()) {
           pullRequested ||= pulling;

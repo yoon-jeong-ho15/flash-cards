@@ -74,6 +74,8 @@ export class FlashcardStore {
   private offeredStudy: StudyLog | undefined;
   /** Set by a cloud read: other devices may have added to the log. */
   private studyCheckRequested = false;
+  /** The run whose study log is on its way. */
+  private studySender: SyncRun | undefined;
   private deleteRetry: ReturnType<typeof setTimeout> | undefined;
   private deleteRetryDelay = deleteRetryInterval;
   constructor(private storage: Storage, private transport: Transport, private uuid: () => string) {}
@@ -299,14 +301,7 @@ export class FlashcardStore {
         const outbox = omitDeferredDeletes(snapshot.outbox, run.deferredDeletes);
         const pending = Object.keys(outbox).length > 0;
         const todayChanged = snapshot.preferences.today !== this.offeredToday;
-        if (!pending && !this.pullRequested && !todayChanged) {
-          if (!this.isStudyLogDue()) break;
-          // Last, and after the outcome is shown: nothing waits for the study log.
-          this.publishSyncOutcome(run);
-          run.didSync = false;
-          await this.syncStudyLog(run);
-          continue;
-        }
+        if (!pending && !this.pullRequested && !todayChanged) break;
         // Before the cards: an answer known without its outcome could not be counted on another device.
         if (todayChanged || !pending) await this.syncToday(run);
         if (!pending && !this.pullRequested) continue;
@@ -315,7 +310,10 @@ export class FlashcardStore {
         if (pending) await this.pushChanges(run, { ...snapshot, outbox });
         else await this.pullCloud(run, snapshot.revision);
       }
-      if (run.active()) this.publishSyncOutcome(run);
+      if (run.active()) {
+        this.publishSyncOutcome(run);
+        void this.sendStudyLog(run);
+      }
     } catch (error) {
       if (run.active()) {
         this.pullRequested ||= run.pulling;
@@ -338,7 +336,16 @@ export class FlashcardStore {
     if (sameTodayPicks(today, fromCloud)) this.offeredToday = today;
   }
 
-  private isStudyLogDue() { return this.studyCheckRequested || this.state.preferences.studyLog !== this.offeredStudy; }
+  /** Sends the study log until it is up to date. Runs beside the card sync, so a slow answer holds up nothing else. */
+  private async sendStudyLog(run: SyncRun) {
+    // Its loop picks up what changes meanwhile. A sender of an earlier session only waits for its last answer.
+    if (this.studySender?.active()) return;
+    this.studySender = run;
+    while (run.active() && this.canSync() && (this.studyCheckRequested || this.state.preferences.studyLog !== this.offeredStudy)) {
+      await this.syncStudyLog(run);
+    }
+    if (this.studySender === run) this.studySender = undefined;
+  }
 
   /** Shares the study log. Like today's list, a failure is no sync error: the next answer or cloud read tries again. */
   private async syncStudyLog({ uid, active }: SyncRun) {
@@ -375,7 +382,7 @@ export class FlashcardStore {
       return;
     }
     if (!this.canSync() || this.state.status === 'error') return;
-    if (this.pullRequested || this.state.preferences.today !== this.offeredToday || this.isStudyLogDue() ||
+    if (this.pullRequested || this.state.preferences.today !== this.offeredToday ||
         Object.keys(omitDeferredDeletes(this.state.outbox, deferredDeletes)).length) {
       void this.sync(false);
     } else if (!deferredDeletes.size) {

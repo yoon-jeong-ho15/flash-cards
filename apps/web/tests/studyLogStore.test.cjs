@@ -23,6 +23,8 @@ function tab(service = {}, storage = new Map([[accountKey, JSON.stringify(seed.s
   state().setUser({ uid: 'a' });
   return { ...app, state, answer: (id, answer = right) => state().recordReview(id, answer) };
 }
+/** Lets everything that is not held open finish; the study log runs beside the sync. */
+async function settled() { for (let i = 0; i < 10; i++) await tick(); }
 async function quietly(work) {
   const { warn } = console;
   const warnings = [];
@@ -126,6 +128,55 @@ test('a slow study log holds up neither the sync result nor the first load', asy
   await syncing;
   assert.equal(a.state().syncStatus, 'synced');
   assert.equal(a.storage.has(logKey), false);
+});
+
+test('while a slow study log is on its way, cards, today and other tabs go on', async () => {
+  const asked = deferred();
+  const reply = deferred();
+  let commits = 0, lists = 0;
+  const service = {
+    commitChanges: async () => { commits++; }, syncToday: async () => { lists++; },
+    syncStudyLog: async () => { asked.resolve(); return reply.promise; },
+  };
+  const a = tab(service, undefined, true);
+  await a.answer('c1');
+  await asked.promise;
+  await settled();
+  const before = { commits, lists };
+  await a.answer('c2');
+  void a.state().checkToday();
+  await settled();
+  assert.equal(commits, before.commits + 1);
+  assert.ok(lists > before.lists);
+  assert.equal(a.state().syncStatus, 'synced');
+  const other = tab(service, a.storage, true);
+  void other.state().initCloudSync();
+  await settled();
+  assert.equal(other.state().isInitialSyncComplete, true);
+  reply.resolve({});
+  await settled();
+});
+
+test("an old account's slow study log does not hold up the next account", async () => {
+  const asked = deferred();
+  const reply = deferred();
+  const sent = [];
+  const a = tab({ syncStudyLog: async uid => {
+    sent.push(uid);
+    if (uid !== 'a') return {};
+    asked.resolve();
+    return reply.promise;
+  } }, undefined, true);
+  await a.answer('c1');
+  await asked.promise;
+  a.state().setUser({ uid: 'b' });
+  void a.state().initCloudSync();
+  await settled();
+  assert.equal(a.state().isInitialSyncComplete, true);
+  assert.equal(a.state().syncStatus, 'synced');
+  assert.deepEqual(sent, ['a', 'b']);
+  reply.resolve({});
+  await settled();
 });
 
 test('a refused study log is no sync error and is not repeated', async () => {

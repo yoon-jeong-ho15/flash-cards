@@ -494,6 +494,8 @@ async function studying(transport) {
   h.cloud.pull = async uid => (uid === 'a' ? { folders: [], sets: h.store.getState().sets, cards: h.store.getState().cards } : { folders: [], sets: [], cards: [] });
   return h;
 }
+/** Lets everything that is not held open finish; the study log runs beside the sync. */
+async function settled() { for (let i = 0; i < 10; i++) await tick(); }
 async function withoutWarnings(work) {
   const { warn } = console;
   console.warn = () => {};
@@ -536,6 +538,45 @@ test('a slow study log does not hold up the sync result', async () => {
   await store.sync(false);
   assert.equal(store.getState().status, 'synced');
   assert.equal(store.getState().preferences.studyLog, undefined);
+});
+
+test('while a slow study log is on its way, the next card goes on', async () => {
+  const asked = deferred();
+  const reply = deferred();
+  const pushed = [];
+  const { store } = await studying({
+    push: async (_uid, { outbox }) => { pushed.push(...Object.keys(outbox)); },
+    syncStudyLog: async () => { asked.resolve(); return reply.promise; },
+  });
+  await store.switchUser(user('a'));
+  await asked.promise;
+  await store.recordReview('c1', correctChoice);
+  await settled();
+  assert.deepEqual(pushed, ['cards:c1']);
+  assert.deepEqual(plain(store.getState().outbox), {});
+  assert.equal(store.getState().status, 'synced');
+  reply.resolve({});
+  await settled();
+});
+
+test("an old account's slow study log does not hold up the next account", async () => {
+  const asked = deferred();
+  const reply = deferred();
+  const sent = [];
+  const { store } = await studying({ syncStudyLog: async uid => {
+    sent.push(uid);
+    if (uid !== 'a') return {};
+    asked.resolve();
+    return reply.promise;
+  } });
+  await store.switchUser(user('a'));
+  await asked.promise;
+  await store.switchUser(user('b'));
+  await settled();
+  assert.equal(store.getState().status, 'synced');
+  assert.deepEqual(sent, ['a', 'b']);
+  reply.resolve({});
+  await settled();
 });
 
 test('a refused study log is no sync error and is not repeated', async () => {
