@@ -1,13 +1,11 @@
 import React, { useMemo } from 'react';
 import { Pressable, View } from 'react-native';
-import { folderProgress, todayGroups, type FolderProgress } from '@flashcards/types';
-import { sortSets } from '@flashcards/shared';
-import { useStore } from '../platform/runtime';
+import { folderProgress, type FolderProgress } from '@flashcards/types';
 import { Icon } from './Icon';
 import type { Navigation } from './navigation';
 import { radius, useUI } from './theme';
 import { Text } from './Typography';
-import { useActiveLibrary } from './useActiveLibrary';
+import { useFolderGroups } from './useFolderGroups';
 
 function Row({ row: { title, recall, seen, seenPercent } }: { row: FolderProgress }) {
   const { colors, s } = useUI();
@@ -29,12 +27,8 @@ function Row({ row: { title, recall, seen, seenPercent } }: { row: FolderProgres
 /** The account tab's folders in the order of the today tab, each with its recall and the share of cards seen. */
 export function FolderProgressSection({ now, nav }: { now: number; nav: Navigation }) {
   const { colors, s } = useUI();
-  const { folders, sets, cards } = useActiveLibrary();
-  const folderSort = useStore().preferences.folderSort || 'date-desc';
-  const rows = useMemo(
-    () => folderProgress(todayGroups(sortSets(folders, folderSort), sets, cards), now),
-    [folders, folderSort, sets, cards, now],
-  );
+  const groups = useFolderGroups();
+  const rows = useMemo(() => folderProgress(groups, now), [groups, now]);
   if (rows.length === 0) return null;
 
   return (

@@ -1,9 +1,7 @@
 import { useMemo } from 'react';
-import { folderProgress, todayGroups, type FolderProgress } from '@flashcards/types';
-import { sortSets } from '@flashcards/shared';
+import { folderProgress, type FolderProgress } from '@flashcards/types';
 import { ChevronRight } from 'lucide-react';
-import { useActiveLibrary } from '../../hooks/useActiveLibrary';
-import { useSetSortPreference } from '../../hooks/useSetSortPreference';
+import { useFolderGroups } from '../../hooks/useFolderGroups';
 import { Progress } from '../ui/progress';
 
 function Row({ row: { title, recall, seen, seenPercent } }: { row: FolderProgress }) {
@@ -21,12 +19,8 @@ function Row({ row: { title, recall, seen, seenPercent } }: { row: FolderProgres
 
 /** The account page's folders in the order of the today tab, each with its recall and the share of cards seen. */
 export function FolderProgressSection({ now, onNavigateFolder }: { now: number; onNavigateFolder: (folderId: string) => void }) {
-  const { folders, sets, cards } = useActiveLibrary();
-  const [folderSort] = useSetSortPreference('flashcard_folder_sort');
-  const rows = useMemo(
-    () => folderProgress(todayGroups(sortSets(folders, folderSort), sets, cards), now),
-    [folders, folderSort, sets, cards, now]
-  );
+  const groups = useFolderGroups();
+  const rows = useMemo(() => folderProgress(groups, now), [groups, now]);
   if (rows.length === 0) return null;
 
   return (
