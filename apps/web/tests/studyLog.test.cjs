@@ -5,8 +5,12 @@ const {
   mergeStudyDays,
   recordStudyAnswer,
   sameStudyDays,
+  studyDayText,
   studyDaysFromStored,
+  studyLevel,
   studyLogFromStored,
+  studyMonth,
+  studyWeeks,
 } = require(path.resolve(__dirname, '../../../packages/types/src/index.ts'));
 
 const at = (y, m, d, h = 12, min = 0) => new Date(y, m - 1, d, h, min).getTime();
@@ -52,4 +56,53 @@ test('only broken entries of a stored log are dropped', () => {
   for (const bad of [null, undefined, 'x', 3, []]) assert.deepEqual(studyDaysFromStored(bad), {});
   assert.deepEqual(studyLogFromStored({ device: 'p', days: stored }), { device: 'p', days: good });
   for (const bad of [null, 'x', { days: good }, { device: '', days: good }]) assert.equal(studyLogFromStored(bad), undefined);
+});
+
+// ---- weeks and the calendar ----
+
+test('weeks start on Sunday and cross the year', () => {
+  const days = { '2026-12-26': { p: [9, 9] }, '2026-12-27': { p: [600, 400], w: [12, 12] }, '2027-01-02': { p: [388, 287] }, '2027-01-03': { p: [3, 2] } };
+  // 2027-01-03 is a Sunday; last week is 12/27 to 1/2, 699 of 1,000 right.
+  assert.deepEqual(studyWeeks(days, '2027-01-03'), { thisWeek: '3장 · 정답률 67%', lastWeek: '1,000장 · 정답률 70%' });
+  assert.equal(studyWeeks(days, '2027-01-10').thisWeek, '0장');
+});
+
+test('last week shows only when the record reaches into it', () => {
+  assert.equal('lastWeek' in studyWeeks({ '2026-12-27': { p: [1, 1] } }, '2026-12-28'), false);
+  assert.equal(studyWeeks({ '2026-12-26': { p: [2, 1] } }, '2026-12-28').lastWeek, '2장 · 정답률 50%');
+  assert.equal(studyWeeks({ '2026-12-01': { p: [2, 1] } }, '2026-12-28').lastWeek, '0장');
+});
+
+test('a day tells no answers from no record', () => {
+  const days = { '2026-12-24': { p: [100, 80], w: [10, 7] } };
+  assert.equal(studyDayText(days, '2026-12-24'), '12월 24일 · 110장 · 정답률 79%');
+  assert.equal(studyDayText(days, '2026-12-25'), '12월 25일 · 푼 카드가 없어요');
+  assert.equal(studyDayText(days, '2026-12-03'), '12월 3일 · 기록이 없어요');
+});
+
+test('levels change at 1, 30, 80 and 150', () => {
+  assert.deepEqual([0, 1, 29, 30, 79, 80, 149, 150].map(studyLevel), [0, 1, 1, 2, 2, 3, 3, 4]);
+});
+
+test('the calendar runs from the first record to this month', () => {
+  const days = { '2026-11-30': { p: [30, 1] }, '2026-12-24': { p: [1, 1] } };
+  const month = studyMonth(days, '2026-12', '2026-12-27');
+  assert.equal(month.title, '2026년 12월');
+  assert.equal(month.previous, '2026-11');
+  assert.equal('next' in month, false);
+  assert.ok(month.weeks.every(week => week.length === 7));
+  assert.deepEqual(month.weeks[0].slice(0, 3).map(cell => cell && cell.date), [null, null, 1]); // 12/1 is a Tuesday
+  const cells = month.weeks.flat().filter(Boolean);
+  assert.equal(cells.length, 31);
+  assert.deepEqual(cells[23], { day: '2026-12-24', date: 24, level: 1, beforeStart: false, isFuture: false, label: '12월 24일 · 1장 · 정답률 100%' });
+  assert.deepEqual([cells[26].isFuture, cells[27].isFuture], [false, true]);
+  const first = studyMonth(days, '2026-11', '2026-12-27');
+  assert.deepEqual(['previous' in first, first.next, first.weeks.flat().filter(Boolean)[28].beforeStart], [false, '2026-12', true]);
+  assert.equal(studyMonth(days, '2027-01', '2027-01-03').previous, '2026-12');
+});
+
+test('a record that starts after today never moves the calendar ahead', () => {
+  const month = studyMonth({ '2027-01-01': { p: [1, 1] } }, '2026-12', '2026-12-31');
+  assert.deepEqual(['previous' in month, 'next' in month], [false, false]);
+  assert.deepEqual(studyWeeks({ '2027-01-01': { p: [1, 1] } }, '2026-12-31'), { thisWeek: '0장' });
 });
