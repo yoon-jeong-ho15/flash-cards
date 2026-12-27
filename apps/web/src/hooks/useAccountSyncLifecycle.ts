@@ -3,6 +3,7 @@ import { onAuthStateChanged } from 'firebase/auth';
 import { auth } from '../lib/firebase';
 import { useFlashcardStore } from '../store/useFlashcardStore';
 import { accountStorageKey } from '../store/accountStorage';
+import { studyLogStorageKey } from '../services/studyLogStorage';
 
 /** Subscribes to account storage refresh, Firebase Auth state, and online/offline sync lifecycle events. */
 export function useAccountSyncLifecycle() {
@@ -14,13 +15,10 @@ export function useAccountSyncLifecycle() {
   useEffect(() => {
     const refresh = () => void useFlashcardStore.getState().refreshAccount();
     const onStorage = (event: StorageEvent) => {
-      if (
-        event.storageArea === localStorage &&
-        (event.key === null ||
-          event.key === accountStorageKey(useFlashcardStore.getState().user?.uid))
-      ) {
-        refresh();
-      }
+      if (event.storageArea !== localStorage) return;
+      const { user, refreshStudyLog } = useFlashcardStore.getState();
+      if (event.key === null || event.key === accountStorageKey(user?.uid)) refresh();
+      if (event.key === null || event.key === studyLogStorageKey(user?.uid)) refreshStudyLog();
     };
     const onVisible = () => {
       if (document.visibilityState !== 'visible') return;

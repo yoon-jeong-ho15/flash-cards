@@ -5,6 +5,7 @@ import { cardDataImages, replaceCardImage } from '../../services/imageSync';
 import { StateCreator } from 'zustand';
 import { FlashcardStoreState, SyncSlice, EMPTY_PENDING_SYNC } from '../types';
 import { flashcardService } from '../../services/flashcardService';
+import { loadStudyLog, mergeIntoStoredStudyLog, studyLogText } from '../../services/studyLogStorage';
 import { mergeIntoStoredPicks, loadTodayPicks, todayStorageText } from '../../services/todayStorage';
 import { isFirebaseConfigured } from '../../lib/firebase';
 import { applyWriteResults, collections, enqueueChanges, hasPending, markCreationsAttempted, omitDeferredDeletes } from '../syncQueue';
@@ -22,6 +23,10 @@ export const createSyncSlice: StateCreator<FlashcardStoreState, [], [], SyncSlic
   // Today's list as last offered to the cloud; a different one still has to go.
   let offeredToday: string | undefined;
   const todayText = (uid: string | undefined) => `${uid}:${todayStorageText(uid)}`;
+  let studyCheckRequested = false;
+  // The study log as last offered to the cloud, likewise.
+  let offeredStudy: string | undefined;
+  const studyText = (uid: string | undefined) => `${uid}:${studyLogText(uid)}`;
   let deleteRetry: ReturnType<typeof setTimeout> | undefined;
   let deleteRetryDelay = deleteRetryInterval;
   const online = () => isFirebaseConfigured && navigator.onLine && Boolean(get().user);
@@ -66,6 +71,24 @@ export const createSyncSlice: StateCreator<FlashcardStoreState, [], [], SyncSlic
     }
   };
 
+  /** Shares the study log. Like today's list, a failure is no sync error: the next answer or cloud read tries again. */
+  const syncStudyLog = async (uid: string, active: () => boolean) => {
+    studyCheckRequested = false;
+    offeredStudy = studyText(uid);
+    try {
+      const shared = await flashcardService.syncStudyLog?.(uid, loadStudyLog(uid)?.days ?? {});
+      if (!shared) return;
+      await withAccountLock(uid, 'data', () => {
+        if (!active()) return;
+        const { changed, agreed } = mergeIntoStoredStudyLog(uid, shared);
+        if (agreed) offeredStudy = studyText(uid);
+        if (changed) get().refreshStudyLog();
+      });
+    } catch (error) {
+      console.warn('Failed to share the study log', error);
+    }
+  };
+
   const run = (pull: boolean): Promise<void> => {
     pullRequested ||= pull;
     if (running) { rerunRequested = true; return running; }
@@ -81,6 +104,14 @@ export const createSyncSlice: StateCreator<FlashcardStoreState, [], [], SyncSlic
       let didSync = false;
       let hadConflict = false;
       let pulling = false;
+      const publishOutcome = () => {
+        if (!online()) set({ isInitialSyncComplete: true, syncStatus: 'offline' });
+        else if (hadConflict) set({ isInitialSyncComplete: true, syncStatus: 'error', syncError: conflictMessage });
+        else if (deferredDeletes.size) set({ isInitialSyncComplete: true, syncStatus: 'pending' });
+        else if (didSync) set({ isInitialSyncComplete: true, syncStatus: 'synced', lastSyncedAt: Date.now() });
+        else set({ isInitialSyncComplete: true });
+        didSync = false;
+      };
       try {
         // The account lock covers this browser sync pass, including the bounded wait.
         // A timeout or tab closure can release it before Firestore settles.
@@ -114,7 +145,13 @@ export const createSyncSlice: StateCreator<FlashcardStoreState, [], [], SyncSlic
             const pending = hasPending(pendingSync);
             const cardsDue = images.size > 0 || pending || pullRequested;
             const todayDue = todayCheckRequested || todayText(uid) !== offeredToday;
-            if (!cardsDue && !todayDue) break;
+            if (!cardsDue && !todayDue) {
+              if (!studyCheckRequested && studyText(uid) === offeredStudy) break;
+              // Last, and after the outcome is shown: nothing waits for the study log.
+              publishOutcome();
+              await syncStudyLog(uid!, active);
+              continue;
+            }
             // Before the cards: an answer known without its outcome could not be counted on another device.
             if (todayDue || (!images.size && !pending)) await syncToday(uid!, active);
             if (!active()) return;
@@ -180,6 +217,7 @@ export const createSyncSlice: StateCreator<FlashcardStoreState, [], [], SyncSlic
             pulling = true;
             const cloud = await flashcardService.fetchAllData(uid!);
             if (!active()) return;
+            studyCheckRequested = true;
             await transactAccount(uid, latest => {
               // If a late create appeared in this pull, send its deletion before publishing the data.
               if (deferredDeletes.size) {
@@ -203,13 +241,7 @@ export const createSyncSlice: StateCreator<FlashcardStoreState, [], [], SyncSlic
             pulling = false;
           }
         });
-        if (active()) {
-          if (!online()) set({ isInitialSyncComplete: true, syncStatus: 'offline' });
-          else if (hadConflict) set({ isInitialSyncComplete: true, syncStatus: 'error', syncError: conflictMessage });
-          else if (deferredDeletes.size) set({ isInitialSyncComplete: true, syncStatus: 'pending' });
-          else if (didSync) set({ isInitialSyncComplete: true, syncStatus: 'synced', lastSyncedAt: Date.now() });
-          else set({ isInitialSyncComplete: true });
-        }
+        if (active()) publishOutcome();
       } catch (error) {
         if (active()) {
           pullRequested ||= pulling;
@@ -250,7 +282,7 @@ export const createSyncSlice: StateCreator<FlashcardStoreState, [], [], SyncSlic
         if (active()) void run(false);
       } catch (error) { if (active()) set({ storageError: message(error) }); }
     },
-    applyChanges: async (change, cardChange) => {
+    applyChanges: async (change, cardChange, afterSave) => {
       const { uid, active } = sessionContext();
       try {
         await transactAccount(uid, latest => {
@@ -259,7 +291,10 @@ export const createSyncSlice: StateCreator<FlashcardStoreState, [], [], SyncSlic
           const mutationRevision = latest.mutationRevision + 1;
           return { ...after, mutationRevision,
             ...enqueueChanges(latest, after, latest.pendingSync, latest.pendingVersions, mutationRevision, cardChange) };
-        }, publish, active);
+        }, saved => {
+          publish(saved);
+          afterSave?.();
+        }, active);
         if (!active()) throw new Error('계정이 변경되었습니다.');
         void run(false);
       } catch (error) {
@@ -269,6 +304,8 @@ export const createSyncSlice: StateCreator<FlashcardStoreState, [], [], SyncSlic
     },
     flushPendingSync: () => run(false),
     todayVersion: 0,
+    studyLogVersion: 0,
+    refreshStudyLog: () => set({ studyLogVersion: get().studyLogVersion + 1 }),
     checkToday: () => {
       todayCheckRequested = true;
       return run(false);
