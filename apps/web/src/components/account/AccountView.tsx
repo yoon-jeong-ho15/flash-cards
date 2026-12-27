@@ -11,6 +11,8 @@ import { useTheme, type ThemePreference } from '@/lib/theme';
 import { cn } from '@/lib/utils';
 import { showConfirm } from '../../lib/dialog';
 import { ArchivedFolders } from './ArchivedFolders';
+import { FolderProgressSection } from './FolderProgressSection';
+import { StudyLogSection } from './StudyLogSection';
 import { useScreenNow } from '../../hooks/useScreenNow';
 
 const syncLabels = {
@@ -27,8 +29,8 @@ const themeOptions: Array<[ThemePreference, string]> = [
   ['dark', '다크'],
 ];
 
-/** The "나" tab from the mobile app: profile, display, progress, sync and data. */
-export function AccountView() {
+/** The "나" tab from the mobile app: profile, display, progress, study log, sync and data. */
+export function AccountView({ onNavigateFolder }: { onNavigateFolder: (folderId: string) => void }) {
   const user = useFlashcardStore((state) => state.user);
   const login = useFlashcardStore((state) => state.loginWithGoogle);
   const logout = useFlashcardStore((state) => state.logout);
@@ -159,6 +161,10 @@ export function AccountView() {
             </div>
           </div>
         </section>
+
+        <StudyLogSection now={now} />
+
+        <FolderProgressSection now={now} onNavigateFolder={onNavigateFolder} />
 
         <ArchivedFolders />
 

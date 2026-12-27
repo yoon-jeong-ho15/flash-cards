@@ -250,7 +250,7 @@ export const App: React.FC = () => {
             >
               {routeFeedback}
 
-              {readyView?.type === 'account' && <AccountView />}
+              {readyView?.type === 'account' && <AccountView onNavigateFolder={navigateFolder} />}
 
               {readyView?.type === 'dashboard' && (
                 <DashboardView
