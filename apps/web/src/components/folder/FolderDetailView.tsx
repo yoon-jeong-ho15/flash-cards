@@ -14,10 +14,10 @@ import { ActionMenu } from '../common/ActionMenu';
 import { SortSelect } from '../common/SortSelect';
 import { Input } from '@/components/ui/input';
 import { availableQuizModes, setMatches, sortSets } from '@flashcards/shared';
-import { Archive, ArchiveRestore, Edit3, Folder, ListChecks, Play, Plus, Search, Trash2 } from 'lucide-react';
+import { Archive, ArchiveRestore, Edit3, Folder, ListChecks, Play, Plus, Search, Target, Trash2 } from 'lucide-react';
 import { showConfirm } from '../../lib/dialog';
 import { QuizModeModal } from '../study/QuizModeModal';
-import { RECALL_FILTER_OPTIONS, EMPTY_RECALL_TALLY, setMatchesRecall, tallyRecallBySet, type QuizMode, type RecallFilter } from '@flashcards/types';
+import { OFTEN_WRONG_LABEL, oftenWrongIds, RECALL_FILTER_OPTIONS, EMPTY_RECALL_TALLY, setMatchesRecall, tallyRecallBySet, type QuizMode, type RecallFilter } from '@flashcards/types';
 import { useScreenNow } from '../../hooks/useScreenNow';
 
 interface FolderDetailViewProps {
@@ -25,6 +25,7 @@ interface FolderDetailViewProps {
   onNavigateSet: (setId: string) => void;
   onStartFolderStudy: (folderId: string) => void;
   onStartFolderQuiz: (folderId: string, mode: QuizMode) => void;
+  onStartOftenWrongQuiz: (folderId: string) => void;
   onCreateSetInFolder: (folderId: string) => void;
   onBack: () => void;
 }
@@ -34,6 +35,7 @@ export const FolderDetailView: React.FC<FolderDetailViewProps> = ({
   onNavigateSet,
   onStartFolderStudy,
   onStartFolderQuiz,
+  onStartOftenWrongQuiz,
   onCreateSetInFolder,
   onBack,
 }) => {
@@ -59,6 +61,10 @@ export const FolderDetailView: React.FC<FolderDetailViewProps> = ({
   const ownCards = useMemo(() => folderCards(cards, sets, folderId), [sets, cards, folderId]);
   const folderCardsCount = ownCards.length;
   const quizModes = useMemo(() => availableQuizModes(ownCards), [ownCards]);
+  const oftenWrongCount = useMemo(
+    () => (quizModes.choice ? oftenWrongIds(ownCards, now).length : 0),
+    [quizModes, ownCards, now]
+  );
   const [choosingQuiz, setChoosingQuiz] = useState(false);
 
   const [sortBy, handleSortChange] = useSetSortPreference('flashcard_folder_set_sort');
@@ -136,6 +142,15 @@ export const FolderDetailView: React.FC<FolderDetailViewProps> = ({
             >
               폴더 전체 테스트
             </Button>
+            {oftenWrongCount > 0 && (
+              <Button
+                variant="secondary"
+                onClick={() => onStartOftenWrongQuiz(folder.id)}
+                leftIcon={<Target className="h-[18px] w-[18px]" />}
+              >
+                {OFTEN_WRONG_LABEL} {oftenWrongCount}장
+              </Button>
+            )}
           </div>
         </div>
         <ActionMenu

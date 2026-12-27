@@ -56,7 +56,8 @@ export interface SyncSlice {
   sessionVersion: number;
   mutationRevision: number;
   pendingVersions: Record<string, number>;
-  applyChanges: (change: (state: FlashcardStoreState) => Partial<AccountData>, cardChange?: 'progress') => Promise<void>;
+  /** `afterSave` runs once the change is stored, still inside the account's lock. It must not throw. */
+  applyChanges: (change: (state: FlashcardStoreState) => Partial<AccountData>, cardChange?: 'progress', afterSave?: () => void) => Promise<void>;
   refreshAccount: () => Promise<void>;
   storageError: string | null;
   syncStatus: SyncStatus;
@@ -69,6 +70,9 @@ export interface SyncSlice {
   checkToday: () => Promise<void>;
   /** Goes up when today's stored list was changed by another device. */
   todayVersion: number;
+  /** Goes up when the stored study log changed, here or in another tab. */
+  studyLogVersion: number;
+  refreshStudyLog: () => void;
   setSyncStatus: (status: SyncStatus) => void;
 }
 

@@ -42,7 +42,7 @@ async function screenNowFixture() {
   const { useScreenNow } = compile(await bundle('ui/useScreenNow.ts'));
   const realNow = Date.now;
   Date.now = () => clock;
-  return { render: () => render(() => useScreenNow()), restore: () => { Date.now = realNow; },
+  return { render: (...args) => render(() => useScreenNow(...args)), restore: () => { Date.now = realNow; },
     advance: ms => { clock += ms; }, appListeners, focus: () => focusCallback() };
 }
 
@@ -62,6 +62,26 @@ test('useScreenNow keeps one value across renders and moves on at foreground or 
   h.focus();
   assert.equal(h.render(), second + 3000);
   } finally { h.restore(); }
+});
+
+test('useScreenNow moves on with the day only for a screen that follows it', async () => {
+  const { setInterval: realSet, clearInterval: realClear } = globalThis;
+  const timers = new Set();
+  try {
+    for (const follows of [true, false]) {
+      timers.clear();
+      const h = await screenNowFixture();
+      globalThis.setInterval = fn => { timers.add(fn); return fn; };
+      globalThis.clearInterval = fn => timers.delete(fn);
+      try {
+        const first = h.render(follows);
+        h.advance(1000); timers.forEach(fn => fn());
+        assert.equal(h.render(follows), first, 'the same day keeps its value');
+        h.advance(DAY); timers.forEach(fn => fn());
+        assert.equal(h.render(follows), follows ? first + 1000 + DAY : first);
+      } finally { h.restore(); }
+    }
+  } finally { Object.assign(globalThis, { setInterval: realSet, clearInterval: realClear }); }
 });
 
 // useTodayPicks on a store with the given preferences and cards; `saves` holds every preference write.

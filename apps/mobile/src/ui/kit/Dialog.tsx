@@ -23,14 +23,13 @@ export function Dialog({
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onClose}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-        <Pressable
-          accessibilityLabel="닫기"
-          onPress={onClose}
-          style={{ flex: 1, backgroundColor: colors.overlay, justifyContent: "center", padding: space.lg }}
-        >
-          <Pressable
-            onPress={() => {}}
+        <View style={{ flex: 1, backgroundColor: colors.overlay, justifyContent: "center", padding: space.lg }}>
+          {/* Beside the dialog, not around it: iOS reads a pressable as one button and hides everything in it. */}
+          <Pressable accessibilityRole="button" accessibilityLabel="닫기" onPress={onClose}
+            style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0 }} />
+          <View
             accessibilityViewIsModal
+            onAccessibilityEscape={onClose}
             style={{ backgroundColor: colors.bg, borderRadius: radius.card, padding: space.lg, gap: space.md, maxHeight: "100%",
               width: "100%", maxWidth, alignSelf: "center" }}
           >
@@ -51,8 +50,8 @@ export function Dialog({
             <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: space.md }}>
               {children}
             </ScrollView>
-          </Pressable>
-        </Pressable>
+          </View>
+        </View>
       </KeyboardAvoidingView>
     </Modal>
   );

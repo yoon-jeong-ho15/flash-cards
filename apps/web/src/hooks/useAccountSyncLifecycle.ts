@@ -3,6 +3,7 @@ import { onAuthStateChanged } from 'firebase/auth';
 import { auth } from '../lib/firebase';
 import { useFlashcardStore } from '../store/useFlashcardStore';
 import { accountStorageKey } from '../store/accountStorage';
+import { studyLogStorageKey } from '../services/studyLogStorage';
 
 /** Subscribes to account storage refresh, Firebase Auth state, and online/offline sync lifecycle events. */
 export function useAccountSyncLifecycle() {
@@ -14,13 +15,15 @@ export function useAccountSyncLifecycle() {
   useEffect(() => {
     const refresh = () => void useFlashcardStore.getState().refreshAccount();
     const onStorage = (event: StorageEvent) => {
-      if (
-        event.storageArea === localStorage &&
-        (event.key === null ||
-          event.key === accountStorageKey(useFlashcardStore.getState().user?.uid))
-      ) {
-        refresh();
-      }
+      if (event.storageArea !== localStorage) return;
+      const { user, refreshStudyLog } = useFlashcardStore.getState();
+      if (event.key === null || event.key === accountStorageKey(user?.uid)) refresh();
+      if (event.key === null || event.key === studyLogStorageKey(user?.uid)) refreshStudyLog();
+    };
+    // A page kept by the browser missed the storage events of other tabs.
+    const onPageShow = () => {
+      refresh();
+      useFlashcardStore.getState().refreshStudyLog();
     };
     const onVisible = () => {
       if (document.visibilityState !== 'visible') return;
@@ -28,12 +31,12 @@ export function useAccountSyncLifecycle() {
       void useFlashcardStore.getState().checkToday();
     };
     window.addEventListener('storage', onStorage);
-    window.addEventListener('pageshow', refresh);
+    window.addEventListener('pageshow', onPageShow);
     document.addEventListener('visibilitychange', onVisible);
     refresh();
     return () => {
       window.removeEventListener('storage', onStorage);
-      window.removeEventListener('pageshow', refresh);
+      window.removeEventListener('pageshow', onPageShow);
       document.removeEventListener('visibilitychange', onVisible);
     };
   }, []);

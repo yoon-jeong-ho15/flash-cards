@@ -15,10 +15,12 @@ interface QuizQuestionCardProps {
   answered: boolean;
   /** How many items to pick, shown next to the tag. */
   itemCount?: number;
+  /** How many times the card was forgotten, shown next to the tag. */
+  lapses?: number;
 }
 
 /** The question of a quiz: one side of the card. */
-export function QuizQuestionCard({ card, side, answered, itemCount }: QuizQuestionCardProps) {
+export function QuizQuestionCard({ card, side, answered, itemCount, lapses }: QuizQuestionCardProps) {
   const { s } = useUI();
   const styles = useThemedStyles(createStyles);
   const isFront = side === "front";
@@ -31,6 +33,7 @@ export function QuizQuestionCard({ card, side, answered, itemCount }: QuizQuesti
         <Text style={[styles.tag, isFront ? styles.frontTag : styles.backTag]}>{isFront ? "앞면" : "뜻"}</Text>
         <View style={[s.row, { flexWrap: "nowrap" }]}>
           {itemCount !== undefined && <Text style={styles.count}>({itemCount})</Text>}
+          {lapses !== undefined && <Text style={s.label}>{lapses}번 잊음</Text>}
           {answered && <QuizCardEdit key={card.id} card={card} />}
         </View>
       </View>

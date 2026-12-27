@@ -112,7 +112,7 @@ function HomeScreen({ route }: NativeStackScreenProps<StackParams, 'home'>) {
     <View style={{ flex: 1 }}>
       {pane('dashboard', <Dashboard nav={nav} />)}
       {pane('library', <FolderLibrary nav={nav} onNewFolder={() => setFolderForm(true)} />)}
-      {pane('account', <Account />)}
+      {pane('account', <Account nav={nav} />)}
       {creating && <Pressable accessibilityLabel="만들기 메뉴 닫기" onPress={() => setCreating(false)} style={[StyleSheet.absoluteFill, { backgroundColor: colors.overlay }]} />}
       {tab === 'library' && <View pointerEvents="box-none" style={styles.createArea}>
         {creating && <>
@@ -206,10 +206,10 @@ function FolderStudyScreen({ route, navigation }: NativeStackScreenProps<StackPa
 }
 function FolderQuizScreen({ route, navigation }: NativeStackScreenProps<StackParams, 'folder-quiz'>) {
   const { colors } = useUI();
-  const { folderId, mode } = route.params;
+  const { folderId, mode, oftenWrong } = route.params;
   const exit = () => navigation.goBack();
   return <Frame edges={['top', 'bottom', 'left', 'right']} background={colors.studyBg} immersive>
-    {mode === 'list' ? <ListQuiz folderId={folderId} onExit={exit} /> : <Quiz folderId={folderId} onExit={exit} />}
+    {mode === 'list' ? <ListQuiz folderId={folderId} onExit={exit} /> : <Quiz folderId={folderId} oftenWrong={oftenWrong} onExit={exit} />}
   </Frame>;
 }
 function TodayQuizScreen({ route, navigation }: NativeStackScreenProps<StackParams, 'today-quiz'>) {

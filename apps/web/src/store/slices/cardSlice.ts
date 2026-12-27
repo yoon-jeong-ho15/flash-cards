@@ -1,6 +1,7 @@
 import { StateCreator } from 'zustand';
 import { FlashcardStoreState, CardSlice } from '../types';
 import { Card, CardSet, effectiveMemory, gradeOf, PROGRESS_FIELDS, recordTodayResult, reviewMemory } from '../../types';
+import { recordStoredAnswer } from '../../services/studyLogStorage';
 import { loadTodayPicks, saveTodayPicks } from '../../services/todayStorage';
 
 const touchSet = (sets: CardSet[], id: string) => sets.map(item =>
@@ -102,10 +103,15 @@ export const createCardSlice: StateCreator<FlashcardStoreState, [], [], CardSlic
     if (next && next !== picks) saveTodayPicks(uid, next);
     // familiarity/familiarityAt stay as they are: they are only the starting point for a card
     // that has no memory yet.
-    await get().applyChanges(state => ({
-      cards: state.cards.map(card => card.id === id ? { ...card,
-        memory: reviewMemory(effectiveMemory(card), gradeOf(answer), now) } : card),
-    }), 'progress');
+    let isRecorded = false;
+    await get().applyChanges(state => {
+      // Another tab may have deleted the card since this one last looked.
+      isRecorded = state.cards.some(card => card.id === id);
+      return { cards: state.cards.map(card => card.id === id ? { ...card,
+        memory: reviewMemory(effectiveMemory(card), gradeOf(answer), now) } : card) };
+    }, 'progress', () => {
+      if (isRecorded && recordStoredAnswer(uid, answer, now)) get().refreshStudyLog();
+    });
   },
   resetSetProgress: setId => get().applyChanges(state => ({
     cards: state.cards.map(card => {

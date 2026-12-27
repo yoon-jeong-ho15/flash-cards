@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useRef } from 'react';
-import { TODAY_BUNDLE_LABEL, bundlePool, type AnsweredEarlier, type TodaySource } from '@flashcards/types';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { OFTEN_WRONG_LABEL, TODAY_BUNDLE_LABEL, bundlePool, oftenWrongIds, type AnsweredEarlier, type TodaySource } from '@flashcards/types';
 import { folderCards, wholeBundleIds } from '@flashcards/shared';
 import type { Card } from '../types';
 import { selectSetCards } from '../store/cardSelectors';
 import { useFlashcardStore } from '../store/useFlashcardStore';
 
-/** Where a quiz screen takes its cards from: one set, a whole folder, or today's bundle. */
+/** Where a quiz screen takes its cards from: one set, a whole folder, a folder's often-wrong cards, or today's bundle. */
 export interface QuizSource {
   /** Undefined when the set or folder no longer exists. */
   title: string | undefined;
@@ -24,7 +24,9 @@ const noCards: Card[] = [];
 export function useQuizSource(
   setId: string | undefined,
   today: TodaySource | undefined,
-  folderId?: string
+  folderId?: string,
+  /** Asks only the folder's often-wrong cards. */
+  oftenWrong?: boolean
 ): QuizSource {
   const title = useFlashcardStore((state) =>
     today
@@ -46,7 +48,11 @@ export function useQuizSource(
     () => (folderId && !today ? folderCards(allCards, sets, folderId) : noCards),
     [folderId, today, sets, allCards]
   );
+  // Picked once: answers change what the cards remember, but not which cards this visit asks.
+  const [oftenWrongOnly] = useState(() => (oftenWrong && folderId ? oftenWrongIds(inFolder, Date.now()) : undefined));
   if (today) return { title, cards: pool, onlyIds, answeredEarlier, backLabel: '오늘로 돌아가기' };
+  if (folderId && oftenWrongOnly)
+    return { title: title && OFTEN_WRONG_LABEL, cards: inFolder, onlyIds: oftenWrongOnly, backLabel: '폴더로 돌아가기' };
   if (folderId) return { title, cards: inFolder, onlyIds, backLabel: '폴더로 돌아가기' };
   return { title, cards: setCards, onlyIds, backLabel: '세트로 돌아가기' };
 }

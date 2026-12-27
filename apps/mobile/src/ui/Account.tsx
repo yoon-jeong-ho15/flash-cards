@@ -11,14 +11,17 @@ import { Icon } from "./Icon";
 import { Button, Progress, confirm, useBusyAction } from "./kit";
 import { DisplaySettings } from "./DisplaySettings";
 import { ArchivedFolders } from "./ArchivedFolders";
+import { FolderProgressSection } from "./FolderProgressSection";
+import { StudyLogSection } from "./StudyLogSection";
+import type { Navigation } from "./navigation";
 import { useScreenNow } from "./useScreenNow";
 
-export function Account() {
+export function Account({ nav }: { nav: Navigation }) {
   const { colors, s } = useUI();
   const state = useStore();
   const expoGo = isRunningInExpoGo();
   const [busy, run] = useBusyAction();
-  const now = useScreenNow();
+  const now = useScreenNow(true);
   const recall = recallTally(state.cards, now);
   const labels = {
     syncing: "자료를 동기화하고 있어요",
@@ -100,6 +103,9 @@ export function Account() {
           <Progress tally={recall} />
         </View>
       </View>
+      {/* This tab stays mounted, so another account starts with its own calendar. */}
+      <StudyLogSection key={state.user?.uid ?? "guest"} now={now} />
+      <FolderProgressSection now={now} nav={nav} />
       <ArchivedFolders />
       <View style={{ gap: 10 }}>
         <Text style={s.h2}>저장 및 동기화</Text>

@@ -1,4 +1,4 @@
-import { effectiveMemory, gradeOf, isTodayPicks, localDay, mergeTodayPicks, recordTodayResult, reviewMemory, sameTodayPicks, upgradeStoredCard, type QuizAnswer, type SyncWriteResult, type TodayPicks } from '@flashcards/types';
+import { effectiveMemory, gradeOf, isTodayPicks, localDay, mergeStudyDays, mergeTodayPicks, recordStudyAnswer, recordTodayResult, reviewMemory, sameStudyDays, sameTodayPicks, studyLogFromStored, upgradeStoredCard, type QuizAnswer, type StudyLog, type SyncWriteResult, type TodayPicks } from '@flashcards/types';
 import { accountKey, emptySnapshot, type Card, type CardInput, type Data, type SetInput, type Draft, type Folder,
   type ImageUpload, type Preferences, type Snapshot, type State, type Storage, type Transport, type UserProfile } from './types';
 import { mergeCardImage, mapSources } from './imageSync';
@@ -70,6 +70,12 @@ export class FlashcardStore {
   private pullRequested = false;
   /** Today's list as last offered to the cloud; a different one still has to go. */
   private offeredToday: TodayPicks | undefined;
+  /** The study log as last offered to the cloud, likewise. */
+  private offeredStudy: StudyLog | undefined;
+  /** Set by a cloud read: other devices may have added to the log. */
+  private studyCheckRequested = false;
+  /** The run whose study log is on its way. */
+  private studySender: SyncRun | undefined;
   private deleteRetry: ReturnType<typeof setTimeout> | undefined;
   private deleteRetryDelay = deleteRetryInterval;
   constructor(private storage: Storage, private transport: Transport, private uuid: () => string) {}
@@ -93,6 +99,8 @@ export class FlashcardStore {
     return this.serial(async () => {
       const session = this.state.session + 1;
       this.offeredToday = undefined;
+      this.offeredStudy = undefined;
+      this.studyCheckRequested = false;
       this.publish({ ...emptySnapshot(), user, session, ready: false, error: null, status: 'offline', lastSyncedAt: null });
       try {
         const raw = await this.storage.getItem(accountKey(user?.uid));
@@ -230,7 +238,9 @@ export class FlashcardStore {
       const memory = reviewMemory(effectiveMemory(card), gradeOf(answer), now);
       const today = todayOf(s.preferences);
       // Saved together with the card, so an answer costs one write and none is lost between two.
-      const preferences = today ? { ...s.preferences, today: recordTodayResult(today, card, answer, now) } : s.preferences;
+      const preferences: Preferences = { ...s.preferences,
+        studyLog: recordStudyAnswer(studyLogFromStored(s.preferences.studyLog), answer, now, this.uuid),
+        ...(today && { today: recordTodayResult(today, card, answer, now) }) };
       return { data: { ...s, cards: s.cards.map(c => c.id === id ? { ...c, memory } : c), preferences }, result: undefined };
     }, 'progress');
   };
@@ -252,7 +262,7 @@ export class FlashcardStore {
       this.publish({ preferences });
     });
   }
-  setPreferences = (update: Partial<Omit<Preferences, 'today'>>) => this.updatePreferences(() => update);
+  setPreferences = (update: Partial<Omit<Preferences, 'today' | 'studyLog'>>) => this.updatePreferences(() => update);
   /** Saves today's list and shares it. */
   saveToday = (next: TodayPicks): Promise<void> => this.updatePreferences(latest => {
     const kept = todayOf(latest);
@@ -300,7 +310,10 @@ export class FlashcardStore {
         if (pending) await this.pushChanges(run, { ...snapshot, outbox });
         else await this.pullCloud(run, snapshot.revision);
       }
-      if (run.active()) this.publishSyncOutcome(run);
+      if (run.active()) {
+        this.publishSyncOutcome(run);
+        void this.sendStudyLog(run);
+      }
     } catch (error) {
       if (run.active()) {
         this.pullRequested ||= run.pulling;
@@ -321,6 +334,38 @@ export class FlashcardStore {
     await this.updatePreferences(latest => ({ today: mergeTodayPicks(todayOf(latest), fromCloud) }));
     const { today } = this.state.preferences;
     if (sameTodayPicks(today, fromCloud)) this.offeredToday = today;
+  }
+
+  /** Sends the study log until it is up to date. Runs beside the card sync, so a slow answer holds up nothing else. */
+  private async sendStudyLog(run: SyncRun) {
+    // Its loop picks up what changes meanwhile. A sender of an earlier session only waits for its last answer.
+    if (this.studySender?.active()) return;
+    this.studySender = run;
+    while (run.active() && this.canSync() && (this.studyCheckRequested || this.state.preferences.studyLog !== this.offeredStudy)) {
+      await this.syncStudyLog(run);
+    }
+    if (this.studySender === run) this.studySender = undefined;
+  }
+
+  /** Shares the study log. Like today's list, a failure is no sync error: the next answer or cloud read tries again. */
+  private async syncStudyLog({ uid, active }: SyncRun) {
+    const { studyLog } = this.state.preferences;
+    this.offeredStudy = studyLog;
+    this.studyCheckRequested = false;
+    try {
+      const shared = await this.transport.syncStudyLog?.(uid, studyLogFromStored(studyLog)?.days ?? {});
+      if (!shared || !active()) return;
+      await this.updatePreferences(latest => {
+        const log = studyLogFromStored(latest.studyLog);
+        const kept = log?.days ?? {};
+        const days = mergeStudyDays(kept, shared);
+        return days === kept ? {} : { studyLog: { device: log?.device ?? this.uuid(), days } };
+      });
+      const latest = this.state.preferences.studyLog;
+      if (active() && latest && sameStudyDays(studyLogFromStored(latest)?.days ?? {}, shared)) this.offeredStudy = latest;
+    } catch (error) {
+      console.warn('Failed to share the study log', error);
+    }
   }
 
   private publishSyncOutcome({ hadConflict, deferredDeletes, didSync }: SyncRun) {
@@ -421,6 +466,7 @@ export class FlashcardStore {
     this.pullRequested = false;
     run.pulling = true;
     const cloud = await this.transport.pull(uid);
+    if (active()) this.studyCheckRequested = true;
     await this.serial(async () => {
       if (!active()) return;
       // A deferred delete whose document turned up after all can be sent now.

@@ -1,5 +1,5 @@
 import type { RecordSyncWrites } from '@flashcards/types';
-import type { Card, CardMemory, CardSet, Folder, UserProfile, SetSortOption, TodayPicks } from '@flashcards/types';
+import type { Card, CardMemory, CardSet, Folder, UserProfile, SetSortOption, StudyDays, StudyLog, TodayPicks } from '@flashcards/types';
 export type { Card, CardSet, Folder, UserProfile, SetSortOption };
 
 export interface Data { folders: Folder[]; sets: CardSet[]; cards: Card[] }
@@ -34,6 +34,8 @@ export interface Preferences {
   folderSort?: SetSortOption;
   /** Today's bundles of this account, shared between its devices (see TodayPicks). */
   today?: TodayPicks;
+  /** Cards answered per day, added up over this account's devices (see StudyDays). */
+  studyLog?: StudyLog;
 }
 export interface Snapshot extends Data {
   /** Account-local offline originals, keyed by their canonical remote URL. Never sent to Firestore. */
@@ -66,6 +68,8 @@ export interface Transport {
   pull(uid: string): Promise<Data>;
   /** Merges this device's list of the day with the account's and returns the outcome. */
   syncToday?(uid: string, day: string, local: TodayPicks | undefined): Promise<TodayPicks | undefined>;
+  /** Merges this device's study log with the account's and returns the outcome. */
+  syncStudyLog?(uid: string, local: StudyDays): Promise<StudyDays>;
 }
 /** Progress is read here only for progress updates; saveSet keeps each card's stored progress. */
 export type CardInput = Omit<Card, 'id' | 'setId' | 'userId' | 'order' | 'contentVersion' | 'familiarity' | 'familiarityAt' | 'memory'> & {

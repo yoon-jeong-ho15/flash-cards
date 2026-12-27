@@ -18,3 +18,6 @@ const dayOfUtc = (time: number) => new Date(time).toISOString().slice(0, 10);
 const DAY_MS = 86400000;
 
 export const addDays = (day: string, count: number): string => dayOfUtc(utcOf(day) + count * DAY_MS);
+
+/** 0 is Sunday. */
+export const weekdayOf = (day: string): number => new Date(utcOf(day)).getUTCDay();
