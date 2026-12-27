@@ -1,5 +1,5 @@
 import { localDay, sameTodayPicks, type RecordSyncWrites } from '@flashcards/types';
-import { sortCards } from '@flashcards/shared';
+import { createStudyLogSender, sortCards } from '@flashcards/shared';
 import { uploadDataImage } from '../../services/storageService';
 import { cardDataImages, replaceCardImage } from '../../services/imageSync';
 import { StateCreator } from 'zustand';
@@ -23,12 +23,6 @@ export const createSyncSlice: StateCreator<FlashcardStoreState, [], [], SyncSlic
   // Today's list as last offered to the cloud; a different one still has to go.
   let offeredToday: string | undefined;
   const todayText = (uid: string | undefined) => `${uid}:${todayStorageText(uid)}`;
-  let studyCheckRequested = false;
-  // The session whose study log is on its way.
-  let studySender: { active: () => boolean } | undefined;
-  // The study log as last offered to the cloud, likewise.
-  let offeredStudy: string | undefined;
-  const studyText = (uid: string | undefined) => `${uid}:${studyLogText(uid)}`;
   let deleteRetry: ReturnType<typeof setTimeout> | undefined;
   let deleteRetryDelay = deleteRetryInterval;
   const online = () => isFirebaseConfigured && navigator.onLine && Boolean(get().user);
@@ -73,34 +67,15 @@ export const createSyncSlice: StateCreator<FlashcardStoreState, [], [], SyncSlic
     }
   };
 
-  /** Shares the study log. Like today's list, a failure is no sync error: the next answer or cloud read tries again. */
-  const syncStudyLog = async (uid: string, active: () => boolean) => {
-    studyCheckRequested = false;
-    offeredStudy = studyText(uid);
-    try {
-      const shared = await flashcardService.syncStudyLog?.(uid, loadStudyLog(uid)?.days ?? {});
-      if (!shared) return;
-      await withAccountLock(uid, 'data', () => {
-        if (!active()) return;
-        const { changed, agreed } = mergeIntoStoredStudyLog(uid, shared);
-        if (agreed) offeredStudy = studyText(uid);
-        if (changed) get().refreshStudyLog();
-      });
-    } catch (error) {
-      console.warn('Failed to share the study log', error);
-    }
-  };
-
-  /** Sends the study log until it is up to date. Runs beside the card sync, so a slow answer holds up nothing else. */
-  const sendStudyLog = async () => {
-    // Its loop picks up what changes meanwhile. A sender of an earlier session only waits for its last answer.
-    if (studySender?.active()) return;
-    const { uid, active } = sessionContext();
-    const sender = { active };
-    studySender = sender;
-    while (active() && online() && (studyCheckRequested || studyText(uid) !== offeredStudy)) await syncStudyLog(uid!, active);
-    if (studySender === sender) studySender = undefined;
-  };
+  const studyLogSender = createStudyLogSender({
+    canSend: online,
+    versionOf: studyLogText,
+    daysOf: uid => loadStudyLog(uid)?.days ?? {},
+    send: (uid, days) => flashcardService.syncStudyLog?.(uid, days),
+    merge: ({ uid, active }, shared) => withAccountLock(uid, 'data', () => {
+      if (active() && mergeIntoStoredStudyLog(uid, shared)) get().refreshStudyLog();
+    }),
+  });
 
   const run = (pull: boolean): Promise<void> => {
     pullRequested ||= pull;
@@ -216,7 +191,7 @@ export const createSyncSlice: StateCreator<FlashcardStoreState, [], [], SyncSlic
             pulling = true;
             const cloud = await flashcardService.fetchAllData(uid!);
             if (!active()) return;
-            studyCheckRequested = true;
+            studyLogSender.requestCheck({ uid: uid!, active });
             await transactAccount(uid, latest => {
               // If a late create appeared in this pull, send its deletion before publishing the data.
               if (deferredDeletes.size) {
@@ -246,7 +221,7 @@ export const createSyncSlice: StateCreator<FlashcardStoreState, [], [], SyncSlic
           else if (deferredDeletes.size) set({ isInitialSyncComplete: true, syncStatus: 'pending' });
           else if (didSync) set({ isInitialSyncComplete: true, syncStatus: 'synced', lastSyncedAt: Date.now() });
           else set({ isInitialSyncComplete: true });
-          void sendStudyLog();
+          void studyLogSender.send({ uid: uid!, active });
         }
       } catch (error) {
         if (active()) {

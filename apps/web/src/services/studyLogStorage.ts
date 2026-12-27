@@ -1,5 +1,5 @@
 import {
-  mergeStudyLog, recordStudyAnswer, sameStudyDays, studyLogFromStored,
+  mergeStudyLog, recordStudyAnswer, studyLogFromStored,
   type QuizAnswer, type StudyDays, type StudyLog,
 } from '@flashcards/types';
 
@@ -46,10 +46,9 @@ const newDevice = () => crypto.randomUUID();
 export const recordStoredAnswer = (uid: string | undefined, answer: QuizAnswer, now: number): boolean =>
   save(uid, recordStudyAnswer(loadStudyLog(uid), answer, now, newDevice));
 
-/** Merges the cloud's days into the stored log. `changed`: the stored log was another; `agreed`: it now equals the cloud's. */
-export function mergeIntoStoredStudyLog(uid: string, shared: StudyDays): { changed: boolean; agreed: boolean } {
+/** Merges the cloud's days into the stored log. Returns whether that changed the stored log. */
+export function mergeIntoStoredStudyLog(uid: string, shared: StudyDays): boolean {
   const kept = loadStudyLog(uid);
   const next = mergeStudyLog(kept, shared, newDevice);
-  const changed = next !== undefined && next !== kept && save(uid, next);
-  return { changed, agreed: sameStudyDays(next?.days ?? {}, shared) };
+  return next !== undefined && next !== kept && save(uid, next);
 }

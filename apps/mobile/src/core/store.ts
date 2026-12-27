@@ -1,4 +1,5 @@
-import { effectiveMemory, gradeOf, isTodayPicks, localDay, mergeStudyLog, mergeTodayPicks, recordStudyAnswer, recordTodayResult, reviewMemory, sameStudyDays, sameTodayPicks, studyLogFromStored, upgradeStoredCard, type QuizAnswer, type StudyLog, type SyncWriteResult, type TodayPicks } from '@flashcards/types';
+import { effectiveMemory, gradeOf, isTodayPicks, localDay, mergeStudyLog, mergeTodayPicks, recordStudyAnswer, recordTodayResult, reviewMemory, sameTodayPicks, studyLogFromStored, upgradeStoredCard, type QuizAnswer, type SyncWriteResult, type TodayPicks } from '@flashcards/types';
+import { createStudyLogSender } from '@flashcards/shared';
 import { accountKey, emptySnapshot, type Card, type CardInput, type Data, type SetInput, type Draft, type Folder,
   type ImageUpload, type Preferences, type Snapshot, type State, type Storage, type Transport, type UserProfile } from './types';
 import { mergeCardImage, mapSources } from './imageSync';
@@ -70,12 +71,6 @@ export class FlashcardStore {
   private pullRequested = false;
   /** Today's list as last offered to the cloud; a different one still has to go. */
   private offeredToday: TodayPicks | undefined;
-  /** The study log as last offered to the cloud, likewise. */
-  private offeredStudy: StudyLog | undefined;
-  /** Set by a cloud read: other devices may have added to the log. */
-  private studyCheckRequested = false;
-  /** The run whose study log is on its way. */
-  private studySender: SyncRun | undefined;
   private deleteRetry: ReturnType<typeof setTimeout> | undefined;
   private deleteRetryDelay = deleteRetryInterval;
   constructor(private storage: Storage, private transport: Transport, private uuid: () => string) {}
@@ -99,8 +94,6 @@ export class FlashcardStore {
     return this.serial(async () => {
       const session = this.state.session + 1;
       this.offeredToday = undefined;
-      this.offeredStudy = undefined;
-      this.studyCheckRequested = false;
       this.publish({ ...emptySnapshot(), user, session, ready: false, error: null, status: 'offline', lastSyncedAt: null });
       try {
         const raw = await this.storage.getItem(accountKey(user?.uid));
@@ -312,7 +305,7 @@ export class FlashcardStore {
       }
       if (run.active()) {
         this.publishSyncOutcome(run);
-        void this.sendStudyLog(run);
+        void this.studyLogSender.send(run);
       }
     } catch (error) {
       if (run.active()) {
@@ -336,36 +329,18 @@ export class FlashcardStore {
     if (sameTodayPicks(today, fromCloud)) this.offeredToday = today;
   }
 
-  /** Sends the study log until it is up to date. Runs beside the card sync, so a slow answer holds up nothing else. */
-  private async sendStudyLog(run: SyncRun) {
-    // Its loop picks up what changes meanwhile. A sender of an earlier session only waits for its last answer.
-    if (this.studySender?.active()) return;
-    this.studySender = run;
-    while (run.active() && this.canSync() && (this.studyCheckRequested || this.state.preferences.studyLog !== this.offeredStudy)) {
-      await this.syncStudyLog(run);
-    }
-    if (this.studySender === run) this.studySender = undefined;
-  }
-
-  /** Shares the study log. Like today's list, a failure is no sync error: the next answer or cloud read tries again. */
-  private async syncStudyLog({ uid, active }: SyncRun) {
-    const { studyLog } = this.state.preferences;
-    this.offeredStudy = studyLog;
-    this.studyCheckRequested = false;
-    try {
-      const shared = await this.transport.syncStudyLog?.(uid, studyLogFromStored(studyLog)?.days ?? {});
-      if (!shared || !active()) return;
-      await this.updatePreferences(latest => {
-        const log = studyLogFromStored(latest.studyLog);
-        const next = mergeStudyLog(log, shared, this.uuid);
-        return next === log ? {} : { studyLog: next };
-      });
-      const latest = this.state.preferences.studyLog;
-      if (active() && latest && sameStudyDays(studyLogFromStored(latest)?.days ?? {}, shared)) this.offeredStudy = latest;
-    } catch (error) {
-      console.warn('Failed to share the study log', error);
-    }
-  }
+  private studyLogSender = createStudyLogSender({
+    canSend: () => this.canSync(),
+    versionOf: () => this.state.preferences.studyLog,
+    daysOf: () => studyLogFromStored(this.state.preferences.studyLog)?.days ?? {},
+    send: (uid, days) => this.transport.syncStudyLog?.(uid, days),
+    // Drops the days by itself once the account changed.
+    merge: (_session, shared) => this.updatePreferences(latest => {
+      const log = studyLogFromStored(latest.studyLog);
+      const next = mergeStudyLog(log, shared, this.uuid);
+      return next === log ? {} : { studyLog: next };
+    }),
+  });
 
   private publishSyncOutcome({ hadConflict, deferredDeletes, didSync }: SyncRun) {
     if (!this.canSync()) this.publish({ status: 'offline' });
@@ -465,7 +440,7 @@ export class FlashcardStore {
     this.pullRequested = false;
     run.pulling = true;
     const cloud = await this.transport.pull(uid);
-    if (active()) this.studyCheckRequested = true;
+    if (active()) this.studyLogSender.requestCheck(run);
     await this.serial(async () => {
       if (!active()) return;
       // A deferred delete whose document turned up after all can be sent now.
