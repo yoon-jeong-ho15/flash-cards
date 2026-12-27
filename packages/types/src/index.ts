@@ -12,5 +12,6 @@ export * from './day.ts';
 export * from './today.ts';
 export * from './todayBlocks.ts';
 export * from './todayMerge.ts';
+export * from './studyLog.ts';
 export * from './shuffle.ts';
 export * from './study.ts';
