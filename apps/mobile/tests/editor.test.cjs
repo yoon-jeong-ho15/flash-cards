@@ -232,3 +232,18 @@ test('bundled editor ignores unknown and malformed commands without breaking sta
     assert.equal(messages.find(m => m.type === 'value' && m.id === 'check-1').html, '<p>안전한 내용</p>');
   } finally { close(); }
 });
+
+test('a set reports no change, and after an edit the last change is what a get returns', () => {
+  const editor = document();
+  try {
+    editor.window.nativeReceive({ type: 'init', editable: true, html: '<p>A</p>' });
+    editor.window.nativeReceive({ type: 'set', html: '<p>B</p>' });
+    const changes = () => editor.messages.filter(({ type }) => type === 'change');
+    assert.equal(changes().length, 0);
+    editor.window.nativeReceive({ type: 'image', url: 'data:image/png;base64,YWJj' });
+    editor.window.nativeReceive({ type: 'get', id: 'after' });
+    const { html } = editor.messages.find(({ id }) => id === 'after');
+    assert.match(html, /B/); assert.match(html, /<img/);
+    assert.equal(changes().at(-1).html, html);
+  } finally { editor.close(); }
+});

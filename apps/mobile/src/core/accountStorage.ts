@@ -1,7 +1,7 @@
 import { sameValue, upgradeStoredCard } from '@flashcards/types';
 import type { ImageFiles } from './imageFiles';
 import { convertSnapshot, parseSnapshot, unreadable } from './legacySnapshot';
-import { cardImageUrls, externalizeCard, localImageName } from './localImages';
+import { cardImageUrls, externalizeCard, localImageName, localImageRef } from './localImages';
 import { kinds } from './syncQueue';
 import { accountKey, emptySnapshot, type AccountStorage, type Card, type Data, type Draft, type Kind, type Operation, type Preferences, type Snapshot } from './types';
 
@@ -268,7 +268,13 @@ export function createAccountStorage({ open, images, legacy }: { open: () => Pro
       snapshot.cards.forEach(collect);
       Object.values(snapshot.cardConflicts ?? {}).forEach(collect);
 
-      const remaining = Object.fromEntries(Object.entries(imageNames).filter(([url]) => used.has(url)));
+      let stored: Set<string>;
+      try { stored = await images.names(uid); }
+      catch (error) { console.warn('Failed to list the pictures', error); return imageNames; }
+      // Without its file a picture is shown from the remote address. A card that names the lost file needs the pair:
+      // its upload takes the address from it.
+      const remaining = Object.fromEntries(Object.entries(imageNames)
+        .filter(([url, name]) => used.has(url) && (stored.has(name) || used.has(localImageRef(name)))));
       await db.transaction(() => writeImageNames(db, account, imageNames, remaining));
       const localNames = [...used].map(localImageName).filter(name => name !== null);
       // The addresses are gone already, so report them even if a file stays until the next cleaning.

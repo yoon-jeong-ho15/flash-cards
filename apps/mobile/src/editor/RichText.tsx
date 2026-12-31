@@ -15,6 +15,7 @@ import type { CardDrag } from '../ui/useSwipeMotion';
 const loadingError = '편집기를 불러오는 중입니다. 잠시 후 다시 시도해 주세요.';
 const responseError = '편집기 응답이 없습니다. 화면을 다시 열어 주세요.';
 const reportMissing = () => showDialog('알림', '사진 원본을 찾을 수 없어 뺐습니다');
+const newId = () => Math.random().toString(36);
 const newImages = () => createEditorImages(store.isLocalImage, store.loadImage);
 
 export interface RichTextHandle { getHTML(): Promise<string>; insertImage(url: string): void }
@@ -45,6 +46,8 @@ export const RichText = forwardRef<RichTextHandle, Props>(function RichText(prop
     content: 0, // counts the contents the props replaced
     delivery: 0, // counts the contents sent or being prepared
     preparing: null as Promise<void> | null, // the pictures of the latest content are being read
+    /** The `get` sent right after the latest `set`. Until its answer, a `change` may be from the content before. */
+    confirming: null as { id: string; change?: string } | null,
     inserting: new Set<Promise<void>>(), // picked pictures being read
     pictures: [] as string[], // read, and waiting for the page to have its content
     missingIn: null as string | null, // the content last reported to lack a picture
@@ -62,6 +65,7 @@ export const RichText = forwardRef<RichTextHandle, Props>(function RichText(prop
     page.opened = false;
     page.delivery++;
     page.preparing = null;
+    page.confirming = null;
     rejectRequests();
   };
   const sendPictures = () => {
@@ -77,8 +81,13 @@ export const RichText = forwardRef<RichTextHandle, Props>(function RichText(prop
     if (!editable) images.current = newImages();
     const finish = (prepared: PreparedHTML) => {
       page.preparing = null;
-      if (page.opened) send({ type: 'set', html: prepared.html });
-      else {
+      if (page.opened) {
+        send({ type: 'set', html: prepared.html });
+        if (editable) {
+          page.confirming = { id: newId() };
+          send({ type: 'get', id: page.confirming.id });
+        }
+      } else {
         page.opened = true;
         send({ type: 'init', html: prepared.html, editable, label, presentation: latest.current.presentation, ...currentAppearance.current });
         setReady(true);
@@ -112,11 +121,15 @@ export const RichText = forwardRef<RichTextHandle, Props>(function RichText(prop
     }
     if (page.loaded && (replaced || (renamed && !props.editable))) deliver();
   }, [props.html, props.editable, imageNames]);
+  const reportChange = (html: string) => {
+    lastHTML.current = images.current!.canonical(html);
+    latest.current.onChange?.(lastHTML.current);
+  };
   useLayoutEffect(() => () => { page.content++; close(); }, []);
   useEffect(() => { if (ready) send({ type: 'appearance', presentation: props.presentation, ...appearance }); }, [props.presentation, fontSize, dark, settings.uiScale, ready]);
   useImperativeHandle(ref, () => {
     const ask = () => new Promise<string>((resolve, reject) => {
-      const id = Math.random().toString(36);
+      const id = newId();
       const timer = setTimeout(() => { requests.current.delete(id); reject(new Error(responseError)); }, 3000);
       requests.current.set(id, {
         resolve: html => { clearTimeout(timer); resolve(html); },
@@ -161,7 +174,7 @@ export const RichText = forwardRef<RichTextHandle, Props>(function RichText(prop
       allowFileAccess={false} allowFileAccessFromFileURLs={false} allowUniversalAccessFromFileURLs={false}
       mixedContentMode="never" setSupportMultipleWindows={false}
       onShouldStartLoadWithRequest={request => request.url === 'about:blank' || request.url.startsWith('about:blank#')}
-      onError={() => { close(); setFailed(true); }}
+      onError={() => { close(); setReady(false); setFailed(true); }}
       onContentProcessDidTerminate={() => { close(); setReady(false); web.current?.reload(); }}
       onMessage={event => {
         try {
@@ -181,10 +194,17 @@ export const RichText = forwardRef<RichTextHandle, Props>(function RichText(prop
             case 'change':
               // Typed before the content on its way replaces it.
               if (!page.opened || page.preparing) break;
-              lastHTML.current = images.current!.canonical(data.html);
-              latest.current.onChange?.(lastHTML.current);
+              if (page.confirming) page.confirming.change = data.html;
+              else reportChange(data.html);
               break;
             case 'value':
+              if (data.id === page.confirming?.id) {
+                const { change } = page.confirming;
+                page.confirming = null;
+                // The page reports every edit, so one made after the `set` is exactly what it now holds.
+                if (change === data.html && !page.preparing) reportChange(change);
+                break;
+              }
               requests.current.get(data.id)?.resolve(data.html);
               requests.current.delete(data.id);
               break;

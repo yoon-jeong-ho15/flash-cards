@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type MutableRefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type MutableRefObject } from "react";
 import { randomUUID } from "expo-crypto";
 import type { CardInput } from "../core/types";
 import { orderedCards } from "../core/content";
@@ -57,6 +57,9 @@ export function useSetEditor({ setId, folderId, focusCardId, appendCard = false,
         ),
   );
   const [changingCard, setChangingCard] = useState(false);
+  // Set before the next render, unlike the state, and kept until the next card is on screen.
+  const changing = useRef(false);
+  useLayoutEffect(() => { changing.current = changingCard; });
   const busy = changingCard || draftBusy;
   const composer = useRef<ComposerHandle>(null);
   const changedElsewhere = Boolean(setId && fingerprint !== baseline);
@@ -72,10 +75,12 @@ export function useSetEditor({ setId, folderId, focusCardId, appendCard = false,
     if (!composer.current) throw new Error("편집기를 불러오는 중입니다.");
     return updateSelectedCard(await composer.current.flush());
   };
-  /** Flushes the editor, then changes the card list. False when the text could not be read. */
+  /** Flushes the editor, then changes the card list. False when the text could not be read or another change is under way. */
   const changeCards = async (
     action: (cards: CardInput[]) => { cards: CardInput[]; selected: number },
   ) => {
+    if (changing.current) return false;
+    changing.current = true;
     setChangingCard(true);
     try {
       const value = await flush();
@@ -84,6 +89,7 @@ export function useSetEditor({ setId, folderId, focusCardId, appendCard = false,
       setSelected(next.selected);
       return true;
     } catch (error) {
+      changing.current = false;
       showError(error);
       return false;
     } finally {

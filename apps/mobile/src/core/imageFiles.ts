@@ -18,6 +18,7 @@ export interface ImageFiles {
   uri(uid: string | undefined, name: string): string;
   owns(uri: string): boolean;
   readDataUrl(uid: string | undefined, name: string): Promise<string | null>; // null: no such file
+  names(uid: string | undefined): Promise<Set<string>>; // the files there are
   clean(uid: string | undefined, keep: ReadonlySet<string>): Promise<void>;
 }
 
@@ -88,6 +89,7 @@ export function createImageFiles(port: FilePort, sha256: (bytes: Uint8Array) => 
       const extension = name.slice(name.lastIndexOf('.') + 1);
       return `data:image/${extension === 'jpg' ? 'jpeg' : extension};base64,${await port.readBase64(path)}`;
     },
+    async names(uid) { return new Set((await port.list(folder(uid))).map(file => file.name)); },
     async clean(uid, keep) {
       const dir = folder(uid);
       const old = (await port.list(dir)).filter(file => !keep.has(file.name) && now() - file.modified > grace);

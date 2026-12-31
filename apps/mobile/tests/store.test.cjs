@@ -852,6 +852,18 @@ test('image addresses are told apart, and a missing file falls back to its remot
   assert.equal(await store.loadImage(remoteImage), remoteImage);
 });
 
+test('after a restart a picture whose file is gone is shown from its remote address, and nothing is queued for it', async () => {
+  const map = library(1, usedImage);
+  const first = harness({}, map); await first.store.switchUser(user('a'));
+  const before = first.durable('a');
+  await fs.rm(fileURLToPath(first.store.resolveImage(remoteImage)));
+  const { store, durable } = harness({}, map); await store.switchUser(user('a'));
+  assert.equal(store.resolveImage(remoteImage), remoteImage);
+  assert.equal(store.isLocalImage(remoteImage), false);
+  assert.equal(await store.loadImage(remoteImage), remoteImage);
+  assert.deepEqual(durable('a'), { ...before, imageNames: {} });
+});
+
 test('drafts that could not be moved are announced until dismissed', async () => {
   const map = library(1);
   for (const id of ['s1', 's2']) map.set(`${accountKey('a')}:draft:${id}`, '{broken');

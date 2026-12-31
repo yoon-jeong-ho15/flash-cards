@@ -40,8 +40,10 @@ async function fixture(t) {
   const alerts = [];
   const timers = new Map();
   const listeners = new Set();
+  const pressables = new Map();
   let nextTimer = 0;
   let nextCard;
+  let flushError = null;
   let nextUUID = 0;
   let orderSheet;
   let composer;
@@ -57,6 +59,7 @@ async function fixture(t) {
     React.useImperativeHandle(ref, () => ({
       async flush() {
         events.push('flush');
+        if (flushError) throw flushError;
         const value = nextCard ? { ...card, ...nextCard } : card;
         onChange(value);
         return value;
@@ -82,8 +85,10 @@ async function fixture(t) {
     react: React,
     'react-native': {
       View: passthrough, ScrollView: passthrough,
-      Pressable: ({ accessibilityLabel, disabled, onPress, children }) =>
-        React.createElement('button', { 'aria-label': accessibilityLabel, disabled, onClick: onPress }, children),
+      Pressable: ({ accessibilityLabel, disabled, onPress, children }) => {
+        pressables.set(accessibilityLabel, { onPress });
+        return React.createElement('button', { 'aria-label': accessibilityLabel, disabled, onClick: onPress }, children);
+      },
       AppState: { addEventListener: (_event, listener) => {
         listeners.add(listener);
         return { remove: () => listeners.delete(listener) };
@@ -153,6 +158,14 @@ async function fixture(t) {
       button.click();
       await tick();
     }),
+    /** Two taps on the same rendered button, the second before React shows it disabled. */
+    pressTwice: (label, wait) => act(async () => {
+      const { onPress } = pressables.get(label);
+      onPress();
+      await wait?.();
+      onPress();
+      await tick();
+    }),
     leave: (label) => act(async () => {
       guard.current();
       const action = alerts.at(-1)?.find((button) => button.text === label);
@@ -173,6 +186,7 @@ async function fixture(t) {
     }),
     changeCard: (term) => act(() => composer.onChange({ ...composer.card, ...item(term) })),
     editorCard: () => composer.card,
+    failFlush: (error) => { flushError = error; },
     flushWith: (term) => { nextCard = item(term); },
     appState: (status) => act(async () => {
       for (const listener of listeners) listener(status);
@@ -357,6 +371,35 @@ test('moving between cards keeps the edit still held by the editor', async (t) =
   assert.equal(h.current(), 'B');
   h.flushWith('B');
   assert.deepEqual(await h.savedTerms(), ['A edited', 'B', 'C']);
+});
+
+test('a second tap before the screen updates does not read the editor again', async (t) => {
+  const h = await threeCardEditor(t);
+  h.events.length = 0;
+  await h.pressTwice('카드 3, C');
+  assert.deepEqual(h.events, ['flush']);
+  assert.equal(h.current(), 'C');
+  await h.press('이전 카드');
+  assert.equal(h.current(), 'B');
+});
+
+test('nor does a tap after the text was read but before the next card is shown', async (t) => {
+  const h = await threeCardEditor(t);
+  h.events.length = 0;
+  await h.pressTwice('카드 3, C', tick);
+  assert.deepEqual(h.events, ['flush']);
+  assert.equal(h.current(), 'C');
+});
+
+test('cards can be changed again after the editor could not be read', async (t) => {
+  const h = await threeCardEditor(t);
+  h.failFlush(new Error('not ready'));
+  await h.press('카드 3, C');
+  assert.deepEqual(h.errors, ['not ready']);
+  assert.equal(h.current(), 'A');
+  h.failFlush(null);
+  await h.press('카드 3, C');
+  assert.equal(h.current(), 'C');
 });
 
 test('the next button adds a card after the last one', async (t) => {

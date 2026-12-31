@@ -299,6 +299,34 @@ test('cleaning keeps pictures of cards, conflicts and drafts and removes the res
   assert.deepEqual((await reopen().load('a')).snapshot, { ...snapshot, imageNames: names });
 });
 
+test('cleaning drops the address of a picture whose file is gone, and only that', async () => {
+  const { port, storage, reopen, snapshot } = await withImages();
+  await port.remove(`user-a/${nameOf('remote')}`);
+  const names = await storage.cleanImages('a', snapshot);
+  assert.deepEqual(names, { 'https://x/draft': nameOf('draft') });
+  assert.deepEqual((await reopen().load('a')).snapshot, { ...snapshot, imageNames: names });
+});
+
+test('an address stays while a card still names the lost file, as its upload needs the address', async () => {
+  const { port, storage, snapshot } = await withImages();
+  await port.remove(`user-a/${nameOf('remote')}`);
+  const cards = [...snapshot.cards, card('c8', { frontImageUrl: `local-image:${nameOf('remote')}` })];
+  const names = await storage.cleanImages('a', { ...snapshot, cards });
+  assert.equal(names['https://x/used'], nameOf('remote'));
+});
+
+test('cleaning drops nothing when the files cannot be listed', async t => {
+  const { port, storage, reopen, snapshot, files } = await withImages();
+  const warn = t.mock.method(console, 'warn', () => {});
+  const { list } = port;
+  port.list = async () => { throw new Error('busy'); };
+  assert.equal(await storage.cleanImages('a', snapshot), snapshot.imageNames);
+  port.list = list;
+  assert.equal((await files()).length, 5);
+  assert.deepEqual((await reopen().load('a')).snapshot, snapshot);
+  assert.match(String(warn.mock.calls[0].arguments[1]), /busy/);
+});
+
 test('cleaning is skipped while a draft cannot be read', async () => {
   for (const body of ['{broken', 'null', '{}']) {
     const { db, storage, reopen, snapshot, files } = await withImages();

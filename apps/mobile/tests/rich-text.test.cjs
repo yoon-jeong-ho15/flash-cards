@@ -52,7 +52,6 @@ function fixture(t, initial) {
       if (!reads.has(url)) reads.set(url, Promise.withResolvers());
       return reads.get(url).promise;
     },
-    displayHTML: html => html,
   };
   const WebView = React.forwardRef(function WebView(webProps, webRef) {
     web = webProps;
@@ -107,6 +106,7 @@ function fixture(t, initial) {
     setNames: imageNames => act(() => { state = { imageNames }; listeners.forEach(listener => listener()); }),
     read: (name, value = data(name)) => act(async () => { reads.get(ref(name)).resolve(value); await tick(); }),
     failRead: name => act(async () => { reads.get(ref(name)).reject(new Error('unreadable')); await tick(); }),
+    failLoad: () => act(() => web.onError()),
     crash: () => act(() => web.onContentProcessDidTerminate()),
     insert: name => act(async () => { handle.current.insertImage(ref(name)); await tick(); }),
     /** Starts getHTML and tells how it ended, if it did. */
@@ -164,7 +164,7 @@ test('pictures read too late do not replace newer content', async t => {
   h.set({ html: img(ref('b')) });
   await h.read('b');
   await h.read('a');
-  assert.deepEqual(h.content().slice(1), [['set', img(data('b'))]]);
+  assert.deepEqual(h.content().slice(1), [['set', img(data('b'))], ['get', undefined]]);
 });
 
 test('while new content is on its way, old edits are dropped and getHTML waits', async t => {
@@ -177,19 +177,74 @@ test('while new content is on its way, old edits are dropped and getHTML waits',
   assert.equal(h.sent.some(({ type }) => type === 'get'), false);
   assert.equal(h.timers.size, 0);
   await h.read('b');
-  assert.deepEqual(h.content().slice(1).map(([type]) => type), ['set', 'get']);
+  assert.deepEqual(h.content().slice(1).map(([type]) => type), ['set', 'get', 'get']);
   assert.deepEqual([...h.timers.values()].map(({ delay }) => delay), [3000]);
   await h.answer(`<p>B</p>${img(data('b'))}`);
   assert.deepEqual(result, { html: `<p>B</p>${img(ref('b'))}` });
   assert.equal(h.timers.size, 0);
 });
 
+for (const [kind, html] of [['without', '<p>B</p>'], ['with', `<p>B</p>${img(ref('b'))}`]]) {
+  test(`text of the old content is not reported after a set ${kind} pictures`, async t => {
+    const h = fixture(t, { html: '<p>A</p>' });
+    await h.ready();
+    h.set({ html });
+    if (kind === 'with') await h.read('b');
+    const shown = html.replace(ref('b'), data('b'));
+    assert.deepEqual(h.content().slice(1), [['set', shown], ['get', undefined]]);
+    // Posted by the page before it got the set.
+    await h.emit({ type: 'change', html: '<p>A edited</p>' });
+    await h.answer(shown);
+    assert.deepEqual(h.changes, []);
+    await h.emit({ type: 'change', html: shown.replace('B', 'B edited') });
+    assert.deepEqual(h.changes, [html.replace('B', 'B edited')]);
+  });
+}
+
+test('text typed between the set and its answer is reported with the answer', async t => {
+  const h = fixture(t, { html: '<p>A</p>' });
+  await h.ready();
+  h.set({ html: img(ref('b')) });
+  await h.read('b');
+  await h.emit({ type: 'change', html: '<p>A edited</p>' });
+  const typed = `${img(data('b'))}<p>typed</p>`;
+  await h.emit({ type: 'change', html: typed });
+  assert.deepEqual(h.changes, []);
+  await h.answer(typed);
+  assert.deepEqual(h.changes, [`${img(ref('b'))}<p>typed</p>`]);
+});
+
+test('only the answer to the latest set ends the wait', async t => {
+  const h = fixture(t, { html: '<p>A</p>' });
+  await h.ready();
+  h.set({ html: '<p>B</p>' });
+  const first = h.sent.at(-1).id;
+  h.set({ html: '<p>C</p>' });
+  await h.emit({ type: 'change', html: '<p>B edited</p>' });
+  await h.emit({ type: 'value', id: first, html: '<p>B edited</p>' });
+  assert.deepEqual(h.changes, []);
+  await h.answer('<p>C</p>');
+  await h.emit({ type: 'change', html: '<p>C edited</p>' });
+  assert.deepEqual(h.changes, ['<p>C edited</p>']);
+});
+
+test('a page opened again after a load failure shows that it is loading', async t => {
+  const h = fixture(t, { html: '<p>A</p>' });
+  await h.ready();
+  assert.equal(h.loading(), false);
+  h.failLoad();
+  h.set({ html: '<p>B</p>' });
+  assert.equal(h.mounts(), 2);
+  assert.equal(h.loading(), true);
+});
+
 test('an answer from content replaced meanwhile is asked for again', async t => {
   const h = fixture(t, { html: '<p>A</p>' });
   await h.ready();
   const result = await h.get();
+  const { id } = h.sent.at(-1);
   h.set({ html: '<p>B</p>' });
-  await h.answer('<p>A</p>');
+  await h.emit({ type: 'value', id, html: '<p>A</p>' });
   assert.deepEqual(result, {});
   await h.answer('<p>B</p>');
   assert.deepEqual(result, { html: '<p>B</p>' });
@@ -266,7 +321,7 @@ test('a picture is not inserted into content that replaced the one it was picked
   await h.insert('a');
   h.set({ html: '<p>B</p>' });
   await h.read('a');
-  assert.deepEqual(h.content().slice(1), [['set', '<p>B</p>']]);
+  assert.deepEqual(h.content().slice(1), [['set', '<p>B</p>'], ['get', undefined]]);
 });
 
 test('an inserted picture that cannot be read is reported', async t => {

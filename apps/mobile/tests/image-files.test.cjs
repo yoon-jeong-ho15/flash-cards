@@ -114,6 +114,15 @@ test('each account has its own folder that a file address reads literally', asyn
   assert.equal(images.uri('../b', name), `${port.root}/user-_002e_002e_002fb/${name}`);
 });
 
+test('names lists the files of one account', async () => {
+  const { port, images } = setup();
+  await images.saveDataUrl('a', abc);
+  assert.deepEqual([...await images.names('a')], [name]);
+  assert.deepEqual([...await images.names('b')], []);
+  const failing = createImageFiles({ ...port, list: async () => { throw new Error('busy'); } }, sha256);
+  await assert.rejects(failing.names('a'), /busy/);
+});
+
 test('clean removes only unkept files older than a day, in one account', async () => {
   const now = Date.now();
   const { port, images } = setup(() => now);

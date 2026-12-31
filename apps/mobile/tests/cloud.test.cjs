@@ -212,6 +212,25 @@ test('a card whose picture file is gone stops the sync and stays queued', async 
   assert.equal(Object.keys(h.durable('a').outbox).length, 2);
 });
 
+test('an uploaded picture whose file is gone keeps its address when the card is edited after a restart', async () => {
+  const { harness, item, user } = require('./helpers.cjs');
+  const { cloud, context } = await fixture();
+  const h = harness({ push: cloud.push }); await h.store.switchUser(user('a'));
+  h.cloud.pull = async () => { const { folders, sets, cards } = h.store.getState(); return { folders, sets, cards }; };
+  await h.store.saveSet(undefined, { title: '세트' }, [{ ...item(), frontImageUrl: 'data:image/jpeg;base64,YWJj' }]);
+  h.cloud.available = true; await h.store.sync(false);
+  const { id, frontImageUrl } = h.store.getState().cards[0]; assert.match(frontImageUrl, /^https:/);
+  await rm(fileURLToPath(h.store.resolveImage(frontImageUrl)));
+  const restarted = harness({ push: cloud.push }, h.map); await restarted.store.switchUser(user('a'));
+  restarted.cloud.pull = async () => { const { folders, sets, cards } = restarted.store.getState(); return { folders, sets, cards }; };
+  assert.equal(restarted.store.resolveImage(frontImageUrl), frontImageUrl);
+  await restarted.store.updateCard(id, { termRichText: '<p>edited</p>', frontImageUrl });
+  restarted.cloud.available = true; await restarted.store.sync(false);
+  assert.equal(context.uploads.length, 1);
+  assert.equal(context.batches.at(-1).find(({ data }) => data.termRichText)?.data.frontImageUrl, frontImageUrl);
+  assert.deepEqual([restarted.store.getState().cards[0].frontImageUrl, restarted.store.getState().imageNames], [frontImageUrl, {}]);
+});
+
 test('permission/connection errors do not trigger another file upload', async () => {
   const { cloud, context } = await fixture();
   const snapshot = { cards: [{ id: 'c', termRichText: '', definitionRichText: '', frontImageUrl: 'data:image/png;base64,YWJj' }], outbox: { c: { kind: 'cards', id: 'c', revision: 1 } } };
