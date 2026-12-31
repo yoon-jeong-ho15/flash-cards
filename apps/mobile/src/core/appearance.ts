@@ -1,5 +1,8 @@
-import type { Storage } from './types';
-
+export interface KeyValueStorage {
+  getItem(key: string): Promise<string | null>;
+  setItem(key: string, value: string): Promise<void>;
+  removeItem(key: string): Promise<void>;
+}
 export interface AppearanceSettings {
   theme: 'system' | 'light' | 'dark';
   uiScale: number;
@@ -24,7 +27,7 @@ export class AppearanceStore {
   private listeners = new Set<() => void>();
   private queue: Promise<unknown> = Promise.resolve();
   private loading?: Promise<void>;
-  constructor(private storage: Storage) {}
+  constructor(private storage: KeyValueStorage) {}
   getState = () => this.state;
   subscribe = (listener: () => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; };
   private publish(value: AppearanceSettings) { this.state = { ...value, ready: true }; this.listeners.forEach(fn => fn()); }

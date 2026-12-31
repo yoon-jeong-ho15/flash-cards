@@ -5,7 +5,7 @@ const esbuild = require('esbuild');
 const { JSDOM } = require('jsdom');
 const React = require('react');
 const { act } = React;
-const { harness, deferred, item, tick, user, accountKey } = require('./helpers.cjs');
+const { harness, deferred, item, tick, user } = require('./helpers.cjs');
 
 const source = esbuild.buildSync({
   entryPoints: [path.resolve(__dirname, '../src/ui/SetEditor.tsx')],
@@ -29,7 +29,7 @@ async function fixture(t) {
   const { createRoot } = require('react-dom/client');
   let root;
 
-  const { store, storage, map } = harness();
+  const { store, storage, durable } = harness();
   const uid = 'author';
   await store.switchUser(user(uid));
   const setId = await store.saveSet(undefined, { title: 'Original' }, [item()]);
@@ -120,19 +120,22 @@ async function fixture(t) {
     (id) => timers.delete(id),
   );
 
-  const setItem = storage.setItem;
-  const removeItem = storage.removeItem;
-  storage.setItem = async (storageKey, value) => {
-    events.push(storageKey === key ? 'write draft' : 'write set');
-    await setItem(storageKey, value);
+  const { save, writeDraft, removeDraft } = storage;
+  storage.save = async (...args) => {
+    events.push('write set');
+    await save(...args);
   };
-  storage.removeItem = async (storageKey) => {
+  storage.writeDraft = async (...args) => {
+    events.push('write draft');
+    await writeDraft(...args);
+  };
+  storage.removeDraft = async (...args) => {
     events.push('remove draft');
-    await removeItem(storageKey);
+    await removeDraft(...args);
   };
 
   return {
-    store, storage, map, key, setId, accountKey: accountKey(uid), events, errors, timers, listeners,
+    store, storage, durable: () => durable(uid), key, setId, events, errors, timers, listeners,
     mount: () => act(async () => {
       root = createRoot(dom.window.document.getElementById('app'));
       root.render(React.createElement(module.exports.SetEditor, {
@@ -191,11 +194,11 @@ async function seedDraft(h) {
 test('restore waits for a decision, then saves the latest edit on debounce, background and unmount', async (t) => {
   const h = await fixture(t);
   await seedDraft(h);
-  const originalDraft = h.map.get(h.key);
+  const originalDraft = await h.storage.readDraft(h.key);
   await h.mount();
   assert.equal(h.timers.size, 0);
   await h.appState('background');
-  assert.equal(h.map.get(h.key), originalDraft);
+  assert.deepEqual(await h.storage.readDraft(h.key), originalDraft);
 
   await h.press('임시 저장본 복원');
   assert.equal(h.editorCard().termRichText, '<p>restored body</p>');
@@ -244,10 +247,10 @@ test('discard and leave deletes after an in-flight draft write and blocks later 
   const [timer] = h.timers.values();
   const [background] = h.listeners;
   const pendingWrite = deferred();
-  const setItem = h.storage.setItem;
-  h.storage.setItem = async (...args) => {
+  const { writeDraft } = h.storage;
+  h.storage.writeDraft = async (...args) => {
     await pendingWrite.promise;
-    await setItem(...args);
+    await writeDraft(...args);
   };
 
   await h.appState('background');
@@ -283,10 +286,10 @@ test('successful final save flushes first and removes drafts queued during the s
   await h.press('임시 저장본 복원');
   h.flushWith('final body');
   const pendingSave = deferred();
-  const setItem = h.storage.setItem;
-  h.storage.setItem = async (key, value) => {
-    if (key === h.accountKey) await pendingSave.promise;
-    await setItem(key, value);
+  const { save } = h.storage;
+  h.storage.save = async (...args) => {
+    await pendingSave.promise;
+    await save(...args);
   };
 
   await h.press('세트 저장');
@@ -298,7 +301,7 @@ test('successful final save flushes first and removes drafts queued during the s
   await act(async () => { timer.callback(); await tick(); });
   h.stop();
   await tick();
-  const saved = JSON.parse(h.map.get(h.accountKey));
+  const saved = h.durable();
   assert.equal(saved.cards[0].termRichText, '<p>final body</p>');
   assert.equal(await h.store.readDraft(h.key), null);
   assert.deepEqual(h.events, ['flush', 'write set', 'write draft', 'remove draft', 'saved']);
@@ -308,11 +311,7 @@ test('failed final save persists the flushed edits for recovery before closing t
   const h = await fixture(t);
   await h.mount();
   h.flushWith('keep after failure');
-  const setItem = h.storage.setItem;
-  h.storage.setItem = async (key, value) => {
-    if (key === h.accountKey) throw new Error('set write failed');
-    await setItem(key, value);
-  };
+  h.storage.save = async () => { throw new Error('set write failed'); };
 
   await h.press('세트 저장');
   assert.deepEqual(h.errors, ['set write failed']);

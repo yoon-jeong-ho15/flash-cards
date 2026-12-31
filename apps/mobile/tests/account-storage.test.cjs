@@ -320,9 +320,13 @@ test('cleaning rejects when the drafts cannot be queried', async () => {
 test('the returned addresses match the database even if a file cannot be removed', async () => {
   const { port, storage, reopen, snapshot } = await withImages();
   port.remove = async () => { throw new Error('busy'); };
-  const names = await storage.cleanImages('a', snapshot);
+  const { warn } = console;
+  const warnings = [];
+  console.warn = (...args) => warnings.push(args);
+  const names = await storage.cleanImages('a', snapshot).finally(() => { console.warn = warn; });
   assert.deepEqual((await reopen().load('a')).snapshot.imageNames, names);
   assert.equal(names['https://x/unused'], undefined);
+  assert.equal(warnings.length, 1); assert.match(String(warnings[0][1]), /busy/);
 });
 
 test('reuseItems keeps the old object when only field order or undefined fields differ', () => {

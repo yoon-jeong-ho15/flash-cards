@@ -5,7 +5,7 @@ const { load, nodeFiles, nodeDatabase, accountKey } = require('./helpers.cjs');
 
 const { createAccountStorage } = load('core/accountStorage.ts');
 const { createImageFiles } = load('core/imageFiles.ts');
-const { readLargeValue } = load('core/legacyRecovery.ts');
+const { readLargeValue, withRecovery } = load('core/legacyRecovery.ts');
 
 const unreadable = '기기에 저장된 데이터를 읽을 수 없습니다. 저장소를 확인한 뒤 다시 시도해 주세요.';
 const sha256 = async bytes => createHash('sha256').update(bytes).digest('hex');
@@ -305,4 +305,22 @@ test('a moved account can be saved and read like any other', async () => {
   const next = { ...snapshot, cards: snapshot.cards.slice(1), revision: 8 };
   await storage.save('a', snapshot, next);
   assert.deepEqual(plain((await reopen().load('a')).snapshot), plain(next));
+});
+
+test('only a value that cannot be read is recovered', async () => {
+  const recovered = [];
+  const broken = new Error('Row too big');
+  const storage = { getAllKeys: async () => ['big', 'small'], getItem: async key => { if (key === 'big') throw broken; return key === 'small' ? 'value' : null; } };
+  const legacy = withRecovery(storage, async key => { recovered.push(key); return 'big value'; });
+  assert.deepEqual(await legacy.getAllKeys(), ['big', 'small']);
+  assert.deepEqual([await legacy.getItem('small'), await legacy.getItem('none'), await legacy.getItem('big')], ['value', null, 'big value']);
+  assert.deepEqual(recovered, ['big']);
+});
+
+test('the first error is reported when recovery is unavailable, fails or finds nothing', async () => {
+  const broken = new Error('Row too big');
+  const storage = { getAllKeys: async () => [], getItem: async () => { throw broken; } };
+  for (const recover of [undefined, async () => { throw new Error('no copy'); }, async () => null]) {
+    await assert.rejects(withRecovery(storage, recover).getItem('big'), error => error === broken);
+  }
 });

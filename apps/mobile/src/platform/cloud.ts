@@ -3,6 +3,7 @@ import { bounded, cardDataImages, createCloudSync, replaceCardImage, type CloudW
 import { collection, deleteDoc, deleteField, doc, documentId, getDocsFromServer, query, runTransaction, updateDoc, where, writeBatch } from 'firebase/firestore';
 import { auth, configured, db, storage } from './firebase';
 import { getDownloadURL, ref, uploadBytesResumable, type UploadTaskSnapshot } from 'firebase/storage';
+import { localImageName, localImageRef } from '../core/localImages';
 import type { Card, ImageUpload, Operation, Snapshot, Transport } from '../core/types';
 
 const sync = createCloudSync({
@@ -12,6 +13,9 @@ const sync = createCloudSync({
   randomUUID,
 });
 
+export const sha256 = async (bytes: Uint8Array) =>
+  Array.from(new Uint8Array(await digest(CryptoDigestAlgorithm.SHA256, bytes as Uint8Array<ArrayBuffer>)), n => n.toString(16).padStart(2, '0')).join('');
+
 export async function uploadImage(dataUrl: string, uid: string, active: () => boolean): Promise<string> {
   if (!storage || !active() || auth?.currentUser?.uid !== uid) throw new Error('로그인 상태를 확인해 주세요.');
   const format = dataUrl.match(/^data:(image\/(png|jpe?g|gif|webp));base64,([a-z0-9+/=\s]+)$/i);
@@ -19,7 +23,7 @@ export async function uploadImage(dataUrl: string, uid: string, active: () => bo
   const [, contentType, extension, encoded] = format;
   const bytes = Uint8Array.from(atob(encoded.replace(/\s/g, '')), char => char.charCodeAt(0));
   if (!bytes.length || bytes.length > 5 * 1024 * 1024) throw new Error('5MB 이하의 이미지를 선택해 주세요.');
-  const hash = Array.from(new Uint8Array(await digest(CryptoDigestAlgorithm.SHA256, bytes)), n => n.toString(16).padStart(2, '0')).join('');
+  const hash = await sha256(bytes);
   const check = () => { if (!active() || auth?.currentUser?.uid !== uid) throw new Error('계정이 변경되었습니다.'); };
   check();
   const path = `cards/${uid}/sha256_${hash}.${extension.toLowerCase().replace('jpeg', 'jpg')}`;
@@ -39,10 +43,20 @@ export async function uploadImage(dataUrl: string, uid: string, active: () => bo
     return url;
   } catch (error) { task.cancel(); throw error; }
 }
-async function uploadEmbeddedImages(card: Card, uid: string, active: () => boolean, cache: Map<string, string>, onImage?: (image: ImageUpload) => Promise<void>): Promise<Card> {
+type ReadImage = Parameters<Transport['push']>[5];
+/** The picture as a data: URL, whether the card holds it or names a file. */
+async function originalData(original: string, readImage: ReadImage): Promise<string> {
+  if (/^data:/i.test(original)) return original;
+  const name = localImageName(original);
+  const data = name && await readImage?.(name);
+  if (!data) throw new Error('카드의 사진 원본을 찾을 수 없습니다');
+  return data;
+}
+async function uploadEmbeddedImages(card: Card, uid: string, active: () => boolean, cache: Map<string, string>,
+  onImage?: (image: ImageUpload) => Promise<void>, readImage?: ReadImage): Promise<Card> {
   let output = card;
   for (const original of cardDataImages(card)) {
-    if (!cache.has(original)) cache.set(original, await uploadImage(original, uid, active));
+    if (!cache.has(original)) cache.set(original, await uploadImage(await originalData(original, readImage), uid, active));
     const url = cache.get(original)!;
     // Persist each upload before a batch commit; partial failures retain reusable results.
     await onImage?.({ cardId: card.id, original, url });
@@ -68,11 +82,11 @@ export const cloud: Transport = {
   waitForWrites: sync.waitForWrites,
   syncToday: sync.syncToday,
   syncStudyLog: sync.syncStudyLog,
-  async push(uid, snapshot, active, onImage, record) {
+  async push(uid, snapshot, active, onImage, record, readImage) {
     if (!db) throw new Error('Firebase 설정을 확인해 주세요.');
-    const cache = new Map<string, string>(Object.entries(snapshot.imageCache || {}).map(([url, data]) => [data, url]));
+    const cache = new Map<string, string>(Object.entries(snapshot.imageNames ?? {}).map(([url, name]) => [localImageRef(name), url]));
     return sync.commit(uid, Object.values(snapshot.outbox).map(operation => queuedWrite(snapshot, operation)), {
-      active, record, prepareCard: card => uploadEmbeddedImages(card, uid, active, cache, onImage),
+      active, record, prepareCard: card => uploadEmbeddedImages(card, uid, active, cache, onImage, readImage),
     });
   },
   async pull(uid) {

@@ -3,7 +3,7 @@ import type { ImageFiles } from './imageFiles';
 import { convertSnapshot, parseSnapshot, unreadable } from './legacySnapshot';
 import { cardImageUrls, externalizeCard, localImageName } from './localImages';
 import { kinds } from './syncQueue';
-import { accountKey, type AccountStorage, type Card, type Data, type Draft, type Kind, type Operation, type Preferences, type Snapshot } from './types';
+import { accountKey, emptySnapshot, type AccountStorage, type Card, type Data, type Draft, type Kind, type Operation, type Preferences, type Snapshot } from './types';
 
 type Params = Array<string | number>;
 export interface Database {
@@ -180,7 +180,6 @@ const keyed = (snapshot: Snapshot) => ({
   ...Object.fromEntries(kinds.map(kind => [kind, Object.fromEntries(byId<Data[Kind][number]>(snapshot[kind]))])),
 });
 
-const newSnapshot = (): Snapshot => ({ folders: [], sets: [], cards: [], imageNames: {}, cardConflicts: {}, revision: 0, outbox: {}, preferences: {} });
 /**
  * Copies the account from the old storage, which stays as it is. The account's row is written with everything else,
  * so after a failure the next load starts over; files already saved keep their names and are used again.
@@ -188,13 +187,13 @@ const newSnapshot = (): Snapshot => ({ folders: [], sets: [], cards: [], imageNa
 async function moveAccount(db: Database, legacy: LegacySource, images: ImageFiles, uid?: string) {
   const save: SaveImage = dataUrl => images.saveDataUrl(uid, dataUrl);
   const raw = await legacy.getItem(accountKey(uid));
-  const snapshot = raw === null ? newSnapshot() : await convertSnapshot(reading(() => parseSnapshot(raw)), save);
+  const snapshot = raw === null ? emptySnapshot() : await convertSnapshot(reading(() => parseSnapshot(raw)), save);
   // A draft may be there before anything else was saved.
   const { drafts, skipped } = await readOldDrafts(legacy, uid, save);
 
   const account = accountOf(uid);
   return db.transaction(async () => {
-    const empty = newSnapshot();
+    const empty = emptySnapshot();
     for (const kind of kinds) await writeItems(db, account, kind, empty[kind], snapshot[kind]);
     await writeRecord(db, account, 'outbox', empty.outbox, snapshot.outbox, JSON.stringify);
     await writeRecord(db, account, 'card_conflicts', empty.cardConflicts, snapshot.cardConflicts, JSON.stringify);
@@ -273,7 +272,7 @@ export function createAccountStorage({ open, images, legacy }: { open: () => Pro
       await db.transaction(() => writeImageNames(db, account, imageNames, remaining));
       const localNames = [...used].map(localImageName).filter(name => name !== null);
       // The addresses are gone already, so report them even if a file stays until the next cleaning.
-      await images.clean(uid, new Set([...localNames, ...Object.values(remaining)])).catch(() => {});
+      await images.clean(uid, new Set([...localNames, ...Object.values(remaining)])).catch(error => console.warn('Failed to delete unused pictures', error));
       return remaining;
     }),
     readDraft: key => serial(async db => {

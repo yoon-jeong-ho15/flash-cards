@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { load, harness, accountKey, item } = require('./helpers.cjs');
+const { load, harness, item } = require('./helpers.cjs');
 const { collectionColumns } = load('core/collectionLayout.ts');
 
 test('grid fits phones and tablets, list remains one column, and large text stays readable', () => {
@@ -22,7 +22,7 @@ test('collection layout survives reopening without changing sort preferences or 
     h.store.setPreferences({ collectionLayout: 'list' }),
     h.store.setPreferences({ folderSetSort: 'name-desc' }),
   ]);
-  const saved = JSON.parse(h.map.get(accountKey()));
+  const saved = h.durable();
   assert.equal(saved.preferences.collectionLayout, 'list');
   const reopened = harness({}, h.map);
   await reopened.store.switchUser(null);

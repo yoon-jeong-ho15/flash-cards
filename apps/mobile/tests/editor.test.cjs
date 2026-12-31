@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { JSDOM } = require('jsdom');
 const { harness, load, user, accountKey, emptySnapshot } = require('./helpers.cjs');
+const { createEditorImages } = load('editor/editorImages.ts');
 const generated = fs.readFileSync(path.join(__dirname, '../src/editor/document.generated.ts'), 'utf8');
 const html = JSON.parse(generated.slice(generated.indexOf(' = ') + 3).trim().replace(/;$/, ''));
 function document() {
@@ -56,6 +57,9 @@ test('an editor-serialized image URL round-trips through offline reopen and save
   const account = user('a');
   const map = new Map([[accountKey(account.uid), JSON.stringify({
     ...emptySnapshot(), imageCache: { [remote]: original },
+    // Opening an account drops the pictures no card uses.
+    sets: [{ id: 'other', title: '다른 세트', createdAt: 1, updatedAt: 1 }],
+    cards: [{ id: 'other', setId: 'other', order: 0, termRichText: serialized, definitionRichText: '' }],
   })]]);
   const openOffline = async () => {
     const { store } = harness({}, map);
@@ -69,16 +73,17 @@ test('an editor-serialized image URL round-trips through offline reopen and save
   for (let pass = 0; pass < 2; pass++) {
     const store = await openOffline();
     const card = store.getState().cards[0];
+    const images = createEditorImages(store.isLocalImage, store.loadImage);
     const editor = document();
     try {
-      editor.window.nativeReceive({ type: 'init', editable: true, html: store.displayHTML(card.termRichText) });
+      editor.window.nativeReceive({ type: 'init', editable: true, html: (await images.prepare(card.termRichText)).html });
       assert.equal(editor.window.document.querySelector('#content img').getAttribute('src'), original);
       editor.window.nativeReceive({ type: 'get', id: 'offline-save' });
       const localHtml = editor.messages.find(message => message.id === 'offline-save').html;
-      const remoteHtml = store.canonicalHTML(localHtml);
+      const remoteHtml = images.canonical(localHtml);
       assert.ok(remoteHtml.includes(`src="${escaped}"`));
       assert.doesNotMatch(remoteHtml, /&amp;amp;/);
-      assert.equal(store.canonicalHTML(remoteHtml), remoteHtml);
+      assert.equal(images.canonical(remoteHtml), remoteHtml);
       const template = editor.window.document.createElement('template');
       template.innerHTML = remoteHtml;
       assert.equal(template.content.querySelector('img').getAttribute('src'), remote);

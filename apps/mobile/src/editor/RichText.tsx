@@ -13,7 +13,7 @@ import type { CardDrag } from '../ui/useSwipeMotion';
 export interface RichTextHandle { getHTML(): Promise<string>; insertImage(url: string): void }
 interface Props { html: string; side?: 'front' | 'back'; editable?: boolean; label?: string; presentation?: EditorPresentation; onChange?: (html: string) => void; onImage?: (url: string) => void; onFlip?: () => void; onCardDrag?: (event: CardDrag) => void; onPickImage?: () => void }
 export const RichText = forwardRef<RichTextHandle, Props>(function RichText(props, ref) {
-  const { imageCache } = useStore();
+  const { imageNames } = useStore();
   const settings = useAppearance();
   const { dark, colors } = useUI();
   const fontSize = props.side === 'front' || props.presentation === 'study-front' ? settings.questionSize
@@ -30,11 +30,11 @@ export const RichText = forwardRef<RichTextHandle, Props>(function RichText(prop
   const [failed, setFailed] = useState(false);
   const requests = useRef(new Map<string, (html: string) => void>());
   const lastHTML = useRef(props.html);
-  const lastImageCache = useRef(imageCache);
+  const lastImageNames = useRef(imageNames);
   const send = (value: EditorCommand) => web.current?.injectJavaScript(`window.nativeReceive(${JSON.stringify(value)});true;`);
   useEffect(() => {
-    if (ready && (props.html !== lastHTML.current || (!props.editable && imageCache !== lastImageCache.current))) { lastImageCache.current = imageCache; lastHTML.current = props.html; send({ type: 'set', html: store.displayHTML(props.html) }); }
-  }, [props.html, props.editable, ready, imageCache]);
+    if (ready && (props.html !== lastHTML.current || (!props.editable && imageNames !== lastImageNames.current))) { lastImageNames.current = imageNames; lastHTML.current = props.html; send({ type: 'set', html: store.displayHTML(props.html) }); }
+  }, [props.html, props.editable, ready, imageNames]);
   useEffect(() => { if (ready) send({ type: 'appearance', presentation: props.presentation, ...appearance }); }, [props.presentation, fontSize, dark, settings.uiScale, ready]);
   useImperativeHandle(ref, () => ({
     getHTML: () => new Promise((resolve, reject) => {
@@ -76,11 +76,11 @@ export const RichText = forwardRef<RichTextHandle, Props>(function RichText(prop
               if (!props.editable) setHeight(Math.max(60, Math.min(20000, data.value)));
               break;
             case 'change':
-              lastHTML.current = store.canonicalHTML(data.html);
+              lastHTML.current = data.html;
               latest.current.onChange?.(lastHTML.current);
               break;
             case 'value':
-              requests.current.get(data.id)?.(store.canonicalHTML(data.html));
+              requests.current.get(data.id)?.(data.html);
               requests.current.delete(data.id);
               break;
             case 'image':

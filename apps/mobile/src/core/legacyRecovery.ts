@@ -1,4 +1,4 @@
-import type { Database } from './accountStorage';
+import type { Database, LegacySource } from './accountStorage';
 import { unreadable } from './legacySnapshot';
 
 const parts = `
@@ -25,3 +25,17 @@ export async function readLargeValue(db: Pick<Database, 'all'>, key: string, chu
   if (length !== rows[0].length) throw new Error(unreadable);
   return value;
 }
+
+/** `storage`, with `recover` for a value it has but fails to return. Without a recovered value the first error stands. */
+export const withRecovery = (storage: LegacySource, recover?: (key: string) => Promise<string | null>): LegacySource => ({
+  getAllKeys: () => storage.getAllKeys(),
+  async getItem(key) {
+    try { return await storage.getItem(key); }
+    catch (error) {
+      const value = await recover?.(key).catch(() => null);
+      // Null would start the account empty, but a missing key is no error in the first place.
+      if (value == null) throw error;
+      return value;
+    }
+  },
+});

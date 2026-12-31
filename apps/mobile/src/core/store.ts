@@ -1,20 +1,24 @@
 import { effectiveMemory, gradeOf, isTodayPicks, localDay, mergeStudyLog, mergeTodayPicks, recordStudyAnswer, recordTodayResult, reviewMemory, sameTodayPicks, studyLogFromStored, type QuizAnswer, type SyncWriteResult, type TodayPicks } from '@flashcards/types';
-import { createStudyLogSender } from '@flashcards/shared';
-import { accountKey, emptySnapshot, type Card, type CardInput, type Data, type SetInput, type Draft, type Folder,
-  type ImageUpload, type Preferences, type Snapshot, type State, type Storage, type Transport, type UserProfile } from './types';
+import { createStudyLogSender, LOCAL_IMAGE_PREFIX } from '@flashcards/shared';
+import { accountKey, emptySnapshot, type AccountStorage, type Card, type CardInput, type Data, type SetInput, type Draft, type Folder,
+  type ImageUpload, type Preferences, type Snapshot, type State, type Transport, type UserProfile } from './types';
 import { mergeCardImage, mapSources } from './imageSync';
 import { hasContent } from './content';
-import { parseSnapshot } from './legacySnapshot';
+import type { ImageFiles } from './imageFiles';
+import { externalizeCard, hasDataImages, localImageName } from './localImages';
+import { reuseItems } from './reuseItems';
 import { applyWriteResults, enqueueChanges, isProgressField, kinds, markCreationsAttempted, omitDeferredDeletes } from './syncQueue';
 
 const conflictMessage = '다른 탭 또는 기기에서 저장한 카드가 반영되었습니다. 충돌한 편집은 이 기기에 보관했습니다.';
+const deviceError = '기기 저장에 실패했습니다. 저장 공간을 확인해 주세요.';
+const accountChanged = '계정이 변경되었습니다. 다시 시도해 주세요.';
 const deleteRetryInterval = 5_000;
 const maxDeleteRetryInterval = 300_000;
 const message = (error: unknown) => error instanceof Error ? error.message : '저장 중 오류가 발생했습니다.';
 /** The stored list, unless it was saved by a version that kept it in another shape. */
 const todayOf = ({ today }: Preferences): TodayPicks | undefined => (isTodayPicks(today) ? today : undefined);
 const snapshotOf = (s: State): Snapshot => ({ folders: s.folders, sets: s.sets, cards: s.cards,
-  imageCache: s.imageCache, cardConflicts: s.cardConflicts, outbox: s.outbox, revision: s.revision, preferences: s.preferences });
+  imageNames: s.imageNames, cardConflicts: s.cardConflicts, outbox: s.outbox, revision: s.revision, preferences: s.preferences });
 
 /** One pass of `sync`, for the account it started with. */
 interface SyncRun {
@@ -31,7 +35,7 @@ interface SyncRun {
 /** Serialized durable mutations. No UI or network write is acknowledged before local persistence. */
 export class FlashcardStore {
   private state: State = { ...emptySnapshot(), user: null, ready: false, online: true,
-    status: 'offline', error: null, lastSyncedAt: null, session: 0 };
+    status: 'offline', error: null, notice: null, lastSyncedAt: null, session: 0 };
   private listeners = new Set<() => void>();
   private queue: Promise<unknown> = Promise.resolve();
   private running: Promise<void> | null = null;
@@ -40,14 +44,35 @@ export class FlashcardStore {
   private offeredToday: TodayPicks | undefined;
   private deleteRetry: ReturnType<typeof setTimeout> | undefined;
   private deleteRetryDelay = deleteRetryInterval;
-  constructor(private storage: Storage, private transport: Transport, private uuid: () => string) {}
+  constructor(private storage: AccountStorage, private images: ImageFiles, private transport: Transport, private uuid: () => string) {}
   getState = () => this.state;
-  resolveImage = (url: string) => this.state.imageCache?.[url] || url;
-  displayHTML = (html: string) => mapSources(html, this.resolveImage);
-  canonicalHTML = (html: string) => {
-    const urls = new Map(Object.entries(this.state.imageCache || {}).map(([url, data]) => [data, url]));
-    return mapSources(html, value => urls.get(value) || value);
+  /** The name of this device's file for a picture address, if it should have one. */
+  private imageName(url: string): string | null {
+    const names = this.state.imageNames ?? {};
+    return localImageName(url) ?? (Object.hasOwn(names, url) ? names[url] : null);
+  }
+  /** An address native views can show. */
+  resolveImage = (url: string): string => {
+    const name = this.imageName(url);
+    return name ? this.images.uri(this.state.user?.uid, name) : url;
   };
+  isLocalImage = (url: string): boolean => this.imageName(url) !== null;
+  isImage = (url: string): boolean => /^(https:\/\/|data:image\/)/i.test(url) || localImageName(url) !== null || this.images.owns(url);
+  /** For the editor, which cannot open files: a data: URL, or without the file the remote address. Null if there is neither. */
+  loadImage = async (url: string): Promise<string | null> => {
+    const name = this.imageName(url);
+    const data = name && await this.images.readDataUrl(this.state.user?.uid, name);
+    return data ?? (url.startsWith(LOCAL_IMAGE_PREFIX) ? null : url);
+  };
+  /** Keeps a copy of a JPEG file for the current account and returns its address for a card. */
+  saveImage = async (uri: string): Promise<string> => {
+    const { session, user } = this.state;
+    const url = await this.images.saveFile(user?.uid, uri);
+    if (!this.state.ready || session !== this.state.session) throw new Error(accountChanged);
+    return url;
+  };
+  dismissNotice = () => this.publish({ notice: null });
+  displayHTML = (html: string) => mapSources(html, this.resolveImage);
   subscribe = (listener: () => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; };
   private publish(update: Partial<State>) { this.state = { ...this.state, ...update }; this.listeners.forEach(fn => fn()); }
   private serial<T>(job: () => Promise<T>): Promise<T> {
@@ -55,7 +80,8 @@ export class FlashcardStore {
     this.queue = result.catch(() => {});
     return result;
   }
-  private async persist(snapshot: Snapshot, uid?: string) { await this.storage.setItem(accountKey(uid), JSON.stringify(snapshot)); }
+  /** Only inside `serial`, and `next` must be published right after: the state is what the next save takes as stored. */
+  private persist(next: Snapshot, uid?: string) { return this.storage.save(uid, snapshotOf(this.state), next); }
   switchUser = (user: UserProfile | null): Promise<void> => {
     this.publish({ ready: false });
     return this.serial(async () => {
@@ -63,10 +89,14 @@ export class FlashcardStore {
       this.offeredToday = undefined;
       this.publish({ ...emptySnapshot(), user, session, ready: false, error: null, status: 'offline', lastSyncedAt: null });
       try {
-        const raw = await this.storage.getItem(accountKey(user?.uid));
-        const saved: Snapshot = raw ? parseSnapshot(raw) : emptySnapshot();
-        this.publish({ folders: saved.folders, sets: saved.sets, cards: saved.cards,
-          imageCache: saved.imageCache || {}, cardConflicts: saved.cardConflicts || {}, revision: saved.revision, outbox: saved.outbox, preferences: saved.preferences || {}, ready: true });
+        const { snapshot, skippedDrafts } = await this.storage.load(user?.uid);
+        const imageNames = await this.storage.cleanImages(user?.uid, snapshot).catch(error => {
+          console.warn('Failed to clean unused pictures', error);
+          return snapshot.imageNames;
+        });
+        // Only this load knows of the skipped drafts, so an unread notice outlives an account switch.
+        this.publish({ ...snapshot, imageNames, ready: true,
+          ...(skippedDrafts > 0 && { notice: `임시 저장본 ${skippedDrafts}개를 옮기지 못했습니다` }) });
       } catch (error) { this.publish({ error: message(error) }); throw error; }
     }).then(() => { void this.sync(); });
   };
@@ -76,21 +106,33 @@ export class FlashcardStore {
     else clearTimeout(this.deleteRetry);
   };
   private canSync() { return this.state.ready && this.state.online && this.transport.available && Boolean(this.state.user); }
-  private mutate<T>(change: (s: State) => { data: Data & { preferences?: Preferences }; result: T }, cardChange?: 'progress'): Promise<T> {
-    const session = this.state.session;
+  private mutate<T>(change: (s: State) => { data: Data & { preferences?: Preferences }; result: T }, cardChange?: 'progress',
+    session = this.state.session): Promise<T> {
     return this.serial(async () => {
       const before = this.state;
-      if (!before.ready || session !== before.session) throw new Error('계정이 변경되었습니다. 다시 시도해 주세요.');
+      if (!before.ready || session !== before.session) throw new Error(accountChanged);
       const { data, result } = change(before);
       const revision = before.revision + 1;
       const outbox = enqueueChanges(before, data, revision, cardChange);
       const next: Snapshot = { folders: data.folders, sets: data.sets, cards: data.cards,
-        imageCache: before.imageCache, cardConflicts: before.cardConflicts, revision, outbox, preferences: data.preferences ?? before.preferences };
+        imageNames: before.imageNames, cardConflicts: before.cardConflicts, revision, outbox, preferences: data.preferences ?? before.preferences };
       try { await this.persist(next, before.user?.uid); }
-      catch (error) { this.publish({ error: '기기 저장에 실패했습니다. 저장 공간을 확인해 주세요.' }); throw error; }
+      catch (error) { this.publish({ error: deviceError }); throw error; }
       this.publish({ ...next, error: null });
       return result;
     }).then(result => { void this.sync(false); return result; });
+  }
+  /** The cards with their data: pictures saved as files. Not serialized, so callers check the session afterwards. */
+  private async savePictures<T extends CardInput>(cards: T[]): Promise<T[]> {
+    const { session, user } = this.state;
+    const saved: T[] = [];
+    try {
+      for (const card of cards) saved.push(await externalizeCard(card, dataUrl => this.images.saveDataUrl(user?.uid, dataUrl)));
+    } catch (error) {
+      if (session === this.state.session) this.publish({ error: deviceError });
+      throw error;
+    }
+    return saved;
   }
   saveFolder = (id: string | undefined, title: string, description: string, style: { color?: string | null; icon?: string | null } = {}, amounts: Pick<Folder, 'dailyNew' | 'dailyReview'> = {}) => this.mutate(s => {
     if (!title.trim()) throw new Error('폴더 제목을 입력해 주세요.');
@@ -125,7 +167,13 @@ export class FlashcardStore {
       sets: s.sets.map(item => item.id === setId ? { ...item, updatedAt: Date.now() } : item),
     }, result: undefined };
   });
-  saveSet = (id: string | undefined, input: SetInput, items: CardInput[]) => this.mutate(s => {
+  saveSet = (id: string | undefined, input: SetInput, items: CardInput[]): Promise<string> => {
+    // The session of the call, not of the time the files are written. Without pictures the edit takes its turn at once.
+    const { session } = this.state;
+    return items.some(hasDataImages) ? this.savePictures(items).then(saved => this.storeSet(id, input, saved, session))
+      : this.storeSet(id, input, items, session);
+  };
+  private storeSet = (id: string | undefined, input: SetInput, items: CardInput[], session: number) => this.mutate(s => {
     if (!input.title.trim()) throw new Error('세트 제목을 입력해 주세요.');
     if (id && !s.sets.some(item => item.id === id)) throw new Error('세트를 찾을 수 없습니다. 다른 기기에서 삭제되었을 수 있습니다.');
     if (input.folderId && !s.folders.some(f => f.id === input.folderId)) throw new Error('선택한 폴더가 삭제되었습니다. 다른 폴더를 선택해 주세요.');
@@ -154,7 +202,7 @@ export class FlashcardStore {
     });
     return { data: { ...s, sets: previous ? s.sets.map(item => item.id === setId ? cardSet : item) : [cardSet, ...s.sets],
       cards: [...s.cards.filter(c => c.setId !== setId), ...cards] }, result: setId };
-  });
+  }, undefined, session);
   deleteSet = (id: string) => this.mutate(s => ({ data: { ...s, sets: s.sets.filter(item => item.id !== id), cards: s.cards.filter(c => c.setId !== id) }, result: undefined }));
   updateSetInfo = (id: string, input: SetInput) => this.mutate(s => {
     if (!input.title.trim()) throw new Error('세트 제목을 입력해 주세요.');
@@ -167,7 +215,17 @@ export class FlashcardStore {
     if (folderId && !s.folders.some(f => f.id === folderId)) throw new Error('폴더를 찾을 수 없습니다.');
     return { data: { ...s, sets: s.sets.map(item => item.id === id ? { ...item, folderId, updatedAt: Date.now() } : item) }, result: undefined };
   });
-  updateCard = (id: string, input: Partial<CardInput>, base?: Pick<Card, 'contentVersion'>) => this.mutate(s => {
+  updateCard = (id: string, input: Partial<CardInput>, base?: Pick<Card, 'contentVersion'>): Promise<void> => {
+    const { session } = this.state;
+    const card: CardInput = { termRichText: '', definitionRichText: '', ...input };
+    if (!hasDataImages(card)) return this.storeCard(id, input, base, session);
+    return this.savePictures([card]).then(([saved]) => {
+      // Only the fields of the edit: the ones filled in above would clear the card's own.
+      const update = Object.fromEntries(Object.entries(saved).filter(([key]) => key in input)) as Partial<CardInput>;
+      return this.storeCard(id, update, base, session);
+    });
+  };
+  private storeCard = (id: string, input: Partial<CardInput>, base: Pick<Card, 'contentVersion'> | undefined, session: number) => this.mutate(s => {
     const card = s.cards.find(c => c.id === id);
     if (!card) throw new Error('카드를 찾을 수 없습니다.');
     if (base && base.contentVersion !== card.contentVersion) {
@@ -178,7 +236,7 @@ export class FlashcardStore {
     if (!hasContent(next)) throw new Error('앞면 또는 뒷면에 내용을 입력해 주세요.');
     return { data: { ...s, cards: s.cards.map(c => c.id === id ? next : c),
       sets: s.sets.map(item => item.id === card.setId ? { ...item, updatedAt: Date.now() } : item) }, result: undefined };
-  }, Object.keys(input).length > 0 && Object.keys(input).every(isProgressField) ? 'progress' : undefined);
+  }, Object.keys(input).length > 0 && Object.keys(input).every(isProgressField) ? 'progress' : undefined, session);
   deleteCard = (id: string) => this.mutate(s => {
     const card = s.cards.find(c => c.id === id);
     return { data: { ...s, cards: s.cards.filter(c => c.id !== id),
@@ -230,9 +288,10 @@ export class FlashcardStore {
     return { today: kept?.day === next.day ? mergeTodayPicks(kept, next) : next };
   }).then(() => { void this.sync(false); });
   draftKey = (setId?: string, folderId?: string) => `${accountKey(this.state.user?.uid)}:draft:${setId || `new:${folderId || 'root'}`}`;
-  readDraft = async (key: string): Promise<Draft | null> => { const raw = await this.storage.getItem(key); return raw ? JSON.parse(raw) : null; };
-  writeDraft = (key: string, draft: Draft) => this.serial(() => this.storage.setItem(key, JSON.stringify(draft)));
-  removeDraft = (key: string) => this.serial(() => this.storage.removeItem(key));
+  /** The key alone names the account, so an editor closed by an account switch still writes to its own. */
+  readDraft = (key: string): Promise<Draft | null> => this.serial(() => this.storage.readDraft(key));
+  writeDraft = (key: string, draft: Draft): Promise<void> => this.serial(() => this.storage.writeDraft(key, draft));
+  removeDraft = (key: string): Promise<void> => this.serial(() => this.storage.removeDraft(key));
 
   sync = (pull = true): Promise<void> => {
     this.pullRequested ||= pull;
@@ -345,7 +404,8 @@ export class FlashcardStore {
       recorded = true;
       return this.recordResults(run, sent, firstSends, results);
     };
-    const missing = await this.transport.push(run.uid, sent, run.active, image => this.storeUploadedImage(run, sent, image), record);
+    const missing = await this.transport.push(run.uid, sent, run.active, image => this.storeUploadedImage(run, sent, image), record,
+      name => this.images.readDataUrl(run.uid, name));
     if (!recorded) {
       const absent = new Set(missing ?? []);
       await record(Object.keys(sent.outbox).map(key => ({ key, outcome: absent.has(key) ? 'missing' : 'written' })));
@@ -369,16 +429,16 @@ export class FlashcardStore {
   /** Applies write results to the account they belong to, also after the user switched to another one. */
   private recordResults(run: SyncRun, sent: Snapshot, firstSends: ReadonlySet<string>, results: SyncWriteResult[]): Promise<void> {
     const { uid, active } = run;
-    const isCurrentAccount = () => this.state.ready && this.state.user?.uid === uid;
     return this.serial(async () => {
-      const raw = await this.storage.getItem(accountKey(uid));
-      const latest = raw ? parseSnapshot(raw) : isCurrentAccount() ? snapshotOf(this.state) : emptySnapshot();
+      // The user only changes inside `serial`, so this holds until the job is done.
+      const isCurrentAccount = this.state.ready && this.state.user?.uid === uid;
+      const latest = isCurrentAccount ? snapshotOf(this.state) : (await this.storage.load(uid)).snapshot;
       const { cards, outbox, cardConflicts, hadConflict, deferredDeletes } =
         applyWriteResults(latest, sent, results, { firstSends, newCardId: () => `card-${this.uuid()}` });
       for (const [key, revision] of deferredDeletes) run.deferredDeletes.set(key, revision);
-      await this.persist({ ...latest, cards, outbox, cardConflicts }, uid);
+      await this.storage.save(uid, latest, { ...latest, cards, outbox, cardConflicts });
       if (active()) run.hadConflict ||= hadConflict;
-      if (isCurrentAccount()) {
+      if (isCurrentAccount) {
         this.publish({ cards, outbox, cardConflicts,
           ...(active() && run.hadConflict && this.state.status === 'error' && { error: conflictMessage }) });
       }
@@ -395,9 +455,11 @@ export class FlashcardStore {
         if (card.id !== image.cardId || !source) return card;
         return mergeCardImage(card, source, image.original, image.url);
       });
-      const imageCache = { ...next.imageCache, [image.url]: image.original };
-      await this.persist({ ...next, cards, imageCache }, uid);
-      if (active()) this.publish({ cards, imageCache });
+      // A picture the server sent inside the card has no file yet.
+      const name = localImageName(image.original) ?? localImageName(await this.images.saveDataUrl(uid, image.original) ?? '');
+      const imageNames = name ? { ...next.imageNames, [image.url]: name } : next.imageNames;
+      await this.persist({ ...next, cards, imageNames }, uid);
+      if (active()) this.publish({ cards, imageNames });
     });
   }
 
@@ -417,10 +479,12 @@ export class FlashcardStore {
         this.pullRequested = true;
         return;
       }
-      const next = { ...snapshotOf(this.state), ...cloud };
-      await this.persist(next, uid);
+      const { folders, sets, cards } = this.state;
+      // Items are written by reference, so what is the same keeps its object.
+      const data: Data = { folders: reuseItems(folders, cloud.folders), sets: reuseItems(sets, cloud.sets), cards: reuseItems(cards, cloud.cards) };
+      await this.persist({ ...snapshotOf(this.state), ...data }, uid);
       if (active()) {
-        this.publish(cloud);
+        this.publish(data);
         run.didSync = true;
       }
     });
