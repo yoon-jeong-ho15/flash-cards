@@ -79,6 +79,7 @@ export function mergeTodayPicks(kept: TodayPicks | undefined, other: TodayPicks)
 export const sameValue = (a: unknown, b: unknown): boolean => {
   if (a === b) return true;
   if (typeof a !== 'object' || typeof b !== 'object' || !a || !b) return false;
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
   const definedKeys = (value: object) => Object.keys(value).filter((key) => (value as Record<string, unknown>)[key] !== undefined);
   const keys = definedKeys(a);
   return keys.length === definedKeys(b).length &&

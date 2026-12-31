@@ -1,9 +1,10 @@
-import { effectiveMemory, gradeOf, isTodayPicks, localDay, mergeStudyLog, mergeTodayPicks, recordStudyAnswer, recordTodayResult, reviewMemory, sameTodayPicks, studyLogFromStored, upgradeStoredCard, type QuizAnswer, type SyncWriteResult, type TodayPicks } from '@flashcards/types';
+import { effectiveMemory, gradeOf, isTodayPicks, localDay, mergeStudyLog, mergeTodayPicks, recordStudyAnswer, recordTodayResult, reviewMemory, sameTodayPicks, studyLogFromStored, type QuizAnswer, type SyncWriteResult, type TodayPicks } from '@flashcards/types';
 import { createStudyLogSender } from '@flashcards/shared';
 import { accountKey, emptySnapshot, type Card, type CardInput, type Data, type SetInput, type Draft, type Folder,
   type ImageUpload, type Preferences, type Snapshot, type State, type Storage, type Transport, type UserProfile } from './types';
 import { mergeCardImage, mapSources } from './imageSync';
 import { hasContent } from './content';
+import { parseSnapshot } from './legacySnapshot';
 import { applyWriteResults, enqueueChanges, isProgressField, kinds, markCreationsAttempted, omitDeferredDeletes } from './syncQueue';
 
 const conflictMessage = '다른 탭 또는 기기에서 저장한 카드가 반영되었습니다. 충돌한 편집은 이 기기에 보관했습니다.';
@@ -14,40 +15,6 @@ const message = (error: unknown) => error instanceof Error ? error.message : '�
 const todayOf = ({ today }: Preferences): TodayPicks | undefined => (isTodayPicks(today) ? today : undefined);
 const snapshotOf = (s: State): Snapshot => ({ folders: s.folders, sets: s.sets, cards: s.cards,
   imageCache: s.imageCache, cardConflicts: s.cardConflicts, outbox: s.outbox, revision: s.revision, preferences: s.preferences });
-
-const unreadable = '기기에 저장된 데이터를 읽을 수 없습니다. 저장소를 확인한 뒤 다시 시도해 주세요.';
-type LegacyPreferences = Preferences & { lastStudiedDeckId?: string; deckSort?: Preferences['setSort']; folderDeckSort?: Preferences['folderSetSort'] };
-type LegacySnapshot = Omit<Partial<Snapshot>, 'preferences'> & { decks?: Snapshot['sets']; preferences?: LegacyPreferences };
-const withSetId = (card: Card & { deckId?: string }): Card => {
-  if (!('deckId' in card)) return card;
-  const { deckId, ...rest } = card;
-  return { ...rest, setId: rest.setId ?? deckId ?? '' };
-};
-const readStoredCard = (stored: Card & { deckId?: string }): Card => upgradeStoredCard(withSetId(stored));
-/** Reads a stored snapshot, upgrading data saved before decks were renamed to sets. */
-export function parseSnapshot(raw: string): Snapshot {
-  const { decks, preferences: legacyPreferences = {}, ...rest } = JSON.parse(raw) as LegacySnapshot;
-  const { lastStudiedDeckId, deckSort, folderDeckSort, ...preferences } = legacyPreferences;
-  const outbox = rest.outbox && Object.fromEntries(Object.entries(rest.outbox).map(([key, operation]) =>
-    (operation.kind as string) === 'decks'
-      ? [`sets:${operation.id}`, { ...operation, kind: 'sets' as const }]
-      : [key, operation]));
-  const snapshot = {
-    ...rest,
-    sets: rest.sets ?? decks,
-    cards: Array.isArray(rest.cards) ? rest.cards.map(readStoredCard) : rest.cards,
-    cardConflicts: rest.cardConflicts && Object.fromEntries(Object.entries(rest.cardConflicts).map(([id, card]) => [id, readStoredCard(card)])),
-    outbox,
-    preferences: {
-      ...preferences,
-      ...(preferences.lastStudiedSetId ?? lastStudiedDeckId ? { lastStudiedSetId: preferences.lastStudiedSetId ?? lastStudiedDeckId } : {}),
-      ...(preferences.setSort ?? deckSort ? { setSort: preferences.setSort ?? deckSort } : {}),
-      ...(preferences.folderSetSort ?? folderDeckSort ? { folderSetSort: preferences.folderSetSort ?? folderDeckSort } : {}),
-    },
-  } as Snapshot;
-  if (!kinds.every(k => Array.isArray(snapshot[k])) || !snapshot.outbox || !Number.isFinite(snapshot.revision)) throw new Error(unreadable);
-  return snapshot;
-}
 
 /** One pass of `sync`, for the account it started with. */
 interface SyncRun {

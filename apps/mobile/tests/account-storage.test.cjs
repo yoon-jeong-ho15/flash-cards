@@ -307,6 +307,14 @@ test('cleaning is skipped while a draft cannot be read', async () => {
   }
 });
 
+test('cleaning rejects when the drafts cannot be queried', async () => {
+  const { db, storage, snapshot, files } = await withImages();
+  const { all } = db;
+  db.all = async (sql, params) => { if (/ drafts /.test(sql)) throw new Error('disk error'); return all(sql, params); };
+  await assert.rejects(storage.cleanImages('a', snapshot), /disk error/);
+  assert.equal((await files()).length, 5);
+});
+
 test('the returned addresses match the database even if a file cannot be removed', async () => {
   const { port, storage, reopen, snapshot } = await withImages();
   port.remove = async () => { throw new Error('busy'); };
@@ -333,4 +341,12 @@ test('reuseItems takes the new object when a value differs', () => {
   assert.equal(after[0], changed);
   assert.equal(after[1], before[1]);
   assert.equal(after.length, 3);
+});
+
+test('an empty list and an empty object are different values', () => {
+  const before = [card('c1', { extra: [] })];
+  const after = [card('c1', { extra: {} })];
+  assert.equal(reuseItems(before, after)[0], after[0]);
+  assert.equal(reuseItems(after, before)[0], before[0]);
+  assert.equal(reuseItems(before, structuredClone(before)), before);
 });

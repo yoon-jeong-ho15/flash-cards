@@ -1,5 +1,6 @@
-import { upgradeStoredCard } from '@flashcards/types';
+import { sameValue, upgradeStoredCard } from '@flashcards/types';
 import type { ImageFiles } from './imageFiles';
+import { convertSnapshot, parseSnapshot, unreadable } from './legacySnapshot';
 import { cardImageUrls, externalizeCard, localImageName } from './localImages';
 import { kinds } from './syncQueue';
 import { accountKey, type AccountStorage, type Card, type Data, type Draft, type Kind, type Operation, type Preferences, type Snapshot } from './types';
@@ -48,8 +49,6 @@ CREATE TABLE drafts (
   account TEXT NOT NULL, key TEXT NOT NULL, body TEXT NOT NULL,
   PRIMARY KEY (account, key)
 );`;
-
-export const unreadable = '기기에 저장된 데이터를 읽을 수 없습니다. 저장소를 확인한 뒤 다시 시도해 주세요.';
 
 const accountOf = (uid?: string) => uid ? `user:${uid}` : 'guest';
 /** The account a draft key belongs to; see FlashcardStore.draftKey. */
@@ -142,6 +141,72 @@ async function readAccount(db: Database, account: string): Promise<Snapshot | nu
   });
 }
 
+type SaveImage = (dataUrl: string) => Promise<string | null>;
+async function externalizeDraft(draft: Draft, save: SaveImage): Promise<Draft> {
+  const cards = [];
+  for (const card of draft.cards) cards.push(await externalizeCard(card, save));
+  return { ...draft, cards };
+}
+async function writeDraftRow(db: Database, account: string, key: string, draft: Draft) {
+  await db.run('INSERT INTO drafts (account, key, body) VALUES (?, ?, ?) ON CONFLICT (account, key) DO UPDATE SET body = excluded.body',
+    [account, key, JSON.stringify(draft)]);
+}
+
+/** The account's old drafts with their pictures as files. `skipped` counts those that cannot be read. */
+async function readOldDrafts(legacy: LegacySource, uid: string | undefined, save: SaveImage) {
+  const drafts: Record<string, Draft> = {};
+  let skipped = 0;
+  for (const key of await legacy.getAllKeys()) {
+    if (!key.startsWith(`${accountKey(uid)}:draft:`)) continue;
+    let draft: Draft;
+    try {
+      draft = parseObject<Draft>(await legacy.getItem(key) ?? 'null');
+      if (!Array.isArray(draft.cards) || !draft.cards.every(card => typeof card === 'object' && card)) throw new Error(unreadable);
+    } catch { skipped++; continue; }
+    // Outside the try: a picture that cannot be written fails the move.
+    drafts[key] = await externalizeDraft(draft, save);
+  }
+  return { drafts, skipped };
+}
+
+/** The items of each kind by id: readAccount sets its own order, so the order is not compared. */
+const keyed = (snapshot: Snapshot) => ({
+  ...snapshot,
+  ...Object.fromEntries(kinds.map(kind => [kind, Object.fromEntries(byId<Data[Kind][number]>(snapshot[kind]))])),
+});
+
+const newSnapshot = (): Snapshot => ({ folders: [], sets: [], cards: [], imageNames: {}, cardConflicts: {}, revision: 0, outbox: {}, preferences: {} });
+/**
+ * Copies the account from the old storage, which stays as it is. The account's row is written with everything else,
+ * so after a failure the next load starts over; files already saved keep their names and are used again.
+ */
+async function moveAccount(db: Database, legacy: LegacySource, images: ImageFiles, uid?: string) {
+  const save: SaveImage = dataUrl => images.saveDataUrl(uid, dataUrl);
+  const raw = await legacy.getItem(accountKey(uid));
+  const snapshot = raw === null ? newSnapshot() : await convertSnapshot(reading(() => parseSnapshot(raw)), save);
+  // A draft may be there before anything else was saved.
+  const { drafts, skipped } = await readOldDrafts(legacy, uid, save);
+
+  const account = accountOf(uid);
+  return db.transaction(async () => {
+    const empty = newSnapshot();
+    for (const kind of kinds) await writeItems(db, account, kind, empty[kind], snapshot[kind]);
+    await writeRecord(db, account, 'outbox', empty.outbox, snapshot.outbox, JSON.stringify);
+    await writeRecord(db, account, 'card_conflicts', empty.cardConflicts, snapshot.cardConflicts, JSON.stringify);
+    await writeImageNames(db, account, empty.imageNames, snapshot.imageNames);
+    for (const [key, draft] of Object.entries(drafts)) await writeDraftRow(db, account, key, draft);
+    await writeAccount(db, account, snapshot);
+
+    const saved = await readAccount(db, account);
+    const rows = await db.all<{ key: string; body: string }>('SELECT key, body FROM drafts WHERE account = ?', [account]);
+    const savedDrafts = reading(() => Object.fromEntries(rows.map(({ key, body }) => [key, parseObject<Draft>(body)])));
+    if (!saved || !sameValue(keyed(saved), keyed(snapshot)) || !sameValue(savedDrafts, drafts)) {
+      throw new Error('옮긴 자료가 이전 자료와 달라 저장하지 않았습니다. 이전 자료는 그대로 있습니다.');
+    }
+    return { snapshot: saved, skippedDrafts: skipped };
+  });
+}
+
 async function prepare(db: Database) {
   const [{ user_version: found }] = await db.all<{ user_version: number }>('PRAGMA user_version');
   if (found > version) throw new Error('이 자료는 더 새로운 앱에서 저장되었습니다. 앱을 업데이트해 주세요.');
@@ -176,11 +241,7 @@ export function createAccountStorage({ open, images, legacy }: { open: () => Pro
   return {
     load: uid => serial(async db => {
       const saved = await readAccount(db, accountOf(uid));
-      if (saved) return { snapshot: saved, skippedDrafts: 0 };
-      if (await legacy.getItem(accountKey(uid)) !== null) throw new Error('이전 버전의 자료를 아직 옮길 수 없습니다. 자료는 그대로 있습니다.');
-      const snapshot: Snapshot = { folders: [], sets: [], cards: [], imageNames: {}, cardConflicts: {}, revision: 0, outbox: {}, preferences: {} };
-      await writeAccount(db, accountOf(uid), snapshot);
-      return { snapshot, skippedDrafts: 0 };
+      return saved ? { snapshot: saved, skippedDrafts: 0 } : moveAccount(db, legacy, images, uid);
     }),
     save: (uid, before, after) => serial(db => db.transaction(async () => {
       const account = accountOf(uid);
@@ -196,8 +257,8 @@ export function createAccountStorage({ open, images, legacy }: { open: () => Pro
       const imageNames = snapshot.imageNames ?? {};
       const used = new Set<string>();
       const collect = (card: Parameters<typeof cardImageUrls>[0]) => cardImageUrls(card).forEach(url => used.add(url));
+      const drafts = await db.all<{ body: string }>('SELECT body FROM drafts WHERE account = ?', [account]);
       try {
-        const drafts = await db.all<{ body: string }>('SELECT body FROM drafts WHERE account = ?', [account]);
         for (const { body } of drafts) parseObject<Draft>(body).cards.forEach(collect);
       } catch { return imageNames; } // An unreadable draft may use any of the pictures.
       snapshot.cards.forEach(collect);
@@ -216,10 +277,7 @@ export function createAccountStorage({ open, images, legacy }: { open: () => Pro
     }),
     writeDraft: (key, draft) => serial(async db => {
       const { account, uid } = draftAccount(key);
-      const cards = [];
-      for (const card of draft.cards) cards.push(await externalizeCard(card, dataUrl => images.saveDataUrl(uid, dataUrl)));
-      await db.run('INSERT INTO drafts (account, key, body) VALUES (?, ?, ?) ON CONFLICT (account, key) DO UPDATE SET body = excluded.body',
-        [account, key, JSON.stringify({ ...draft, cards })]);
+      await writeDraftRow(db, account, key, await externalizeDraft(draft, dataUrl => images.saveDataUrl(uid, dataUrl)));
     }),
     removeDraft: key => serial(db => db.run('DELETE FROM drafts WHERE account = ? AND key = ?', [draftAccount(key).account, key])),
   };
