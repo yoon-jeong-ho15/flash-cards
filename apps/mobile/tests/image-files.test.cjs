@@ -116,6 +116,85 @@ test('a damaged file that cannot be removed rejects', async () => {
   }
 });
 
+/** A FilePort in memory: every step takes one microtask, so overlapping calls interleave the same way each time. */
+function memoryFiles(now, failingMove) {
+  const files = new Map();
+  let moves = 0;
+  const get = file => { if (!files.has(file)) throw new Error(`missing ${file}`); return files.get(file); };
+  const put = (file, text, modified = now) => { files.set(file, { bytes: new TextEncoder().encode(text), modified }); };
+  return {
+    files, put,
+    text: file => files.has(file) ? new TextDecoder().decode(files.get(file).bytes) : null,
+    root: 'file:///pictures',
+    write: async (file, bytes) => { files.set(file, { bytes, modified: now }); },
+    copy: async (_from, file) => put(file, 'abc'),
+    move: async (from, to) => {
+      if (++moves === failingMove) throw new Error('disk full');
+      if (files.has(to)) throw new Error('exists');
+      files.set(to, get(from)); files.delete(from);
+    },
+    read: async file => get(file).bytes,
+    readBase64: async file => Buffer.from(get(file).bytes).toString('base64'),
+    exists: async file => files.has(file),
+    size: async file => get(file).bytes.length,
+    remove: async file => { get(file); files.delete(file); },
+    list: async dir => [...files].filter(([file]) => file.startsWith(`${dir}/`))
+      .map(([file, { bytes, modified }]) => ({ name: file.slice(dir.length + 1), modified, size: bytes.length })),
+  };
+}
+const file = `user-a/${name}`;
+const overlapping = {
+  dataUrl: images => images.saveDataUrl('a', abc),
+  file: images => images.saveFile('a', 'file:///picked.jpg'),
+};
+const after = async (microtasks, work) => { for (let i = 0; i < microtasks; i++) await null; return work(); };
+
+test('overlapping saves over a damaged file never lose the good one', async () => {
+  for (const [first, second] of [['dataUrl', 'dataUrl'], ['dataUrl', 'file'], ['file', 'dataUrl']]) {
+    for (const failingMove of [undefined, 1, 2]) for (let offset = 0; offset < 40; offset++) {
+      const label = `${first} + ${second}, offset ${offset}, failing move ${failingMove}`;
+      const port = memoryFiles(Date.now(), failingMove);
+      port.put(file, 'ab');
+      const images = createImageFiles(port, sha256);
+      const results = await Promise.allSettled([overlapping[first](images), after(offset, () => overlapping[second](images))]);
+      const failed = results.filter(({ status }) => status === 'rejected');
+      assert.deepEqual(failed.map(({ reason }) => reason.message), failingMove === 1 ? ['disk full'] : [], label);
+      assert.deepEqual([...port.files.keys()], [file], label);
+      assert.equal(port.text(file), 'abc', label);
+    }
+  }
+});
+
+test('cleaning does not delete a file that a save has just replaced', async () => {
+  const now = Date.now();
+  for (const save of Object.values(overlapping)) for (let offset = 0; offset < 40; offset++) for (const cleanFirst of [true, false]) {
+    const port = memoryFiles(now);
+    port.put(file, 'ab', now - 25 * hour);
+    const images = createImageFiles(port, sha256, () => now);
+    const jobs = [() => images.clean('a', new Set()), () => save(images)];
+    if (!cleanFirst) jobs.reverse();
+    await Promise.all([jobs[0](), after(offset, jobs[1])]);
+    assert.equal(port.text(file), 'abc', `offset ${offset}, clean first: ${cleanFirst}`);
+  }
+});
+
+test('a good file whose size reads as 0 is neither replaced nor missing', async () => {
+  for (const save of Object.values(saves)) {
+    const port = nodeFiles();
+    await port.write(file, new TextEncoder().encode('abc'));
+    const list = async dir => (await port.list(dir)).map(entry => ({ ...entry, size: 0 }));
+    const unsized = { ...port, size: async () => 0, list, move: async () => assert.fail('moved') };
+    assert.equal(await save(createImageFiles(unsized, sha256), port), `local-image:${name}`);
+    assert.deepEqual([...await createImageFiles(unsized, sha256).names('a')], [name]);
+
+    const read = async path => { if (path === file) throw new Error('unreadable'); return port.read(path); };
+    const unreadable = createImageFiles({ ...unsized, read }, sha256);
+    await assert.rejects(save(unreadable, port), /unreadable/);
+    assert.deepEqual([...await unreadable.names('a')], [name]);
+    assert.deepEqual(await names(port, 'user-a'), [name]);
+  }
+});
+
 test('a picture file is copied in under its hash, and a failed copy leaves nothing', async () => {
   const { port, images } = setup();
   await port.write('picked.jpg', new TextEncoder().encode('abc'));

@@ -39,10 +39,19 @@ function decode(base64: string): Uint8Array | null {
 
 export function createImageFiles(port: FilePort, sha256: (bytes: Uint8Array) => Promise<string>, now: () => number = Date.now): ImageFiles {
   const discard = (path: string) => port.remove(path).catch(() => {});
-  /** A power loss can leave an empty or partial file under the final name. */
-  const intact = async (path: string, size: number) => await port.exists(path) && await port.size(path) === size;
+  // Checking, removing and moving final files takes several steps, which must not mix with those of another call.
+  // Functions run by `serial` may not call it themselves, or they would wait for themselves.
+  let queue: Promise<unknown> = Promise.resolve();
+  const serial = <T>(job: () => Promise<T>): Promise<T> => {
+    const result = queue.then(job);
+    queue = result.catch(() => {});
+    return result;
+  };
+  /** A power loss can leave an empty or partial file under the final name. The port may report size 0 on an error, so only reading proves damage. */
+  const intact = async (path: string, size: number) =>
+    await port.exists(path) && (await port.size(path) === size || (await port.read(path)).length === size);
   /** Gives a written temporary file its final name. A file already there with the same size has the same contents. */
-  const settle = async (temp: string, path: string, size: number) => {
+  const settle = (temp: string, path: string, size: number) => serial(async () => {
     if (await intact(path, size)) return discard(temp);
     if (await port.exists(path)) await port.remove(path); // a move does not replace it
     try { await port.move(temp, path); }
@@ -50,7 +59,7 @@ export function createImageFiles(port: FilePort, sha256: (bytes: Uint8Array) => 
       if (!await intact(path, size)) throw error;
       await discard(temp);
     }
-  };
+  });
   return {
     async saveDataUrl(uid, dataUrl) {
       const match = dataUrl.match(dataImage);
@@ -58,7 +67,7 @@ export function createImageFiles(port: FilePort, sha256: (bytes: Uint8Array) => 
       if (!match || !bytes) return null;
       const name = `${await sha256(bytes)}.${match[1].toLowerCase().replace('jpeg', 'jpg')}`;
       const path = `${folder(uid)}/${name}`;
-      if (!await intact(path, bytes.length)) {
+      if (!await serial(() => intact(path, bytes.length))) {
         const temp = temporary(path);
         try {
           await port.write(temp, bytes);
@@ -96,12 +105,17 @@ export function createImageFiles(port: FilePort, sha256: (bytes: Uint8Array) => 
       const extension = name.slice(name.lastIndexOf('.') + 1);
       return `data:image/${extension === 'jpg' ? 'jpeg' : extension};base64,${data}`;
     },
-    async names(uid) { return new Set((await port.list(folder(uid))).filter(file => file.size > 0).map(file => file.name)); },
-    async clean(uid, keep) {
+    async names(uid) {
+      const dir = folder(uid);
+      const present = await Promise.all((await port.list(dir)).map(async ({ name, size }) =>
+        size > 0 || await port.read(`${dir}/${name}`).then(bytes => bytes.length > 0, () => true) ? [name] : []));
+      return new Set(present.flat());
+    },
+    clean: (uid, keep) => serial(async () => {
       const dir = folder(uid);
       const old = (await port.list(dir)).filter(file => !keep.has(file.name) && now() - file.modified > grace);
       const results = await Promise.allSettled(old.map(file => port.remove(`${dir}/${file.name}`)));
       for (const result of results) if (result.status === 'rejected') throw result.reason;
-    },
+    }),
   };
 }
