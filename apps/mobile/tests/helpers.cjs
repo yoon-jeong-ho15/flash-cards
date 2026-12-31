@@ -67,10 +67,14 @@ function nodeFiles() {
     read: async file => new Uint8Array(await fs.readFile(at(file))),
     readBase64: file => fs.readFile(at(file), 'base64'),
     exists: file => fs.access(at(file)).then(() => true, () => false),
+    size: async file => (await fs.stat(at(file))).size,
     remove: file => fs.rm(at(file)),
     list: async folder => {
       const names = await fs.readdir(at(folder)).catch(error => { if (error.code === 'ENOENT') return []; throw error; });
-      return Promise.all(names.map(async name => ({ name, modified: (await fs.stat(at(`${folder}/${name}`))).mtimeMs })));
+      return Promise.all(names.map(async name => {
+        const { mtimeMs, size } = await fs.stat(at(`${folder}/${name}`));
+        return { name, modified: mtimeMs, size };
+      }));
     },
   };
 }

@@ -9,16 +9,17 @@ export interface FilePort {
   read(path: string): Promise<Uint8Array>;
   readBase64(path: string): Promise<string>;
   exists(path: string): Promise<boolean>;
+  size(path: string): Promise<number>; // of an existing file
   remove(path: string): Promise<void>;
-  list(dir: string): Promise<Array<{ name: string; modified: number }>>; // [] without the folder
+  list(dir: string): Promise<Array<{ name: string; modified: number; size: number }>>; // [] without the folder
 }
 export interface ImageFiles {
   saveDataUrl(uid: string | undefined, dataUrl: string): Promise<string | null>; // null: unsupported or broken
   saveFile(uid: string | undefined, uri: string): Promise<string>; // a JPEG file
   uri(uid: string | undefined, name: string): string;
   owns(uri: string): boolean;
-  readDataUrl(uid: string | undefined, name: string): Promise<string | null>; // null: no such file
-  names(uid: string | undefined): Promise<Set<string>>; // the files there are
+  readDataUrl(uid: string | undefined, name: string): Promise<string | null>; // null: no such file, or an empty one
+  names(uid: string | undefined): Promise<Set<string>>; // the files there are, without empty ones
   clean(uid: string | undefined, keep: ReadonlySet<string>): Promise<void>;
 }
 
@@ -38,12 +39,15 @@ function decode(base64: string): Uint8Array | null {
 
 export function createImageFiles(port: FilePort, sha256: (bytes: Uint8Array) => Promise<string>, now: () => number = Date.now): ImageFiles {
   const discard = (path: string) => port.remove(path).catch(() => {});
-  /** Gives a written temporary file its final name. A file already there has the same contents. */
-  const settle = async (temp: string, path: string) => {
-    if (await port.exists(path)) return discard(temp);
+  /** A power loss can leave an empty or partial file under the final name. */
+  const intact = async (path: string, size: number) => await port.exists(path) && await port.size(path) === size;
+  /** Gives a written temporary file its final name. A file already there with the same size has the same contents. */
+  const settle = async (temp: string, path: string, size: number) => {
+    if (await intact(path, size)) return discard(temp);
+    if (await port.exists(path)) await port.remove(path); // a move does not replace it
     try { await port.move(temp, path); }
     catch (error) {
-      if (!await port.exists(path)) throw error;
+      if (!await intact(path, size)) throw error;
       await discard(temp);
     }
   };
@@ -54,11 +58,11 @@ export function createImageFiles(port: FilePort, sha256: (bytes: Uint8Array) => 
       if (!match || !bytes) return null;
       const name = `${await sha256(bytes)}.${match[1].toLowerCase().replace('jpeg', 'jpg')}`;
       const path = `${folder(uid)}/${name}`;
-      if (!await port.exists(path)) {
+      if (!await intact(path, bytes.length)) {
         const temp = temporary(path);
         try {
           await port.write(temp, bytes);
-          await settle(temp, path);
+          await settle(temp, path, bytes.length);
         } catch (error) { await discard(temp); throw error; }
       }
       return localImageRef(name);
@@ -68,8 +72,9 @@ export function createImageFiles(port: FilePort, sha256: (bytes: Uint8Array) => 
       const temp = temporary(`${folder(uid)}/upload`);
       try {
         await port.copy(uri, temp);
-        const name = `${await sha256(await port.read(temp))}.jpg`;
-        await settle(temp, `${folder(uid)}/${name}`);
+        const bytes = await port.read(temp);
+        const name = `${await sha256(bytes)}.jpg`;
+        await settle(temp, `${folder(uid)}/${name}`, bytes.length);
         return localImageRef(name);
       } catch (error) { await discard(temp); throw error; }
     },
@@ -86,10 +91,12 @@ export function createImageFiles(port: FilePort, sha256: (bytes: Uint8Array) => 
       if (localImageName(localImageRef(name)) === null) return null;
       const path = `${folder(uid)}/${name}`;
       if (!await port.exists(path)) return null;
+      const data = await port.readBase64(path);
+      if (!data) return null;
       const extension = name.slice(name.lastIndexOf('.') + 1);
-      return `data:image/${extension === 'jpg' ? 'jpeg' : extension};base64,${await port.readBase64(path)}`;
+      return `data:image/${extension === 'jpg' ? 'jpeg' : extension};base64,${data}`;
     },
-    async names(uid) { return new Set((await port.list(folder(uid))).map(file => file.name)); },
+    async names(uid) { return new Set((await port.list(folder(uid))).filter(file => file.size > 0).map(file => file.name)); },
     async clean(uid, keep) {
       const dir = folder(uid);
       const old = (await port.list(dir)).filter(file => !keep.has(file.name) && now() - file.modified > grace);

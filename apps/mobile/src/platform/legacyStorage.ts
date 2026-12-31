@@ -8,10 +8,23 @@ import { databasePort } from './database';
 
 const name = 'RKStorage';
 
+/** An app closed during a recovery leaves its copy behind. */
+function deleteOldCopies() {
+  const attempt = (work: () => void) => {
+    try { work(); } catch (error) { console.warn('Failed to delete an old copy of the old storage', error); }
+  };
+  attempt(() => {
+    for (const entry of Paths.cache.list()) {
+      if (entry instanceof Directory && entry.name.startsWith('legacy-')) attempt(() => entry.delete());
+    }
+  });
+}
+
 /** Reads from a copy: two SQLite libraries must not have AsyncStorage's own database open at once. */
 async function readFromCopy(key: string): Promise<string | null> {
   const databases = new Directory(Paths.document.parentDirectory, 'databases');
   const copy = new Directory(Paths.cache, `legacy-${randomUUID()}`);
+  deleteOldCopies();
   try {
     copy.create();
     for (const file of [name, `${name}-wal`, `${name}-journal`].map(part => new File(databases, part))) {

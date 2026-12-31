@@ -56,6 +56,66 @@ test('a move that loses to another save of the same picture still succeeds', asy
   assert.deepEqual(await names(port, 'user-a'), [name]);
 });
 
+test('an empty file counts as missing', async () => {
+  const { port, images } = setup();
+  await port.write(`user-a/${name}`, new Uint8Array());
+  assert.equal(await images.readDataUrl('a', name), null);
+  assert.deepEqual([...await images.names('a')], []);
+});
+
+/** Ways to save the picture `abc`. */
+const saves = {
+  saveDataUrl: images => images.saveDataUrl('a', abc),
+  saveFile: async (images, port) => {
+    await port.write('picked.jpg', new TextEncoder().encode('abc'));
+    return images.saveFile('a', `${port.root}/picked.jpg`);
+  },
+};
+
+test('saving a picture again replaces a file of the wrong size', async () => {
+  for (const [way, save] of Object.entries(saves)) for (const damaged of ['', 'ab', 'abcd']) {
+    const port = nodeFiles();
+    // Like the device, which does not move over an existing file.
+    const move = async (from, to) => { if (await port.exists(to)) throw new Error('exists'); await port.move(from, to); };
+    const images = createImageFiles({ ...port, move }, sha256);
+    await port.write(`user-a/${name}`, new TextEncoder().encode(damaged));
+    assert.equal(await save(images, port), `local-image:${name}`);
+    assert.equal(await images.readDataUrl('a', name), abc, `${way} over "${damaged}"`);
+    assert.deepEqual(await names(port, 'user-a'), [name]);
+  }
+});
+
+test('a file of the right size is used as it is', async () => {
+  for (const save of Object.values(saves)) {
+    const port = nodeFiles();
+    await port.write(`user-a/${name}`, new TextEncoder().encode('abc'));
+    const images = createImageFiles({ ...port, move: async () => assert.fail('moved') }, sha256);
+    assert.equal(await save(images, port), `local-image:${name}`);
+    assert.deepEqual(await names(port, 'user-a'), [name]);
+  }
+});
+
+test('a failure after the damaged file was removed rejects and leaves no file', async () => {
+  for (const save of Object.values(saves)) {
+    const port = nodeFiles();
+    await port.write(`user-a/${name}`, new TextEncoder().encode('ab'));
+    const images = createImageFiles({ ...port, move: async () => { throw new Error('disk full'); } }, sha256);
+    await assert.rejects(save(images, port), /disk full/);
+    assert.deepEqual(await names(port, 'user-a'), []);
+  }
+});
+
+test('a damaged file that cannot be removed rejects', async () => {
+  for (const save of Object.values(saves)) {
+    const port = nodeFiles();
+    await port.write(`user-a/${name}`, new TextEncoder().encode('ab'));
+    const remove = async file => { if (file === `user-a/${name}`) throw new Error('busy'); await port.remove(file); };
+    const images = createImageFiles({ ...port, remove }, sha256);
+    await assert.rejects(save(images, port), /busy/);
+    assert.deepEqual(await names(port, 'user-a'), [name]);
+  }
+});
+
 test('a picture file is copied in under its hash, and a failed copy leaves nothing', async () => {
   const { port, images } = setup();
   await port.write('picked.jpg', new TextEncoder().encode('abc'));

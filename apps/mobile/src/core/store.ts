@@ -2,6 +2,7 @@ import { effectiveMemory, gradeOf, isTodayPicks, localDay, mergeStudyLog, mergeT
 import { createStudyLogSender, LOCAL_IMAGE_PREFIX } from '@flashcards/shared';
 import { accountKey, emptySnapshot, type AccountStorage, type Card, type CardInput, type Data, type SetInput, type Draft, type Folder,
   type ImageUpload, type Preferences, type Snapshot, type State, type Transport, type UserProfile } from './types';
+import { openErrors } from './accountStorage';
 import { mergeCardImage, mapSources } from './imageSync';
 import { hasContent } from './content';
 import type { ImageFiles } from './imageFiles';
@@ -15,6 +16,10 @@ const accountChanged = '계정이 변경되었습니다. 다시 시도해 주세
 const deleteRetryInterval = 5_000;
 const maxDeleteRetryInterval = 300_000;
 const message = (error: unknown) => error instanceof Error ? error.message : '저장 중 오류가 발생했습니다.';
+const openMessage = (error: unknown) => {
+  const text = message(error);
+  return openErrors.includes(text) ? text : `기기에 저장된 자료를 열지 못했습니다. 자료는 지워지지 않았습니다.\n${text}`;
+};
 /** The stored list, unless it was saved by a version that kept it in another shape. */
 const todayOf = ({ today }: Preferences): TodayPicks | undefined => (isTodayPicks(today) ? today : undefined);
 const snapshotOf = (s: State): Snapshot => ({ folders: s.folders, sets: s.sets, cards: s.cards,
@@ -97,7 +102,7 @@ export class FlashcardStore {
         // Only this load knows of the skipped drafts, so an unread notice outlives an account switch.
         this.publish({ ...snapshot, imageNames, ready: true,
           ...(skippedDrafts > 0 && { notice: `임시 저장본 ${skippedDrafts}개를 옮기지 못했습니다` }) });
-      } catch (error) { this.publish({ error: message(error) }); throw error; }
+      } catch (error) { this.publish({ error: openMessage(error) }); throw error; }
     }).then(() => { void this.sync(); });
   };
   setOnline = (online: boolean) => {

@@ -23,11 +23,12 @@ export const filePort: FilePort = {
   read: path => at(path).bytes(),
   readBase64: path => at(path).base64(),
   exists: async path => at(path).exists,
+  size: async path => at(path).size,
   remove: async path => at(path).delete(),
   async list(dir) {
     const directory = new Directory(folder, dir);
     if (!directory.exists) return [];
     // A file of unknown age counts as new, so it is not cleaned.
-    return directory.list().filter(entry => entry instanceof File).map(file => ({ name: file.name, modified: file.modificationTime ?? Date.now() }));
+    return directory.list().filter(entry => entry instanceof File).map(file => ({ name: file.name, modified: file.modificationTime ?? Date.now(), size: file.size }));
   },
 };

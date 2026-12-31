@@ -2,6 +2,7 @@ import { useUI } from './theme';
 import { Text } from './Typography';
 import React, {
   forwardRef,
+  useEffect,
   useImperativeHandle,
   useRef,
   useState,
@@ -10,10 +11,25 @@ import { View } from "react-native";
 import type { CardInput } from "../core/types";
 import { RichText, type RichTextHandle } from "../editor/RichText";
 import { chooseImage } from "../platform/images";
+import { store } from "../platform/runtime";
 import { Attachment, Button, showDialog, showError, useImage } from "./kit";
 
 export interface ComposerHandle {
   flush(): Promise<CardInput>;
+}
+
+/** Whether the picture has neither a file nor a remote address. Looks again when `picks` changes: the same picture may be back. */
+function useMissingImage(url: string | undefined, picks: number): boolean {
+  const [missing, setMissing] = useState<string>();
+  useEffect(() => {
+    if (!url) return;
+    let current = true;
+    store.loadImage(url)
+      .then((data) => data === null, () => false) // a failed read does not mean it is gone
+      .then((gone) => { if (current) setMissing(gone ? url : undefined); });
+    return () => { current = false; };
+  }, [url, picks]);
+  return Boolean(url) && missing === url;
 }
 
 export const CardComposer = forwardRef<
@@ -22,11 +38,15 @@ export const CardComposer = forwardRef<
 >(function CardComposer({ card, onChange }, ref) {
   const { colors, s } = useUI();
   const [busy, setBusy] = useState(false);
+  const [picks, setPicks] = useState(0);
   const frontEditor = useRef<RichTextHandle>(null);
   const backEditor = useRef<RichTextHandle>(null);
   const current = useRef(card);
   current.current = card;
   const openImage = useImage();
+  const backImage = card.backImageUrl || card.imageUrl;
+  const missingFront = useMissingImage(card.frontImageUrl, picks);
+  const missingBack = useMissingImage(backImage, picks);
 
   const update = (updates: Partial<CardInput>) => {
     const next = { ...current.current, ...updates };
@@ -64,6 +84,7 @@ export const CardComposer = forwardRef<
           void chooseImage(camera)
             .then((url) => {
               if (!url) return;
+              setPicks((count) => count + 1);
               if (inline) targetEditor.current?.insertImage(url);
               else
                 update({
@@ -86,6 +107,7 @@ export const CardComposer = forwardRef<
       editor: frontEditor,
       htmlField: "termRichText",
       image: card.frontImageUrl,
+      missing: missingFront,
       attachTitle: "질문 사진",
       clear: { frontImageUrl: undefined },
     },
@@ -96,7 +118,8 @@ export const CardComposer = forwardRef<
       html: card.definitionRichText,
       editor: backEditor,
       htmlField: "definitionRichText",
-      image: card.backImageUrl || card.imageUrl,
+      image: backImage,
+      missing: missingBack,
       attachTitle: "답변 사진",
       clear: { backImageUrl: undefined, imageUrl: undefined },
     },
@@ -121,7 +144,7 @@ export const CardComposer = forwardRef<
             onPickImage={() => attach(side, true)}
           />
         </View>
-        <Attachment url={config.image} />
+        {config.missing ? <Text style={s.error}>사진 원본을 찾을 수 없습니다</Text> : <Attachment url={config.image} />}
         <View style={s.row}>
           <View style={{ flexGrow: 1, flexBasis: 150 }}>
             <Button

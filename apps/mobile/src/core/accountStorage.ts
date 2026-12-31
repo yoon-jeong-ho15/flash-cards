@@ -19,6 +19,11 @@ export interface LegacySource {
   getAllKeys(): Promise<readonly string[]>;
 }
 
+const movedDifferently = '옮긴 자료가 이전 자료와 달라 저장하지 않았습니다. 이전 자료는 그대로 있습니다.';
+const newerApp = '이 자료는 더 새로운 앱에서 저장되었습니다. 앱을 업데이트해 주세요.';
+/** Why an account cannot be opened, in words for the user. Any other message comes from a library. */
+export const openErrors: readonly string[] = [unreadable, movedDifferently, newerApp];
+
 const version = 1;
 const tables = `
 CREATE TABLE accounts (
@@ -205,7 +210,7 @@ async function moveAccount(db: Database, legacy: LegacySource, images: ImageFile
     const rows = await db.all<{ key: string; body: string }>('SELECT key, body FROM drafts WHERE account = ?', [account]);
     const savedDrafts = reading(() => Object.fromEntries(rows.map(({ key, body }) => [key, parseObject<Draft>(body)])));
     if (!saved || !sameValue(keyed(saved), keyed(snapshot)) || !sameValue(savedDrafts, drafts)) {
-      throw new Error('옮긴 자료가 이전 자료와 달라 저장하지 않았습니다. 이전 자료는 그대로 있습니다.');
+      throw new Error(movedDifferently);
     }
     return { snapshot: saved, skippedDrafts: skipped };
   });
@@ -213,7 +218,7 @@ async function moveAccount(db: Database, legacy: LegacySource, images: ImageFile
 
 async function prepare(db: Database) {
   const [{ user_version: found }] = await db.all<{ user_version: number }>('PRAGMA user_version');
-  if (found > version) throw new Error('이 자료는 더 새로운 앱에서 저장되었습니다. 앱을 업데이트해 주세요.');
+  if (found > version) throw new Error(newerApp);
   // A saved answer must survive a power loss.
   await db.exec('PRAGMA journal_mode = WAL');
   await db.exec('PRAGMA synchronous = FULL');

@@ -1,5 +1,5 @@
 import { digest, CryptoDigestAlgorithm, randomUUID } from 'expo-crypto';
-import { bounded, cardDataImages, createCloudSync, replaceCardImage, type CloudWrite } from '@flashcards/shared';
+import { bounded, cardDataImages, createCloudSync, plainText, replaceCardImage, type CloudWrite } from '@flashcards/shared';
 import { collection, deleteDoc, deleteField, doc, documentId, getDocsFromServer, query, runTransaction, updateDoc, where, writeBatch } from 'firebase/firestore';
 import { auth, configured, db, storage } from './firebase';
 import { getDownloadURL, ref, uploadBytesResumable, type UploadTaskSnapshot } from 'firebase/storage';
@@ -44,19 +44,24 @@ export async function uploadImage(dataUrl: string, uid: string, active: () => bo
   } catch (error) { task.cancel(); throw error; }
 }
 type ReadImage = Parameters<Transport['push']>[5];
+function lostOriginal(card: Card): string {
+  const text = [...(plainText(card.termRichText) || plainText(card.definitionRichText))];
+  const start = text.slice(0, 20).join('') + (text.length > 20 ? '…' : '');
+  return `카드의 사진 원본을 찾을 수 없습니다${start && `: ${start}`}\n카드를 열어 사진을 지우거나 다시 첨부해 주세요.`;
+}
 /** The picture as a data: URL, whether the card holds it or names a file. */
-async function originalData(original: string, readImage: ReadImage): Promise<string> {
+async function originalData(card: Card, original: string, readImage: ReadImage): Promise<string> {
   if (/^data:/i.test(original)) return original;
   const name = localImageName(original);
   const data = name && await readImage?.(name);
-  if (!data) throw new Error('카드의 사진 원본을 찾을 수 없습니다');
+  if (!data) throw new Error(lostOriginal(card));
   return data;
 }
 async function uploadEmbeddedImages(card: Card, uid: string, active: () => boolean, cache: Map<string, string>,
   onImage?: (image: ImageUpload) => Promise<void>, readImage?: ReadImage): Promise<Card> {
   let output = card;
   for (const original of cardDataImages(card)) {
-    if (!cache.has(original)) cache.set(original, await uploadImage(await originalData(original, readImage), uid, active));
+    if (!cache.has(original)) cache.set(original, await uploadImage(await originalData(card, original, readImage), uid, active));
     const url = cache.get(original)!;
     // Persist each upload before a batch commit; partial failures retain reusable results.
     await onImage?.({ cardId: card.id, original, url });

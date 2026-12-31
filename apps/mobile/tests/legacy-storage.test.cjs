@@ -1,6 +1,10 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { createHash } = require('node:crypto');
+const { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const esbuild = require('esbuild');
 const { load, nodeFiles, nodeDatabase, accountKey } = require('./helpers.cjs');
 
 const { createAccountStorage } = load('core/accountStorage.ts');
@@ -315,6 +319,65 @@ test('only a value that cannot be read is recovered', async () => {
   assert.deepEqual(await legacy.getAllKeys(), ['big', 'small']);
   assert.deepEqual([await legacy.getItem('small'), await legacy.getItem('none'), await legacy.getItem('big')], ['value', null, 'big value']);
   assert.deepEqual(recovered, ['big']);
+});
+
+/** platform/legacyStorage.ts on Android, over real folders. */
+function platformFixture() {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'flash-cards-legacy-'));
+  const databases = path.join(dir, 'databases'), cache = path.join(dir, 'cache');
+  [databases, cache].forEach(folder => mkdirSync(folder));
+  const old = nodeDatabase(path.join(databases, 'RKStorage'));
+  old.exec("CREATE TABLE catalystLocalStorage (key TEXT, value TEXT); INSERT INTO catalystLocalStorage VALUES ('big', 'big value')");
+  old.close();
+  const undeletable = new Set();
+  const address = parts => path.join(...parts.map(part => part.path ?? part));
+  class Entry {
+    constructor(...parts) { this.path = address(parts); this.name = path.basename(this.path); this.uri = `file://${this.path}`; }
+    get exists() { return existsSync(this.path); }
+    delete() { if (undeletable.has(this.name)) throw new Error('busy'); rmSync(this.path, { recursive: true }); }
+  }
+  class File extends Entry { async copy(to) { copyFileSync(this.path, to.path); } }
+  class Directory extends Entry {
+    create() { mkdirSync(this.path); }
+    list() { return readdirSync(this.path, { withFileTypes: true }).map(entry => new (entry.isDirectory() ? Directory : File)(this, entry.name)); }
+  }
+  const mocks = {
+    '@react-native-async-storage/async-storage': { getItem: async () => { throw new Error('Row too big'); } },
+    'expo-crypto': { randomUUID: () => 'new' },
+    'expo-file-system': { File, Directory, Paths: { document: { parentDirectory: dir }, cache: new Directory(cache) } },
+    'expo-sqlite': { openDatabaseAsync: async (name, _options, folder) => {
+      const db = nodeDatabase(path.join(folder, name));
+      return { getAllAsync: db.all, closeAsync: async () => db.close() };
+    } },
+    'react-native': { Platform: { OS: 'android' } },
+  };
+  const source = esbuild.buildSync({ entryPoints: [path.resolve(__dirname, '../src/platform/legacyStorage.ts')], bundle: true,
+    platform: 'node', format: 'cjs', write: false, external: Object.keys(mocks) }).outputFiles[0].text;
+  const module = { exports: {} };
+  new Function('require', 'module', 'exports', source)(name => mocks[name] ?? require(name), module, module.exports);
+  return { dir, cache, undeletable, Directory, legacyStorage: module.exports.legacyStorage };
+}
+
+test('recovery first deletes the copies that an interrupted one left', async t => {
+  const warn = t.mock.method(console, 'warn', () => {});
+  const h = platformFixture();
+  t.after(() => rmSync(h.dir, { recursive: true, force: true }));
+  for (const folder of ['legacy-1', 'legacy-2', 'legacy-3', 'other']) {
+    mkdirSync(path.join(h.cache, folder));
+    writeFileSync(path.join(h.cache, folder, 'RKStorage'), 'old');
+  }
+  h.undeletable.add('legacy-1');
+  // Before the new copy is made, as there may be no room for two.
+  const { create } = h.Directory.prototype;
+  let before;
+  h.Directory.prototype.create = function () { before = readdirSync(h.cache).sort(); create.call(this); };
+  assert.equal(await h.legacyStorage.getItem('big'), 'big value');
+  assert.deepEqual(before, ['legacy-1', 'other']);
+  assert.deepEqual(readdirSync(h.cache).sort(), ['legacy-1', 'other']);
+  assert.deepEqual(warn.mock.calls.map(({ arguments: [, reason] }) => reason.message), ['busy']);
+
+  h.Directory.prototype.list = () => { throw new Error('no list'); };
+  assert.equal(await h.legacyStorage.getItem('big'), 'big value');
 });
 
 test('the first error is reported when recovery is unavailable, fails or finds nothing', async t => {

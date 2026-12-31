@@ -272,12 +272,12 @@ test('a draft removed right after it was written stays removed', async () => {
   assert.equal(await storage.readDraft(draftKey('a')), null);
 });
 
-/** Five old picture files: used by a card, a conflict, a draft, a used address, and by nothing. */
+/** Six old picture files: used by a card, a conflict, a draft by its address and by its name, a used address, and by nothing. */
 async function withImages() {
   const all = setup();
   const { images, port, storage } = all;
   const long = new Date(Date.now() - 25 * 60 * 60 * 1000);
-  for (const text of ['card', 'conflict', 'draft', 'remote', 'unused']) {
+  for (const text of ['card', 'conflict', 'draft', 'draft file', 'remote', 'unused']) {
     await images.saveDataUrl('a', dataUrl(text));
     await fs.utimes(path.join(port.dir, 'user-a', nameOf(text)), long, long);
   }
@@ -286,10 +286,10 @@ async function withImages() {
     cardConflicts: { c1: card('c1', { definitionRichText: `<img src="local-image:${nameOf('conflict')}">` }) },
     imageNames: { 'https://x/used': nameOf('remote'), 'https://x/draft': nameOf('draft'), 'https://x/unused': nameOf('unused') },
   });
-  await storage.writeDraft(draftKey('a'), draft({ backImageUrl: 'https://x/draft' }));
+  await storage.writeDraft(draftKey('a'), draft({ backImageUrl: 'https://x/draft', frontImageUrl: `local-image:${nameOf('draft file')}` }));
   return { ...all, snapshot, files: async () => (await port.list('user-a')).map(file => file.name).sort() };
 }
-const kept = ['card', 'conflict', 'draft', 'remote'].map(nameOf).sort();
+const kept = ['card', 'conflict', 'draft', 'draft file', 'remote'].map(nameOf).sort();
 
 test('cleaning keeps pictures of cards, conflicts and drafts and removes the rest', async () => {
   const { storage, reopen, snapshot, files } = await withImages();
@@ -322,7 +322,7 @@ test('cleaning drops nothing when the files cannot be listed', async t => {
   port.list = async () => { throw new Error('busy'); };
   assert.equal(await storage.cleanImages('a', snapshot), snapshot.imageNames);
   port.list = list;
-  assert.equal((await files()).length, 5);
+  assert.equal((await files()).length, 6);
   assert.deepEqual((await reopen().load('a')).snapshot, snapshot);
   assert.match(String(warn.mock.calls[0].arguments[1]), /busy/);
 });
@@ -332,7 +332,7 @@ test('cleaning is skipped while a draft cannot be read', async () => {
     const { db, storage, reopen, snapshot, files } = await withImages();
     await db.run('INSERT INTO drafts (account, key, body) VALUES (?, ?, ?)', ['user:a', draftKey('a', 's9'), body]);
     assert.equal(await storage.cleanImages('a', snapshot), snapshot.imageNames);
-    assert.equal((await files()).length, 5);
+    assert.equal((await files()).length, 6);
     assert.deepEqual((await reopen().load('a')).snapshot, snapshot);
   }
 });
@@ -342,7 +342,7 @@ test('cleaning rejects when the drafts cannot be queried', async () => {
   const { all } = db;
   db.all = async (sql, params) => { if (/ drafts /.test(sql)) throw new Error('disk error'); return all(sql, params); };
   await assert.rejects(storage.cleanImages('a', snapshot), /disk error/);
-  assert.equal((await files()).length, 5);
+  assert.equal((await files()).length, 6);
 });
 
 test('the returned addresses match the database even if a file cannot be removed', async () => {

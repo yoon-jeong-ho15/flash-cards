@@ -11,7 +11,7 @@ const withSetId = (card: Card & { deckId?: string }): Card => {
   const { deckId, ...rest } = card;
   return { ...rest, setId: rest.setId ?? deckId ?? '' };
 };
-export const readStoredCard = (stored: Card & { deckId?: string }): Card => upgradeStoredCard(withSetId(stored));
+const readStoredCard = (stored: Card & { deckId?: string }): Card => upgradeStoredCard(withSetId(stored));
 /** Reads a stored snapshot, upgrading data saved before decks were renamed to sets. */
 export function parseSnapshot(raw: string): Snapshot & { imageCache?: Record<string, string> } {
   const { decks, preferences: legacyPreferences = {}, ...rest } = JSON.parse(raw) as LegacySnapshot;

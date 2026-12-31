@@ -334,6 +334,32 @@ test('snapshots that are missing required collections still report unreadable st
   await assert.rejects(store.switchUser(null), /읽을 수 없습니다/);
 });
 
+test('a library error while opening is shown with what it means, and still rejects as it was', async () => {
+  const { store, storage } = harness();
+  const broken = new Error('Error code 14: unable to open database file');
+  const { load } = storage;
+  storage.load = async () => { throw broken; };
+  await assert.rejects(store.switchUser(null), error => error === broken);
+  assert.deepEqual([store.getState().ready, store.getState().error],
+    [false, `기기에 저장된 자료를 열지 못했습니다. 자료는 지워지지 않았습니다.\n${broken.message}`]);
+  storage.load = load;
+  await store.switchUser(null);
+  assert.deepEqual([store.getState().ready, store.getState().error], [true, null]);
+});
+test('our own messages about data that cannot be opened are shown as they are', async () => {
+  const shown = async h => { await assert.rejects(h.store.switchUser(null)); return h.store.getState().error; };
+  assert.equal(await shown(harness({}, new Map([[accountKey(), '{broken']]))), '기기에 저장된 데이터를 읽을 수 없습니다. 저장소를 확인한 뒤 다시 시도해 주세요.');
+
+  const newer = harness();
+  await newer.db.exec('PRAGMA user_version = 99');
+  assert.equal(await shown(newer), '이 자료는 더 새로운 앱에서 저장되었습니다. 앱을 업데이트해 주세요.');
+
+  const changed = harness({}, new Map([[accountKey(), JSON.stringify({ ...emptySnapshot(), revision: 3 })]]));
+  const { run } = changed.db;
+  changed.db.run = (sql, params) => run(sql, params.map(value => value === 3 ? 4 : value));
+  assert.equal(await shown(changed), '옮긴 자료가 이전 자료와 달라 저장하지 않았습니다. 이전 자료는 그대로 있습니다.');
+});
+
 test('recordReview stores memory and queues a progress write', async () => {
   const { store } = harness(); await store.switchUser(user('a'));
   await store.saveSet(undefined, { title: '세트' }, [item('A'), item('B')]);

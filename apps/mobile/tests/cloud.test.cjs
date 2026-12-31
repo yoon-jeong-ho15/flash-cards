@@ -207,9 +207,23 @@ test('a card whose picture file is gone stops the sync and stays queued', async 
   await h.store.saveSet(undefined, { title: '세트' }, [{ ...item(), frontImageUrl: 'data:image/jpeg;base64,YWJj' }]);
   await rm(fileURLToPath(h.store.resolveImage(localImage)));
   h.cloud.available = true; await h.store.sync(false);
-  assert.deepEqual([h.store.getState().status, h.store.getState().error], ['error', '카드의 사진 원본을 찾을 수 없습니다']);
+  assert.deepEqual([h.store.getState().status, h.store.getState().error], ['error', '카드의 사진 원본을 찾을 수 없습니다: 질문\n카드를 열어 사진을 지우거나 다시 첨부해 주세요.']);
   assert.equal(context.uploads.length, 0); assert.equal(context.batches.length, 0);
   assert.equal(Object.keys(h.durable('a').outbox).length, 2);
+});
+
+test('the message about a lost original starts with the text of the card', async () => {
+  const { cloud } = await fixture();
+  const lost = '카드의 사진 원본을 찾을 수 없습니다', advice = '\n카드를 열어 사진을 지우거나 다시 첨부해 주세요.';
+  for (const [termRichText, definitionRichText, start] of [
+    [`<p>${'가'.repeat(20)}</p>`, '<p>답</p>', `: ${'가'.repeat(20)}`],
+    [`<p>${'😀'.repeat(21)}</p>`, '<p>답</p>', `: ${'😀'.repeat(20)}…`],
+    [`<img src="${localImage}">`, '<p>뒷면 &amp; 답</p>', ': 뒷면 & 답'],
+    [`<img src="${localImage}">`, '', ''],
+  ]) {
+    const card = { id: 'c', setId: 's', termRichText, definitionRichText, frontImageUrl: localImage };
+    await assert.rejects(cloud.push('a', cardPush(card), () => true, undefined, undefined, async () => null), { message: lost + start + advice });
+  }
 });
 
 test('an uploaded picture whose file is gone keeps its address when the card is edited after a restart', async () => {
