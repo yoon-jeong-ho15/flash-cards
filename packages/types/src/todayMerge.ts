@@ -75,7 +75,8 @@ export function mergeTodayPicks(kept: TodayPicks | undefined, other: TodayPicks)
   return sameTodayPicks(kept, merged) ? kept : merged;
 }
 
-const sameValue = (a: unknown, b: unknown): boolean => {
+/** True when both hold the same JSON value. Key order and undefined fields do not count. */
+export const sameValue = (a: unknown, b: unknown): boolean => {
   if (a === b) return true;
   if (typeof a !== 'object' || typeof b !== 'object' || !a || !b) return false;
   const definedKeys = (value: object) => Object.keys(value).filter((key) => (value as Record<string, unknown>)[key] !== undefined);

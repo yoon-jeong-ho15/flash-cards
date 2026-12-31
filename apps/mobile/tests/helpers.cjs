@@ -48,4 +48,25 @@ function nodeFiles() {
     },
   };
 }
-module.exports = { load, nodeFiles, harness, item, deferred, tick, user, accountKey, emptySnapshot };
+/** Database over node:sqlite. `log` keeps every run as [sql, params]. */
+function nodeDatabase(file = ':memory:') {
+  const { DatabaseSync } = require('node:sqlite');
+  const db = new DatabaseSync(file);
+  const log = [];
+  return {
+    log,
+    close: () => db.close(),
+    exec: async sql => { db.exec(sql); },
+    run: async (sql, params) => { log.push([sql, params]); db.prepare(sql).run(...params); },
+    all: async (sql, params = []) => db.prepare(sql).all(...params),
+    transaction: async work => {
+      db.exec('BEGIN');
+      try {
+        const result = await work();
+        db.exec('COMMIT');
+        return result;
+      } catch (error) { db.exec('ROLLBACK'); throw error; }
+    },
+  };
+}
+module.exports = { load, nodeFiles, nodeDatabase, harness, item, deferred, tick, user, accountKey, emptySnapshot };
