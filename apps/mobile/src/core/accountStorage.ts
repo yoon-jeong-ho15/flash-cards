@@ -141,6 +141,11 @@ async function readAccount(db: Database, account: string): Promise<Snapshot | nu
   });
 }
 
+/** Rows written before an account's first load would be in the way of moving its old data. */
+async function requireLoaded(db: Database, account: string) {
+  if (!(await db.all('SELECT 1 FROM accounts WHERE account = ?', [account])).length) throw new Error('불러오지 않은 계정에는 저장할 수 없습니다.');
+}
+
 type SaveImage = (dataUrl: string) => Promise<string | null>;
 async function externalizeDraft(draft: Draft, save: SaveImage): Promise<Draft> {
   const cards = [];
@@ -245,7 +250,7 @@ export function createAccountStorage({ open, images, legacy }: { open: () => Pro
     }),
     save: (uid, before, after) => serial(db => db.transaction(async () => {
       const account = accountOf(uid);
-      if (!(await db.all('SELECT 1 FROM accounts WHERE account = ?', [account])).length) throw new Error('불러오지 않은 계정에는 저장할 수 없습니다.');
+      await requireLoaded(db, account);
       for (const kind of kinds) await writeItems(db, account, kind, before[kind], after[kind]);
       await writeRecord(db, account, 'outbox', before.outbox, after.outbox, JSON.stringify);
       await writeRecord(db, account, 'card_conflicts', before.cardConflicts, after.cardConflicts, JSON.stringify);
@@ -277,6 +282,7 @@ export function createAccountStorage({ open, images, legacy }: { open: () => Pro
     }),
     writeDraft: (key, draft) => serial(async db => {
       const { account, uid } = draftAccount(key);
+      await requireLoaded(db, account);
       await writeDraftRow(db, account, key, await externalizeDraft(draft, dataUrl => images.saveDataUrl(uid, dataUrl)));
     }),
     removeDraft: key => serial(db => db.run('DELETE FROM drafts WHERE account = ? AND key = ?', [draftAccount(key).account, key])),

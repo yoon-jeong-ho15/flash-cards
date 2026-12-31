@@ -1,21 +1,27 @@
 import type { Database } from './accountStorage';
 import { unreadable } from './legacySnapshot';
 
+const parts = `
+WITH RECURSIVE parts(start) AS (
+  SELECT 1
+  UNION ALL
+  SELECT start + ? FROM parts WHERE start + ? <= (SELECT length(value) FROM catalystLocalStorage WHERE key = ?)
+)
+SELECT substr(value, start, ?) AS text, length(value) AS length
+FROM parts CROSS JOIN catalystLocalStorage WHERE key = ? ORDER BY start`;
+
 /**
- * Reads a value of Android's AsyncStorage database in parts, for one too large to be read at once.
+ * Reads a value of Android's AsyncStorage database as rows of at most `chunk` characters, for one too large for a
+ * single row. One statement returns them all, so they belong to the same version of the value.
  * SQL counts code points, not JavaScript's string length, so a part never ends inside an emoji.
  * Null if there is no such key.
  */
 export async function readLargeValue(db: Pick<Database, 'all'>, key: string, chunk = 500_000): Promise<string | null> {
-  const [row] = await db.all<{ length: number }>('SELECT length(value) AS length FROM catalystLocalStorage WHERE key = ?', [key]);
-  if (!row) return null;
-  let value = '';
-  for (let start = 1; start <= row.length; start += chunk) {
-    const [part] = await db.all<{ text: string; length: number }>(
-      'SELECT substr(value, ?, ?) AS text, length(value) AS length FROM catalystLocalStorage WHERE key = ?', [start, chunk, key]);
-    // Parts of two different values must not be joined.
-    if (!part || part.length !== row.length) throw new Error(unreadable);
-    value += part.text;
-  }
+  const rows = await db.all<{ text: string; length: number }>(parts, [chunk, chunk, key, chunk, key]);
+  if (!rows.length) return null;
+  const value = rows.map(row => row.text).join('');
+  let length = 0;
+  for (const _ of value) length++;
+  if (length !== rows[0].length) throw new Error(unreadable);
   return value;
 }

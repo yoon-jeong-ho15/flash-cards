@@ -243,6 +243,7 @@ test('a draft is stored with its pictures as files of its own account', async ()
   for (const uid of [undefined, 'a']) {
     const { db, images, storage, reopen } = setup();
     const key = draftKey(uid, 's1');
+    await storage.load(uid);
     assert.equal(await storage.readDraft(key), null);
     await storage.writeDraft(key, draft({ frontImageUrl: dataUrl('1'), termRichText: `<p>q</p><img src="${dataUrl('2')}">` }));
     const [{ body }] = await db.all('SELECT body FROM drafts');
@@ -266,6 +267,7 @@ test('a draft whose key names no account is refused', async () => {
 
 test('a draft removed right after it was written stays removed', async () => {
   const { storage } = setup();
+  await storage.load('a');
   await Promise.all([storage.writeDraft(draftKey('a'), draft({ frontImageUrl: dataUrl('1') })), storage.removeDraft(draftKey('a'))]);
   assert.equal(await storage.readDraft(draftKey('a')), null);
 });

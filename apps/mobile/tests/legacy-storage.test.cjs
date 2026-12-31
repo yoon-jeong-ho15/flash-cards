@@ -273,13 +273,30 @@ test('parts of any size add up to the value', async () => {
   assert.equal(await readLargeValue(db, 'missing'), null);
 });
 
-test('a value that changes while it is read is refused', async () => {
-  for (const sql of ['DELETE FROM catalystLocalStorage', "UPDATE catalystLocalStorage SET value = 'abc'", "UPDATE catalystLocalStorage SET value = ''"]) {
-    const { db, parts } = await androidTable({ value: 'abcdef' });
-    const { all } = db;
-    db.all = async (...args) => { if (parts.length === 1) await db.exec(sql); return all(...args); };
-    await assert.rejects(readLargeValue(db, 'value', 2), { message: unreadable }, sql);
-  }
+test('all parts come in order from one query, so they belong to one version of the value', async () => {
+  const { db, parts } = await androidTable({ value: 'abcdefg', other: 'UVWXYZ' });
+  const { all } = db;
+  let calls = 0;
+  db.all = async (...args) => { calls++; return all(...args); };
+  assert.equal(await readLargeValue(db, 'value', 2), 'abcdefg');
+  assert.equal(calls, 1);
+  assert.deepEqual(parts, ['ab', 'cd', 'ef', 'g']);
+});
+
+test('a value that does not add up to its length is refused', async () => {
+  const { db } = await androidTable({ value: 'abcdef' });
+  const { all } = db;
+  db.all = async (...args) => (await all(...args)).slice(0, -1);
+  await assert.rejects(readLargeValue(db, 'value', 2), { message: unreadable });
+});
+
+test('a draft written before its account was loaded is refused, and the account still moves', async () => {
+  const { db, port, storage, reopen } = setup();
+  await assert.rejects(storage.writeDraft(draftKey('a', 's2'), draft({ frontImageUrl: dataUrl('early') })), { message: '불러오지 않은 계정에는 저장할 수 없습니다.' });
+  assert.deepEqual(await db.all('SELECT * FROM drafts'), []);
+  assert.deepEqual(await port.list('user-a'), []);
+  assert.deepEqual(await reopen().load('a'), { snapshot: moved, skippedDrafts: 0 });
+  assert.deepEqual(await reopen().readDraft(draftKey('a')), movedDraft);
 });
 
 test('a moved account can be saved and read like any other', async () => {
