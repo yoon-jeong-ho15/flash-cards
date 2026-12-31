@@ -15,7 +15,7 @@ export function ImageProvider({ children }: { children: React.ReactNode }) {
   return (
     <ImageContext.Provider
       value={(value) => {
-        if (/^(https:\/\/|data:image\/)/i.test(value)) {
+        if (store.isImage(value)) {
           setURL(value);
           setZoom(1);
         }

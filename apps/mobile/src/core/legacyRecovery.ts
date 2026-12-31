@@ -32,7 +32,10 @@ export const withRecovery = (storage: LegacySource, recover?: (key: string) => P
   async getItem(key) {
     try { return await storage.getItem(key); }
     catch (error) {
-      const value = await recover?.(key).catch(() => null);
+      const value = await recover?.(key).catch(reason => {
+        console.warn('Failed to recover an old value', reason);
+        return null;
+      });
       // Null would start the account empty, but a missing key is no error in the first place.
       if (value == null) throw error;
       return value;

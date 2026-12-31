@@ -317,10 +317,12 @@ test('only a value that cannot be read is recovered', async () => {
   assert.deepEqual(recovered, ['big']);
 });
 
-test('the first error is reported when recovery is unavailable, fails or finds nothing', async () => {
+test('the first error is reported when recovery is unavailable, fails or finds nothing', async t => {
+  const warn = t.mock.method(console, 'warn', () => {});
   const broken = new Error('Row too big');
   const storage = { getAllKeys: async () => [], getItem: async () => { throw broken; } };
   for (const recover of [undefined, async () => { throw new Error('no copy'); }, async () => null]) {
     await assert.rejects(withRecovery(storage, recover).getItem('big'), error => error === broken);
   }
+  assert.deepEqual(warn.mock.calls.map(({ arguments: [, reason] }) => reason.message), ['no copy']);
 });

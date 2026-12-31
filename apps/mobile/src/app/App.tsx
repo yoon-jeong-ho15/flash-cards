@@ -25,7 +25,7 @@ import { Quiz } from '../ui/Quiz';
 import { ListQuiz } from '../ui/ListQuiz';
 import { TodaySession } from '../ui/TodaySession';
 import { StudyFolder } from '../ui/StudyFolder';
-import { Button, DialogHost, ImageProvider, showError } from '../ui/kit';
+import { Button, DialogHost, ImageProvider, showDialog, showError } from '../ui/kit';
 import { useNav, type HomeTab, type StackParams } from '../ui/navigation';
 import { Icon, iconFonts, type IconName } from '../ui/Icon';
 import { useCover } from '../ui/cover';
@@ -295,6 +295,11 @@ function Bootstrap() {
     const active = AppState.addEventListener('change', status => { if (status === 'active') void store.sync(); });
     return () => { unsubscribeAuth(); unsubscribeNet(); active.remove(); };
   }, []);
+  useEffect(() => {
+    if (!state.notice) return;
+    showDialog('알림', state.notice);
+    store.dismissNotice();
+  }, [state.notice]);
   if (iconError) throw iconError;
   if (!state.ready || !iconsReady) return <SafeAreaView style={[s.page, { flex: 1, justifyContent: 'center' }]}>{state.error ? <><Text style={s.error}>{state.error}</Text><Button title="저장 자료 다시 불러오기" onPress={() => { void store.switchUser(state.user).catch(() => {}); }} /></> : <><ActivityIndicator color={colors.primary} /><Text style={s.muted}>학습 자료를 불러오고 있어요…</Text></>}</SafeAreaView>;
   return <Workspace key={state.session} />;
