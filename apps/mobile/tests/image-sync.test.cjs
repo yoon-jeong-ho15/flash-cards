@@ -2,7 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { load } = require('./helpers.cjs');
 
-const { mapSources } = load('core/imageSync.ts');
+const { mapSources, cardDataImages } = load('core/imageSync.ts');
 const remote = 'https://example.com/image.webp?alt=media&token=a%26b&size=2';
 const original = 'data:image/webp;base64,YWJj';
 
@@ -28,4 +28,13 @@ test('mapSources preserves the quote style and escapes new attribute values', ()
     assert.equal(value, replacement);
     return value;
   }), mapped);
+});
+
+test('cardDataImages finds local images in attachments and img sources, not in text', () => {
+  const card = {
+    frontImageUrl: 'local-image:front.jpg', backImageUrl: remote, imageUrl: original,
+    termRichText: '<p>local-image:text.jpg</p><img src="local-image:term.png">',
+    definitionRichText: '<p data-x="local-image:attr.jpg">a</p><img src="local-image:front.jpg">',
+  };
+  assert.deepEqual(cardDataImages(card), ['local-image:front.jpg', original, 'local-image:term.png']);
 });

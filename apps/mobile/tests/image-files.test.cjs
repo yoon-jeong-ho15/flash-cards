@@ -1,0 +1,151 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { createHash } = require('node:crypto');
+const fs = require('node:fs/promises');
+const { pathToFileURL } = require('node:url');
+const { load, nodeFiles } = require('./helpers.cjs');
+
+const { createImageFiles } = load('core/imageFiles.ts');
+const { localImageRef, localImageName, cardImageUrls, externalizeCard, hasDataImages } = load('core/localImages.ts');
+
+const abc = 'data:image/jpeg;base64,YWJj';
+const name = 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad.jpg';
+const hour = 60 * 60 * 1000;
+const sha256 = async bytes => createHash('sha256').update(bytes).digest('hex');
+const setup = now => { const port = nodeFiles(); return { port, images: createImageFiles(port, sha256, now) }; };
+const names = async (port, dir) => (await port.list(dir)).map(file => file.name).sort();
+
+test('the same picture is stored once and read back as the same data URL', async () => {
+  const { port, images } = setup();
+  assert.equal(await images.saveDataUrl('a', abc), `local-image:${name}`);
+  assert.equal(await images.saveDataUrl('a', abc), `local-image:${name}`);
+  assert.equal(await images.saveDataUrl('a', abc.replace('jpeg', 'jpg')), `local-image:${name}`);
+  assert.deepEqual(await names(port, 'user-a'), [name]);
+  assert.equal(await images.readDataUrl('a', name), abc);
+  assert.equal(await images.readDataUrl(undefined, name), null);
+  await images.saveDataUrl(undefined, abc);
+  assert.deepEqual(await names(port, 'guest'), [name]);
+});
+
+test('unsupported or broken data URLs create no file', async () => {
+  const { port, images } = setup();
+  for (const url of ['data:image/svg+xml;base64,YWJj', 'data:image/png;base64,%%%', 'data:image/png;base64,a', 'data:image/png;base64,  ']) {
+    assert.equal(await images.saveDataUrl('a', url), null, url);
+  }
+  assert.deepEqual(await fs.readdir(port.dir), []);
+});
+
+test('a failed write or move rejects and leaves no file', async () => {
+  for (const step of ['write', 'move']) {
+    const port = nodeFiles();
+    const images = createImageFiles({ ...port, [step]: async () => { throw new Error('disk full'); } }, sha256);
+    await assert.rejects(images.saveDataUrl('a', abc), /disk full/);
+    assert.deepEqual(await names(port, 'user-a'), []);
+  }
+});
+
+test('a move that loses to another save of the same picture still succeeds', async () => {
+  const port = nodeFiles();
+  const images = createImageFiles({ ...port, move: async (from, to) => { await port.write(to, new TextEncoder().encode('abc')); throw new Error('exists'); } }, sha256);
+  assert.equal(await images.saveDataUrl('a', abc), `local-image:${name}`);
+  assert.deepEqual(await names(port, 'user-a'), [name]);
+});
+
+test('a picture file is copied in under its hash, and a failed copy leaves nothing', async () => {
+  const { port, images } = setup();
+  await port.write('picked.jpg', new TextEncoder().encode('abc'));
+  const source = `${port.root}/picked.jpg`;
+  assert.equal(await images.saveFile('a', source), `local-image:${name}`);
+  assert.equal(await images.saveFile('a', source), `local-image:${name}`);
+  assert.deepEqual(await names(port, 'user-a'), [name]);
+  assert.equal(await images.readDataUrl('a', name), abc);
+  await assert.rejects(images.saveFile('a', pathToFileURL('/nonexistent/x.jpg').href));
+  const failing = createImageFiles({ ...port, read: async () => { throw new Error('unreadable'); } }, sha256);
+  await assert.rejects(failing.saveFile('b', source), /unreadable/);
+  assert.deepEqual(await names(port, 'user-b'), []);
+});
+
+test('only well formed names are accepted', async () => {
+  const { port, images } = setup();
+  assert.equal(localImageName(localImageRef(name)), name);
+  for (const bad of ['local-image:../../x.jpg', `local-image:${name.toUpperCase()}`, `local-image:${name.replace('jpg', 'svg')}`, name, `local-image:${name}/x`]) {
+    assert.equal(localImageName(bad), null, bad);
+  }
+  await port.write('x.jpg', new Uint8Array([1]));
+  assert.equal(await images.readDataUrl('a', '../x.jpg'), null);
+  assert.throws(() => images.uri('a', '../x.jpg'));
+});
+
+test('an existing picture that cannot be read rejects', async () => {
+  const { port, images } = setup();
+  await images.saveDataUrl('a', abc);
+  const failing = createImageFiles({ ...port, readBase64: async () => { throw new Error('unreadable'); } }, sha256);
+  await assert.rejects(failing.readDataUrl('a', name), /unreadable/);
+});
+
+test('addresses stay inside the image folder', () => {
+  const { port, images } = setup();
+  for (const uid of ['a', '../b', '..', undefined]) {
+    const uri = images.uri(uid, name);
+    assert.ok(new URL(uri).href.startsWith(`${port.root}/`), uri);
+    assert.equal(images.owns(uri), true, uri);
+  }
+  for (const uri of ['file:///etc/hosts', `${port.root}/../x`, `${port.root}/a/%2E%2E/%2E%2E/x`, `${port.root}-other/x`, `${port.root}/%`]) {
+    assert.equal(images.owns(uri), false, uri);
+  }
+});
+
+test('clean removes only unkept files older than a day, in one account', async () => {
+  const now = Date.now();
+  const { port, images } = setup(() => now);
+  const put = async (file, age) => {
+    await port.write(file, new Uint8Array([1]));
+    const time = new Date(now - age * hour);
+    await fs.utimes(`${port.dir}/${file}`, time, time);
+  };
+  await put('user-a/kept.jpg', 25);
+  await put('user-a/recent.jpg', 23);
+  await put('user-a/old.jpg', 25);
+  await put('user-a/old.jpg.abc.tmp', 25);
+  await put('user-a/new.jpg.abc.tmp', 1);
+  await put('user-b/old.jpg', 25);
+  await images.clean('a', new Set(['kept.jpg']));
+  assert.deepEqual(await names(port, 'user-a'), ['kept.jpg', 'new.jpg.abc.tmp', 'recent.jpg']);
+  assert.deepEqual(await names(port, 'user-b'), ['old.jpg']);
+  await images.clean('nobody', new Set());
+
+  await put('user-a/first.jpg', 25);
+  await put('user-a/second.jpg', 25);
+  const failing = createImageFiles({ ...port, remove: async file => { if (file.endsWith('first.jpg')) throw new Error('busy'); await port.remove(file); } }, sha256, () => now);
+  await assert.rejects(failing.clean('a', new Set(['kept.jpg'])), /busy/);
+  assert.deepEqual(await names(port, 'user-a'), ['first.jpg', 'kept.jpg', 'new.jpg.abc.tmp', 'recent.jpg']);
+});
+
+const card = () => ({
+  id: 'c', frontImageUrl: abc, backImageUrl: abc, imageUrl: abc,
+  termRichText: `<p>q</p><img src="${abc}">`, definitionRichText: `<img src="${abc}">`,
+});
+
+test('externalizeCard saves each picture once and rewrites every use', async () => {
+  const input = card();
+  const saved = [];
+  assert.equal(hasDataImages(input), true);
+  assert.deepEqual(cardImageUrls(input), [abc]);
+  const result = await externalizeCard(input, async url => { saved.push(url); return 'local-image:p.jpg'; });
+  assert.deepEqual(saved, [abc]);
+  assert.deepEqual(result, {
+    id: 'c', frontImageUrl: 'local-image:p.jpg', backImageUrl: 'local-image:p.jpg', imageUrl: 'local-image:p.jpg',
+    termRichText: '<p>q</p><img src="local-image:p.jpg">', definitionRichText: '<img src="local-image:p.jpg">',
+  });
+  assert.deepEqual(input, card());
+  assert.equal(hasDataImages(result), false);
+  assert.deepEqual(cardImageUrls(result), ['local-image:p.jpg']);
+});
+
+test('externalizeCard keeps the same object when nothing changes', async () => {
+  const input = card();
+  assert.equal(await externalizeCard(input, async () => null), input);
+  const plain = { termRichText: '<p>data:x</p>', definitionRichText: '', imageUrl: 'https://example.com/a.jpg' };
+  assert.equal(await externalizeCard(plain, async () => assert.fail('nothing to save')), plain);
+  assert.equal(hasDataImages(plain), false);
+});
