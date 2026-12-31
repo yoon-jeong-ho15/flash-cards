@@ -2,7 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { createHash } = require('node:crypto');
 const fs = require('node:fs/promises');
-const { pathToFileURL } = require('node:url');
+const { pathToFileURL, fileURLToPath } = require('node:url');
 const { load, nodeFiles } = require('./helpers.cjs');
 
 const { createImageFiles } = load('core/imageFiles.ts');
@@ -38,7 +38,12 @@ test('unsupported or broken data URLs create no file', async () => {
 test('a failed write or move rejects and leaves no file', async () => {
   for (const step of ['write', 'move']) {
     const port = nodeFiles();
-    const images = createImageFiles({ ...port, [step]: async () => { throw new Error('disk full'); } }, sha256);
+    // The failing write still leaves part of the file behind.
+    const fail = async (...args) => {
+      if (step === 'write') await port.write(args[0], args[1].slice(0, 1));
+      throw new Error('disk full');
+    };
+    const images = createImageFiles({ ...port, [step]: fail }, sha256);
     await assert.rejects(images.saveDataUrl('a', abc), /disk full/);
     assert.deepEqual(await names(port, 'user-a'), []);
   }
@@ -93,6 +98,20 @@ test('addresses stay inside the image folder', () => {
   for (const uri of ['file:///etc/hosts', `${port.root}/../x`, `${port.root}/a/%2E%2E/%2E%2E/x`, `${port.root}-other/x`, `${port.root}/%`]) {
     assert.equal(images.owns(uri), false, uri);
   }
+});
+
+test('each account has its own folder that a file address reads literally', async () => {
+  const { port, images } = setup();
+  const folders = new Set();
+  for (const uid of ['a', 'a_b', 'a b', '../b', '한']) {
+    await images.saveDataUrl(uid, abc);
+    const uri = images.uri(uid, name);
+    assert.equal(decodeURIComponent(uri), uri);
+    assert.equal(await fs.readFile(fileURLToPath(uri), 'utf8'), 'abc', uid);
+    folders.add(uri);
+  }
+  assert.equal(folders.size, 5);
+  assert.equal(images.uri('../b', name), `${port.root}/user-_002e_002e_002fb/${name}`);
 });
 
 test('clean removes only unkept files older than a day, in one account', async () => {

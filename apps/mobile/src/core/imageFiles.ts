@@ -23,8 +23,9 @@ export interface ImageFiles {
 
 const dataImage = /^data:image\/(png|jpe?g|gif|webp);base64,([a-z0-9+/=\s]+)$/i;
 const grace = 24 * 60 * 60 * 1000;
-// encodeURIComponent keeps ".", which must not form a ".." folder.
-const folder = (uid: string | undefined) => uid ? `user-${encodeURIComponent(uid).replace(/\./g, '%2E')}` : 'guest';
+// No "%", which file:// readers decode. "_" is escaped too, so two uids never share a folder.
+const escape = (char: string) => `_${char.charCodeAt(0).toString(16).padStart(4, '0')}`;
+const folder = (uid: string | undefined) => uid ? `user-${uid.replace(/[^A-Za-z0-9-]/g, escape)}` : 'guest';
 const temporary = (stem: string) => `${stem}.${Math.random().toString(36).slice(2)}.tmp`;
 
 function decode(base64: string): Uint8Array | null {
