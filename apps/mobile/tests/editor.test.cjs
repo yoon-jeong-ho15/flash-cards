@@ -285,3 +285,31 @@ for (const [place, html, typed, deleted] of [
     assert.equal(h.editor.getHTML(), deleted);
   });
 }
+
+for (const [place, html, cursor, typed] of [
+  ['into an empty card', '<p></p>', 1, `${img('b')}<p>x</p>`],
+  ['after text', '<p>AC</p>', 3, `<p>AC</p>${img('b')}<p>x</p>`],
+  ['inside text', '<p>AC</p>', 2, `<p>A</p>${img('b')}<p>xC</p>`],
+  ['before text', '<p>AC</p>', 1, `<p></p>${img('b')}<p>xAC</p>`],
+]) {
+  test(`typing after a picture is inserted ${place} keeps the picture`, t => {
+    const { window, close } = document();
+    t.after(close);
+    window.nativeReceive({ type: 'init', editable: true, html });
+    const { editor } = window.document.querySelector('.tiptap');
+    editor.commands.setTextSelection(cursor);
+    window.nativeReceive({ type: 'image', url: picture('b') });
+    editor.view.dispatch(editor.state.tr.insertText('x'));
+    assert.equal(editor.getHTML(), typed);
+  });
+}
+test('a second inserted picture goes after the first', t => {
+  const { window, close } = document();
+  t.after(close);
+  window.nativeReceive({ type: 'init', editable: true, html: '<p>A</p>' });
+  const { editor } = window.document.querySelector('.tiptap');
+  editor.commands.setTextSelection(2);
+  window.nativeReceive({ type: 'image', url: picture('a') });
+  window.nativeReceive({ type: 'image', url: picture('b') });
+  assert.equal(editor.getHTML(), `<p>A</p>${img('a')}${img('b')}`);
+});
