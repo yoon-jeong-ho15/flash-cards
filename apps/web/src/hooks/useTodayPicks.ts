@@ -1,12 +1,12 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
-  drawMore, markTodayDone, refreshTodayPicks, todayGroups,
+  drawMore, markTodayDone, refreshTodayPicks,
   type MoreKind, type TodayBundleKind, type TodayGroup, type TodayPicks,
 } from '@flashcards/types';
-import { hasListItems, sortSets } from '@flashcards/shared';
+import { hasListItems } from '@flashcards/shared';
 import { useFlashcardStore } from '../store/useFlashcardStore';
 import { useActiveLibrary } from './useActiveLibrary';
-import { useSetSortPreference } from './useSetSortPreference';
+import { useFolderGroups } from './useFolderGroups';
 import { loadTodayPicks, saveTodayPicks } from '../services/todayStorage';
 
 /** 'none': nothing to add, or the day changed. 'failed': the browser could not store the cards. */
@@ -27,9 +27,8 @@ export function useTodayPicks(): {
   const uid = useFlashcardStore((state) => state.user?.uid);
   const version = useFlashcardStore((state) => state.todayVersion);
   const sync = useFlashcardStore((state) => state.flushPendingSync);
-  const { folders, sets, cards } = useActiveLibrary();
-  const [folderSort] = useSetSortPreference('flashcard_folder_sort');
-  const groups = useMemo(() => todayGroups(sortSets(folders, folderSort), sets, cards), [folders, folderSort, sets, cards]);
+  const { cards } = useActiveLibrary();
+  const groups = useFolderGroups();
   const [picks, setPicks] = useState<TodayPicks | null>(null);
   const [visibleAt, setVisibleAt] = useState(0);
 

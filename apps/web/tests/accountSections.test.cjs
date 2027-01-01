@@ -66,8 +66,10 @@ function live(name, days) {
   const component = h.load(path.join(h.root, `components/account/${name}.tsx`))[name];
   return at => elements(renderer.render(() => component({ now: at })));
 }
+/** Every element below `tree`, also those the section's own (hookless) parts render. */
 const elements = tree => !tree || typeof tree !== 'object' ? []
-  : Array.isArray(tree) || typeof tree[Symbol.iterator] === 'function' ? [...tree].flatMap(elements) : [tree, ...elements(tree.props.children)];
+  : Array.isArray(tree) || typeof tree[Symbol.iterator] === 'function' ? [...tree].flatMap(elements)
+  : [tree, ...elements(typeof tree.type === 'function' ? tree.type(tree.props) : tree.props.children)];
 
 test('back on this month, the calendar follows today into the next one', () => {
   const show = live('StudyLogSection', { '2026-11-30': { p: [3, 3] } });

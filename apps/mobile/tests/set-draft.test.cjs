@@ -5,7 +5,7 @@ const esbuild = require('esbuild');
 const { JSDOM } = require('jsdom');
 const React = require('react');
 const { act } = React;
-const { harness, deferred, item, tick, user, accountKey } = require('./helpers.cjs');
+const { harness, deferred, item, tick, user } = require('./helpers.cjs');
 
 const source = esbuild.buildSync({
   entryPoints: [path.resolve(__dirname, '../src/ui/SetEditor.tsx')],
@@ -29,7 +29,7 @@ async function fixture(t) {
   const { createRoot } = require('react-dom/client');
   let root;
 
-  const { store, storage, map } = harness();
+  const { store, storage, durable } = harness();
   const uid = 'author';
   await store.switchUser(user(uid));
   const setId = await store.saveSet(undefined, { title: 'Original' }, [item()]);
@@ -40,8 +40,10 @@ async function fixture(t) {
   const alerts = [];
   const timers = new Map();
   const listeners = new Set();
+  const pressables = new Map();
   let nextTimer = 0;
   let nextCard;
+  let flushError = null;
   let nextUUID = 0;
   let orderSheet;
   let composer;
@@ -57,6 +59,7 @@ async function fixture(t) {
     React.useImperativeHandle(ref, () => ({
       async flush() {
         events.push('flush');
+        if (flushError) throw flushError;
         const value = nextCard ? { ...card, ...nextCard } : card;
         onChange(value);
         return value;
@@ -82,8 +85,10 @@ async function fixture(t) {
     react: React,
     'react-native': {
       View: passthrough, ScrollView: passthrough,
-      Pressable: ({ accessibilityLabel, disabled, onPress, children }) =>
-        React.createElement('button', { 'aria-label': accessibilityLabel, disabled, onClick: onPress }, children),
+      Pressable: ({ accessibilityLabel, disabled, onPress, children }) => {
+        pressables.set(accessibilityLabel, { onPress });
+        return React.createElement('button', { 'aria-label': accessibilityLabel, disabled, onClick: onPress }, children);
+      },
       AppState: { addEventListener: (_event, listener) => {
         listeners.add(listener);
         return { remove: () => listeners.delete(listener) };
@@ -120,19 +125,22 @@ async function fixture(t) {
     (id) => timers.delete(id),
   );
 
-  const setItem = storage.setItem;
-  const removeItem = storage.removeItem;
-  storage.setItem = async (storageKey, value) => {
-    events.push(storageKey === key ? 'write draft' : 'write set');
-    await setItem(storageKey, value);
+  const { save, writeDraft, removeDraft } = storage;
+  storage.save = async (...args) => {
+    events.push('write set');
+    await save(...args);
   };
-  storage.removeItem = async (storageKey) => {
+  storage.writeDraft = async (...args) => {
+    events.push('write draft');
+    await writeDraft(...args);
+  };
+  storage.removeDraft = async (...args) => {
     events.push('remove draft');
-    await removeItem(storageKey);
+    await removeDraft(...args);
   };
 
   return {
-    store, storage, map, key, setId, accountKey: accountKey(uid), events, errors, timers, listeners,
+    store, storage, durable: () => durable(uid), key, setId, events, errors, timers, listeners,
     mount: () => act(async () => {
       root = createRoot(dom.window.document.getElementById('app'));
       root.render(React.createElement(module.exports.SetEditor, {
@@ -148,6 +156,14 @@ async function fixture(t) {
       assert.ok(button, label);
       assert.equal(button.disabled, false, `${label} is enabled`);
       button.click();
+      await tick();
+    }),
+    /** Two taps on the same rendered button, the second before React shows it disabled. */
+    pressTwice: (label, wait) => act(async () => {
+      const { onPress } = pressables.get(label);
+      onPress();
+      await wait?.();
+      onPress();
       await tick();
     }),
     leave: (label) => act(async () => {
@@ -170,6 +186,7 @@ async function fixture(t) {
     }),
     changeCard: (term) => act(() => composer.onChange({ ...composer.card, ...item(term) })),
     editorCard: () => composer.card,
+    failFlush: (error) => { flushError = error; },
     flushWith: (term) => { nextCard = item(term); },
     appState: (status) => act(async () => {
       for (const listener of listeners) listener(status);
@@ -191,11 +208,11 @@ async function seedDraft(h) {
 test('restore waits for a decision, then saves the latest edit on debounce, background and unmount', async (t) => {
   const h = await fixture(t);
   await seedDraft(h);
-  const originalDraft = h.map.get(h.key);
+  const originalDraft = await h.storage.readDraft(h.key);
   await h.mount();
   assert.equal(h.timers.size, 0);
   await h.appState('background');
-  assert.equal(h.map.get(h.key), originalDraft);
+  assert.deepEqual(await h.storage.readDraft(h.key), originalDraft);
 
   await h.press('임시 저장본 복원');
   assert.equal(h.editorCard().termRichText, '<p>restored body</p>');
@@ -244,10 +261,10 @@ test('discard and leave deletes after an in-flight draft write and blocks later 
   const [timer] = h.timers.values();
   const [background] = h.listeners;
   const pendingWrite = deferred();
-  const setItem = h.storage.setItem;
-  h.storage.setItem = async (...args) => {
+  const { writeDraft } = h.storage;
+  h.storage.writeDraft = async (...args) => {
     await pendingWrite.promise;
-    await setItem(...args);
+    await writeDraft(...args);
   };
 
   await h.appState('background');
@@ -283,10 +300,10 @@ test('successful final save flushes first and removes drafts queued during the s
   await h.press('임시 저장본 복원');
   h.flushWith('final body');
   const pendingSave = deferred();
-  const setItem = h.storage.setItem;
-  h.storage.setItem = async (key, value) => {
-    if (key === h.accountKey) await pendingSave.promise;
-    await setItem(key, value);
+  const { save } = h.storage;
+  h.storage.save = async (...args) => {
+    await pendingSave.promise;
+    await save(...args);
   };
 
   await h.press('세트 저장');
@@ -298,7 +315,7 @@ test('successful final save flushes first and removes drafts queued during the s
   await act(async () => { timer.callback(); await tick(); });
   h.stop();
   await tick();
-  const saved = JSON.parse(h.map.get(h.accountKey));
+  const saved = h.durable();
   assert.equal(saved.cards[0].termRichText, '<p>final body</p>');
   assert.equal(await h.store.readDraft(h.key), null);
   assert.deepEqual(h.events, ['flush', 'write set', 'write draft', 'remove draft', 'saved']);
@@ -308,11 +325,7 @@ test('failed final save persists the flushed edits for recovery before closing t
   const h = await fixture(t);
   await h.mount();
   h.flushWith('keep after failure');
-  const setItem = h.storage.setItem;
-  h.storage.setItem = async (key, value) => {
-    if (key === h.accountKey) throw new Error('set write failed');
-    await setItem(key, value);
-  };
+  h.storage.save = async () => { throw new Error('set write failed'); };
 
   await h.press('세트 저장');
   assert.deepEqual(h.errors, ['set write failed']);
@@ -358,6 +371,35 @@ test('moving between cards keeps the edit still held by the editor', async (t) =
   assert.equal(h.current(), 'B');
   h.flushWith('B');
   assert.deepEqual(await h.savedTerms(), ['A edited', 'B', 'C']);
+});
+
+test('a second tap before the screen updates does not read the editor again', async (t) => {
+  const h = await threeCardEditor(t);
+  h.events.length = 0;
+  await h.pressTwice('카드 3, C');
+  assert.deepEqual(h.events, ['flush']);
+  assert.equal(h.current(), 'C');
+  await h.press('이전 카드');
+  assert.equal(h.current(), 'B');
+});
+
+test('nor does a tap after the text was read but before the next card is shown', async (t) => {
+  const h = await threeCardEditor(t);
+  h.events.length = 0;
+  await h.pressTwice('카드 3, C', tick);
+  assert.deepEqual(h.events, ['flush']);
+  assert.equal(h.current(), 'C');
+});
+
+test('cards can be changed again after the editor could not be read', async (t) => {
+  const h = await threeCardEditor(t);
+  h.failFlush(new Error('not ready'));
+  await h.press('카드 3, C');
+  assert.deepEqual(h.errors, ['not ready']);
+  assert.equal(h.current(), 'A');
+  h.failFlush(null);
+  await h.press('카드 3, C');
+  assert.equal(h.current(), 'C');
 });
 
 test('the next button adds a card after the last one', async (t) => {

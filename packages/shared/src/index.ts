@@ -10,3 +10,4 @@ export * from './richText';
 export * from './sample';
 export * from './search';
 export * from './setSort';
+export * from './studyLogSender';

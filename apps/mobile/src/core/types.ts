@@ -38,8 +38,8 @@ export interface Preferences {
   studyLog?: StudyLog;
 }
 export interface Snapshot extends Data {
-  /** Account-local offline originals, keyed by their canonical remote URL. Never sent to Firestore. */
-  imageCache?: Record<string, string>;
+  /** Uploaded pictures this device has as files: remote URL to file name. Never sent to Firestore. */
+  imageNames?: Record<string, string>;
   cardConflicts?: Record<string, Card>;
   revision: number;
   outbox: Record<string, Operation>;
@@ -52,19 +52,31 @@ export interface State extends Snapshot {
   online: boolean;
   status: SyncStatus;
   error: string | null;
+  /** Something to tell the user once, kept until dismissed. */
+  notice: string | null;
   lastSyncedAt: number | null;
   session: number;
 }
-export interface Storage {
-  getItem(key: string): Promise<string | null>;
-  setItem(key: string, value: string): Promise<void>;
-  removeItem(key: string): Promise<void>;
+/** Everything an account keeps on this device. Calls run one at a time, in the order they were made. */
+export interface AccountStorage {
+  /** Rejects if anything stored cannot be read. skippedDrafts: drafts this call could not move from the old storage. */
+  load(uid?: string): Promise<{ snapshot: Snapshot; skippedDrafts: number }>;
+  /** Writes, all or nothing, the entries whose object differs from `before`, which must be what is stored. */
+  save(uid: string | undefined, before: Snapshot, after: Snapshot): Promise<void>;
+  /** Removes picture addresses and files nothing uses, and returns the remaining imageNames. */
+  cleanImages(uid: string | undefined, snapshot: Snapshot): Promise<Record<string, string>>;
+  /** Draft keys name their account, so a draft finished after switching accounts still goes to its own. */
+  readDraft(key: string): Promise<Draft | null>;
+  writeDraft(key: string, draft: Draft): Promise<void>;
+  removeDraft(key: string): Promise<void>;
 }
 export interface ImageUpload { cardId: string; original: string; url: string }
 export interface Transport {
   available: boolean;
   waitForWrites?(): Promise<void>;
-  push(uid: string, snapshot: Snapshot, active: () => boolean, onImage?: (image: ImageUpload) => Promise<void>, record?: RecordSyncWrites): Promise<void | string[]>;
+  /** readImage: a picture file of the account as a data: URL, or null if it is gone. */
+  push(uid: string, snapshot: Snapshot, active: () => boolean, onImage?: (image: ImageUpload) => Promise<void>, record?: RecordSyncWrites,
+    readImage?: (name: string) => Promise<string | null>): Promise<void | string[]>;
   pull(uid: string): Promise<Data>;
   /** Merges this device's list of the day with the account's and returns the outcome. */
   syncToday?(uid: string, day: string, local: TodayPicks | undefined): Promise<TodayPicks | undefined>;
@@ -80,5 +92,5 @@ export type CardInput = Omit<Card, 'id' | 'setId' | 'userId' | 'order' | 'conten
 };
 export interface SetInput { title: string; description?: string; folderId?: string | null }
 export interface Draft { title: string; description: string; folderId: string | null; cards: CardInput[]; savedAt: number }
-export const emptySnapshot = (): Snapshot => ({ folders: [], sets: [], cards: [], imageCache: {}, cardConflicts: {}, revision: 0, outbox: {}, preferences: {} });
+export const emptySnapshot = (): Snapshot => ({ folders: [], sets: [], cards: [], imageNames: {}, cardConflicts: {}, revision: 0, outbox: {}, preferences: {} });
 export const accountKey = (uid?: string) => `flashcards_mobile_v2:${uid ? `user:${uid}` : 'guest'}`;

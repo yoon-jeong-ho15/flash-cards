@@ -2,5 +2,5 @@
 // the firebase/auth wrapper's shared declaration entry point.
 import 'firebase/auth';
 import type { Persistence } from 'firebase/auth';
-import type { Storage } from '../core/types';
-declare module 'firebase/auth' { export function getReactNativePersistence(storage: Storage): Persistence; }
+import type { KeyValueStorage } from '../core/appearance';
+declare module 'firebase/auth' { export function getReactNativePersistence(storage: KeyValueStorage): Persistence; }

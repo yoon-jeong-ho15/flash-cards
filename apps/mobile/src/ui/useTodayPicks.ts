@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AppState } from 'react-native';
 import {
-  drawMore, isTodayPicks, markTodayDone, refreshTodayPicks, todayGroups,
+  drawMore, isTodayPicks, markTodayDone, refreshTodayPicks,
   type MoreKind, type TodayBundleKind, type TodayGroup, type TodayPicks,
 } from '@flashcards/types';
-import { hasListItems, sortSets } from '@flashcards/shared';
+import { hasListItems } from '@flashcards/shared';
 import { store, useStore } from '../platform/runtime';
 import { showError } from './kit';
 import { useActiveLibrary } from './useActiveLibrary';
+import { useFolderGroups } from './useFolderGroups';
 
 /**
  * Today's cards per folder for this account on this device. Null until the store is loaded, so an early,
@@ -21,9 +22,8 @@ export function useTodayPicks(): {
   addMore: (group: string, kind: MoreKind) => Promise<boolean>;
 } {
   const { ready, preferences } = useStore();
-  const { folders, sets, cards } = useActiveLibrary();
-  const folderSort = preferences.folderSort || 'date-desc';
-  const groups = useMemo(() => todayGroups(sortSets(folders, folderSort), sets, cards), [folders, folderSort, sets, cards]);
+  const { cards } = useActiveLibrary();
+  const groups = useFolderGroups();
   // Picks saved before folders had their own are dropped and picked again.
   const saved = isTodayPicks(preferences.today) ? preferences.today : undefined;
   const [activeAt, setActiveAt] = useState(() => Date.now());

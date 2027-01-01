@@ -1,6 +1,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { readFile, rm } = require('node:fs/promises');
 const path = require('node:path');
+const { fileURLToPath } = require('node:url');
 const esbuild = require('esbuild');
 const { DELETE_FIELD, firestoreFixture, registerLearnedSyncTests, seedData } = require('../../../tests/learned-sync-fixture.cjs');
 const { registerSetDeleteTests } = require('../../../tests/set-delete-sync-regressions.cjs');
@@ -149,7 +151,8 @@ test('a failed second batch reuses previously uploaded objects on replay', async
 });
 
 test('store and real cloud transport retain canonical URLs across rating/text edits and restart', async () => {
-  const { harness, user, item, accountKey } = require('./helpers.cjs');
+  const { harness, user, item, load } = require('./helpers.cjs');
+  const { createEditorImages } = load('editor/editorImages.ts');
   const { cloud, context } = await fixture();
   const h = harness({ push: cloud.push });
   h.cloud.pull = async () => { const { folders, sets, cards } = h.store.getState(); return { folders, sets, cards }; };
@@ -163,11 +166,83 @@ test('store and real cloud transport retain canonical URLs across rating/text ed
   assert.equal(context.uploads.length, 1);
   const restarted = harness({}, h.map).store; await restarted.switchUser(user('a'));
   assert.equal(restarted.getState().cards[0].frontImageUrl, card.frontImageUrl);
-  assert.equal(restarted.resolveImage(card.frontImageUrl), original);
-  assert.ok(restarted.displayHTML(restarted.getState().cards[0].definitionRichText).includes(original));
-  assert.equal(restarted.canonicalHTML(`<img src="${original}">`), `<img src="${card.frontImageUrl}">`);
-  assert.equal(JSON.parse(h.map.get(accountKey('a'))).cards[0].memory.reps, 1);
+  const file = restarted.resolveImage(card.frontImageUrl);
+  assert.equal(await readFile(fileURLToPath(file), 'utf8'), 'abc');
+  assert.ok(restarted.displayHTML(restarted.getState().cards[0].definitionRichText).includes(file));
+  const editor = createEditorImages(restarted.isLocalImage, restarted.loadImage);
+  assert.deepEqual(await editor.prepare(restarted.getState().cards[0].definitionRichText), { html: `<img src="${original}">`, missing: 0 });
+  assert.equal(editor.canonical(`<img src="${original}">`), `<img src="${card.frontImageUrl}">`);
+  assert.equal(h.durable('a').cards[0].memory.reps, 1);
   await restarted.switchUser(user('b')); assert.equal(restarted.resolveImage(card.frontImageUrl), card.frontImageUrl);
+});
+
+const localImage = 'local-image:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad.jpg';
+const cardPush = card => ({ folders: [], sets: [], cards: [card], outbox: { 'cards:c': { kind: 'cards', id: 'c', revision: 1, deleted: false } } });
+
+test('pictures kept as files are read, uploaded to the same path as before and sent as https addresses', async () => {
+  const { cloud, context } = await fixture(); const reads = [], uploaded = [];
+  const card = { id: 'c', setId: 's', termRichText: `<img src="${localImage}">`, definitionRichText: '', frontImageUrl: localImage };
+  await cloud.push('a', cardPush(card), () => true, async image => uploaded.push(image), undefined,
+    async name => { reads.push(name); return 'data:image/jpeg;base64,YWJj'; });
+  assert.deepEqual(reads, [localImage.slice('local-image:'.length)]);
+  assert.deepEqual(context.uploads.map(({ ref }) => ref), ['cards/a/sha256_ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad.jpg']);
+  const sent = context.batches[0][0].data;
+  assert.match(sent.frontImageUrl, /^https:/); assert.equal(sent.termRichText, `<img src="${sent.frontImageUrl}">`);
+  assert.doesNotMatch(JSON.stringify(sent), /local-image:/);
+  assert.deepEqual(uploaded, [{ cardId: 'c', original: localImage, url: sent.frontImageUrl }]);
+});
+
+test('a file that was uploaded before is sent by its known address without being read', async () => {
+  const { cloud, context } = await fixture(); const url = 'https://example.com/known.jpg';
+  const card = { id: 'c', setId: 's', termRichText: '', definitionRichText: '', frontImageUrl: localImage };
+  await cloud.push('a', { ...cardPush(card), imageNames: { [url]: localImage.slice('local-image:'.length) } }, () => true, undefined, undefined,
+    async () => assert.fail('read'));
+  assert.equal(context.uploads.length, 0); assert.equal(context.batches[0][0].data.frontImageUrl, url);
+});
+
+test('a card whose picture file is gone stops the sync and stays queued', async () => {
+  const { harness, item, user } = require('./helpers.cjs');
+  const { cloud, context } = await fixture();
+  const h = harness({ push: cloud.push }); await h.store.switchUser(user('a'));
+  await h.store.saveSet(undefined, { title: '세트' }, [{ ...item(), frontImageUrl: 'data:image/jpeg;base64,YWJj' }]);
+  await rm(fileURLToPath(h.store.resolveImage(localImage)));
+  h.cloud.available = true; await h.store.sync(false);
+  assert.deepEqual([h.store.getState().status, h.store.getState().error], ['error', '카드의 사진 원본을 찾을 수 없습니다: 질문\n카드를 열어 사진을 지우거나 다시 첨부해 주세요.']);
+  assert.equal(context.uploads.length, 0); assert.equal(context.batches.length, 0);
+  assert.equal(Object.keys(h.durable('a').outbox).length, 2);
+});
+
+test('the message about a lost original starts with the text of the card', async () => {
+  const { cloud } = await fixture();
+  const lost = '카드의 사진 원본을 찾을 수 없습니다', advice = '\n카드를 열어 사진을 지우거나 다시 첨부해 주세요.';
+  for (const [termRichText, definitionRichText, start] of [
+    [`<p>${'가'.repeat(20)}</p>`, '<p>답</p>', `: ${'가'.repeat(20)}`],
+    [`<p>${'😀'.repeat(21)}</p>`, '<p>답</p>', `: ${'😀'.repeat(20)}…`],
+    [`<img src="${localImage}">`, '<p>뒷면 &amp; 답</p>', ': 뒷면 & 답'],
+    [`<img src="${localImage}">`, '', ''],
+  ]) {
+    const card = { id: 'c', setId: 's', termRichText, definitionRichText, frontImageUrl: localImage };
+    await assert.rejects(cloud.push('a', cardPush(card), () => true, undefined, undefined, async () => null), { message: lost + start + advice });
+  }
+});
+
+test('an uploaded picture whose file is gone keeps its address when the card is edited after a restart', async () => {
+  const { harness, item, user } = require('./helpers.cjs');
+  const { cloud, context } = await fixture();
+  const h = harness({ push: cloud.push }); await h.store.switchUser(user('a'));
+  h.cloud.pull = async () => { const { folders, sets, cards } = h.store.getState(); return { folders, sets, cards }; };
+  await h.store.saveSet(undefined, { title: '세트' }, [{ ...item(), frontImageUrl: 'data:image/jpeg;base64,YWJj' }]);
+  h.cloud.available = true; await h.store.sync(false);
+  const { id, frontImageUrl } = h.store.getState().cards[0]; assert.match(frontImageUrl, /^https:/);
+  await rm(fileURLToPath(h.store.resolveImage(frontImageUrl)));
+  const restarted = harness({ push: cloud.push }, h.map); await restarted.store.switchUser(user('a'));
+  restarted.cloud.pull = async () => { const { folders, sets, cards } = restarted.store.getState(); return { folders, sets, cards }; };
+  assert.equal(restarted.store.resolveImage(frontImageUrl), frontImageUrl);
+  await restarted.store.updateCard(id, { termRichText: '<p>edited</p>', frontImageUrl });
+  restarted.cloud.available = true; await restarted.store.sync(false);
+  assert.equal(context.uploads.length, 1);
+  assert.equal(context.batches.at(-1).find(({ data }) => data.termRichText)?.data.frontImageUrl, frontImageUrl);
+  assert.deepEqual([restarted.store.getState().cards[0].frontImageUrl, restarted.store.getState().imageNames], [frontImageUrl, {}]);
 });
 
 test('permission/connection errors do not trigger another file upload', async () => {
@@ -185,10 +260,10 @@ test('uploaded object is reused after local conversion persistence fails and the
   const { cloud, context } = await fixture();
   const h = harness({ push: cloud.push }); await h.store.switchUser(user('a'));
   await h.store.saveSet(undefined, { title: '세트' }, [{ ...item(), frontImageUrl: 'data:image/png;base64,YWJj' }]);
-  const write = h.storage.setItem;
-  h.storage.setItem = async (key, value) => {
+  const write = h.storage.save;
+  h.storage.save = async (...args) => {
     if (context.uploads.length) throw Error('disk full');
-    await write(key, value);
+    await write(...args);
   };
   h.cloud.available = true; await h.store.sync(false);
   assert.equal(h.store.getState().status, 'error'); assert.equal(context.uploads.length, 1);
@@ -231,7 +306,7 @@ async function syncFixture({ legacy = false, existingSet = false, legacySet = fa
       h.store.getState().cards.filter(card => card.setId === id)),
     deleteSet: id => h.store.deleteSet(id),
     queued: token => {
-      const operation = JSON.parse(map.get(accountKey('a'))).outbox[token];
+      const operation = h.durable('a').outbox[token];
       if (operation) return { state: operation.writeState, deleted: operation.deleted };
     },
     rate: (id, correct) => h.store.recordReview(id, { kind: 'choice', correct }),
@@ -252,7 +327,7 @@ async function syncFixture({ legacy = false, existingSet = false, legacySet = fa
     status: () => h.store.getState().status,
     error: () => h.store.getState().error,
     lastSyncedAt: () => h.store.getState().lastSyncedAt,
-    durable: () => JSON.parse(map.get(accountKey('a'))),
+    durable: () => h.durable('a'),
     cards: () => h.store.getState().cards,
   };
 }
@@ -540,7 +615,7 @@ test('mobile write acknowledgement after logout and switching to B clears A queu
     status: h.store.getState().status,
     error: h.store.getState().error,
   };
-  const bDurableBefore = h.map.get(accountKey('b'));
+  const bDurableBefore = h.durable('b');
 
   gateA.resolve();
   await syncA;
@@ -553,9 +628,9 @@ test('mobile write acknowledgement after logout and switching to B clears A queu
     status: h.store.getState().status,
     error: h.store.getState().error,
   }, bStateBefore);
-  assert.equal(h.map.get(accountKey('b')), bDurableBefore);
+  assert.deepEqual(h.durable('b'), bDurableBefore);
 
-  const durableA = JSON.parse(h.map.get(accountKey('a')));
+  const durableA = h.durable('a');
   assert.deepEqual(durableA.outbox, {});
   const versionFromA = h.context.collections.flashcard_cards.get('c1').contentVersion;
   assert.equal(durableA.cards[0].contentVersion, versionFromA);
@@ -578,7 +653,7 @@ test('mobile write acknowledgement after logout and switching to B clears A queu
   assert.equal(h.context.writes.length, writesBeforeRelogin);
   assert.equal(h.context.collections.flashcard_cards.get('c1').termRichText, 'edited by other device');
   assert.equal(h.store.getState().cards.find(c => c.id === 'c1').termRichText, 'edited by other device');
-  assert.equal(JSON.parse(h.map.get(accountKey('a'))).cards[0].termRichText, 'edited by other device');
+  assert.equal(h.durable('a').cards[0].termRichText, 'edited by other device');
 });
 
 test('mobile first write acknowledgement arriving after A relogs in and makes a newer edit keeps the newer edit queued and sends it', async () => {
@@ -621,7 +696,7 @@ test('mobile first write acknowledgement arriving after A relogs in and makes a 
   assert.equal(h.store.getState().outbox['cards:c1'].revision, 2);
   assert.equal(h.store.getState().cards.find(c => c.id === 'c1').termRichText, 'second edit');
   assert.equal(h.store.getState().cards.find(c => c.id === 'c1').contentVersion, firstWriteVersion);
-  const durableMid = JSON.parse(h.map.get(accountKey('a')));
+  const durableMid = h.durable('a');
   assert.equal(durableMid.outbox['cards:c1'].revision, 2);
 
   secondGate.resolve();
@@ -631,7 +706,7 @@ test('mobile first write acknowledgement arriving after A relogs in and makes a 
   assert.equal(h.context.collections.flashcard_cards.get('c1').termRichText, 'second edit');
   assert.equal(cardWrites()[1].data.baseContentVersion, firstWriteVersion);
   assert.deepEqual(h.store.getState().outbox, {});
-  assert.deepEqual(JSON.parse(h.map.get(accountKey('a'))).outbox, {});
+  assert.deepEqual(h.durable('a').outbox, {});
   assert.equal(h.store.getState().status, 'synced');
 });
 
@@ -659,7 +734,7 @@ test('mobile failed write after logout leaves the original account queue intact'
   gate.resolve();
   await syncA;
 
-  const durableA = JSON.parse(h.map.get(accountKey('a')));
+  const durableA = h.durable('a');
   assert.ok(durableA.outbox['cards:c1']);
   assert.equal(h.store.getState().status, 'offline');
 });

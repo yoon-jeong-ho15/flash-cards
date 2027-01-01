@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { JSDOM } = require('jsdom');
 const { harness, load, user, accountKey, emptySnapshot } = require('./helpers.cjs');
+const { createEditorImages } = load('editor/editorImages.ts');
 const generated = fs.readFileSync(path.join(__dirname, '../src/editor/document.generated.ts'), 'utf8');
 const html = JSON.parse(generated.slice(generated.indexOf(' = ') + 3).trim().replace(/;$/, ''));
 function document() {
@@ -56,6 +57,9 @@ test('an editor-serialized image URL round-trips through offline reopen and save
   const account = user('a');
   const map = new Map([[accountKey(account.uid), JSON.stringify({
     ...emptySnapshot(), imageCache: { [remote]: original },
+    // Opening an account drops the pictures no card uses.
+    sets: [{ id: 'other', title: '다른 세트', createdAt: 1, updatedAt: 1 }],
+    cards: [{ id: 'other', setId: 'other', order: 0, termRichText: serialized, definitionRichText: '' }],
   })]]);
   const openOffline = async () => {
     const { store } = harness({}, map);
@@ -69,16 +73,17 @@ test('an editor-serialized image URL round-trips through offline reopen and save
   for (let pass = 0; pass < 2; pass++) {
     const store = await openOffline();
     const card = store.getState().cards[0];
+    const images = createEditorImages(store.isLocalImage, store.loadImage);
     const editor = document();
     try {
-      editor.window.nativeReceive({ type: 'init', editable: true, html: store.displayHTML(card.termRichText) });
+      editor.window.nativeReceive({ type: 'init', editable: true, html: (await images.prepare(card.termRichText)).html });
       assert.equal(editor.window.document.querySelector('#content img').getAttribute('src'), original);
       editor.window.nativeReceive({ type: 'get', id: 'offline-save' });
       const localHtml = editor.messages.find(message => message.id === 'offline-save').html;
-      const remoteHtml = store.canonicalHTML(localHtml);
+      const remoteHtml = images.canonical(localHtml);
       assert.ok(remoteHtml.includes(`src="${escaped}"`));
       assert.doesNotMatch(remoteHtml, /&amp;amp;/);
-      assert.equal(store.canonicalHTML(remoteHtml), remoteHtml);
+      assert.equal(images.canonical(remoteHtml), remoteHtml);
       const template = editor.window.document.createElement('template');
       template.innerHTML = remoteHtml;
       assert.equal(template.content.querySelector('img').getAttribute('src'), remote);
@@ -226,4 +231,85 @@ test('bundled editor ignores unknown and malformed commands without breaking sta
     window.nativeReceive({ type: 'get', id: 'check-1' });
     assert.equal(messages.find(m => m.type === 'value' && m.id === 'check-1').html, '<p>안전한 내용</p>');
   } finally { close(); }
+});
+
+test('a set reports no change, and after an edit the last change is what a get returns', () => {
+  const editor = document();
+  try {
+    editor.window.nativeReceive({ type: 'init', editable: true, html: '<p>A</p>' });
+    editor.window.nativeReceive({ type: 'set', html: '<p>B</p>' });
+    const changes = () => editor.messages.filter(({ type }) => type === 'change');
+    assert.equal(changes().length, 0);
+    editor.window.nativeReceive({ type: 'image', url: 'data:image/png;base64,YWJj' });
+    editor.window.nativeReceive({ type: 'get', id: 'after' });
+    const { html } = editor.messages.find(({ id }) => id === 'after');
+    assert.match(html, /B/); assert.match(html, /<img/);
+    assert.equal(changes().at(-1).html, html);
+  } finally { editor.close(); }
+});
+
+const picture = name => `data:image/png;base64,${Buffer.from(name).toString('base64')}`;
+const img = name => `<img src="${picture(name)}">`;
+/** An editor whose picture `b` was tapped. The view selects a tapped picture before the page gets the click. */
+function tapped(t, html) {
+  const { window, messages, close } = document();
+  t.after(close);
+  window.nativeReceive({ type: 'init', editable: true, html });
+  const { editor } = window.document.querySelector('.tiptap');
+  editor.state.doc.descendants((node, pos) => { if (node.attrs.src === picture('b')) editor.commands.setNodeSelection(pos); });
+  messages.length = 0;
+  window.document.querySelector(`img[src="${picture('b')}"]`).click();
+  return {
+    editor, messages,
+    type: text => editor.view.dispatch(editor.state.tr.insertText(text)),
+    backspace: () => editor.view.dom.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Backspace', keyCode: 8, bubbles: true, cancelable: true })),
+  };
+}
+for (const [place, html, typed, deleted] of [
+  ['before text', `<p>A</p>${img('b')}<p>C</p>`, `<p>A</p>${img('b')}<p>xC</p>`, '<p>A</p><p>C</p>'],
+  ['before a list', `${img('b')}<ul><li><p>C</p></li></ul>`, `${img('b')}<ul><li><p>xC</p></li></ul>`, null],
+  ['at the end', `<p>A</p>${img('b')}`, `<p>A</p>${img('b')}<p>x</p>`, '<p>A</p>'],
+  ['between pictures', `${img('a')}${img('b')}${img('c')}`, `${img('a')}${img('b')}<p>x</p>${img('c')}`, `${img('a')}${img('c')}`],
+  ['alone', img('b'), `${img('b')}<p>x</p>`, '<p></p>'],
+]) {
+  test(`typing after a tap on a picture ${place} keeps the picture`, t => {
+    const h = tapped(t, html);
+    assert.deepEqual(h.messages, [{ type: 'image', url: picture('b') }], 'the tap only opens the zoom view');
+    h.type('x');
+    assert.equal(h.editor.getHTML(), typed);
+  });
+  if (deleted !== null) test(`backspace after a tap on a picture ${place} deletes only the picture`, t => {
+    const h = tapped(t, html);
+    // Without text after the picture, the first press selects it.
+    for (let press = 0; press < 2 && h.editor.getHTML() === html; press++) h.backspace();
+    assert.equal(h.editor.getHTML(), deleted);
+  });
+}
+
+for (const [place, html, cursor, typed] of [
+  ['into an empty card', '<p></p>', 1, `${img('b')}<p>x</p>`],
+  ['after text', '<p>AC</p>', 3, `<p>AC</p>${img('b')}<p>x</p>`],
+  ['inside text', '<p>AC</p>', 2, `<p>A</p>${img('b')}<p>xC</p>`],
+  ['before text', '<p>AC</p>', 1, `<p></p>${img('b')}<p>xAC</p>`],
+]) {
+  test(`typing after a picture is inserted ${place} keeps the picture`, t => {
+    const { window, close } = document();
+    t.after(close);
+    window.nativeReceive({ type: 'init', editable: true, html });
+    const { editor } = window.document.querySelector('.tiptap');
+    editor.commands.setTextSelection(cursor);
+    window.nativeReceive({ type: 'image', url: picture('b') });
+    editor.view.dispatch(editor.state.tr.insertText('x'));
+    assert.equal(editor.getHTML(), typed);
+  });
+}
+test('a second inserted picture goes after the first', t => {
+  const { window, close } = document();
+  t.after(close);
+  window.nativeReceive({ type: 'init', editable: true, html: '<p>A</p>' });
+  const { editor } = window.document.querySelector('.tiptap');
+  editor.commands.setTextSelection(2);
+  window.nativeReceive({ type: 'image', url: picture('a') });
+  window.nativeReceive({ type: 'image', url: picture('b') });
+  assert.equal(editor.getHTML(), `<p>A</p>${img('a')}${img('b')}`);
 });

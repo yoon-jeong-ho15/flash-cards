@@ -3,6 +3,8 @@ import type { Card } from '@flashcards/types';
 
 export const imageFields = ['frontImageUrl', 'backImageUrl', 'imageUrl'] as const;
 const htmlFields = ['termRichText', 'definitionRichText'] as const;
+/** Marks a picture kept as a file on this device (mobile only). It must never reach the server. */
+export const LOCAL_IMAGE_PREFIX = 'local-image:';
 export function mapSources(html: string, map: (url: string) => string): string {
   let isImage = false;
   let source: { url: string; start: number; end: number; quote: string | null | undefined } | undefined;
@@ -39,7 +41,10 @@ export function mapSources(html: string, map: (url: string) => string): string {
 }
 export function cardDataImages(card: Card): string[] {
   const urls = new Set<string>();
-  const collect = (url: string) => { if (/^data:/i.test(url)) urls.add(url); return url; };
+  const collect = (url: string) => {
+    if (/^data:/i.test(url) || url.startsWith(LOCAL_IMAGE_PREFIX)) urls.add(url);
+    return url;
+  };
   for (const key of imageFields) if (card[key]) collect(card[key]!);
   for (const key of htmlFields) mapSources(card[key], collect);
   return [...urls];

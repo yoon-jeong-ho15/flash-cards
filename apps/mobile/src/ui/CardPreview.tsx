@@ -93,7 +93,7 @@ export function CardPreview({
   onImage?: (url: string) => void;
 }) {
   const { colors } = useUI();
-  const { imageCache } = useStore();
+  const { imageNames } = useStore();
   const content = useMemo(() => {
     if (!html || !html.trim()) return null;
     try {
@@ -104,7 +104,7 @@ export function CardPreview({
     } catch {
       return <Text style={{ fontSize: 15, lineHeight: 22, color: colors.ink }}>{plainText(html)}</Text>;
     }
-  }, [html, colors, onImage, imageCache]);
+  }, [html, colors, onImage, imageNames]);
 
   if (!content || (Array.isArray(content) && content.length === 0)) {
     return <Text style={{ fontSize: 13, color: colors.muted, fontStyle: 'italic' }}>내용 없음</Text>;

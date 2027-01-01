@@ -1,7 +1,11 @@
+import { File } from 'expo-file-system';
 import * as ImagePicker from 'expo-image-picker';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { store } from './runtime';
 
+const maxBytes = 375_000;
+
+/** A picked photo, compressed and kept as a file of the account. Returns its address for a card. */
 export async function chooseImage(camera = false): Promise<string | null> {
   const session = store.getState().session;
   if (camera) {
@@ -17,12 +21,10 @@ export async function chooseImage(camera = false): Promise<string | null> {
   const ratio = Math.min(1, 1600 / Math.max(asset.width, asset.height));
   context.resize({ width: Math.max(1, Math.round(asset.width * ratio)), height: Math.max(1, Math.round(asset.height * ratio)) });
   const rendered = await context.renderAsync();
-  const compressed = await rendered.saveAsync({ format: SaveFormat.JPEG, compress: 0.65, base64: true });
-  if (!compressed.base64) throw new Error('이미지를 읽지 못했습니다. 다른 사진을 선택해 주세요.');
-  if (compressed.base64.length > 500000) throw new Error('이미지가 너무 큽니다. 잘라내거나 작은 사진을 선택해 주세요.');
+  const compressed = await rendered.saveAsync({ format: SaveFormat.JPEG, compress: 0.65 });
+  const { size } = new File(compressed.uri);
+  if (!size) throw new Error('이미지를 읽지 못했습니다. 다른 사진을 선택해 주세요.');
+  if (size > maxBytes) throw new Error('이미지가 너무 큽니다. 잘라내거나 작은 사진을 선택해 주세요.');
   if (session !== store.getState().session) throw new Error('계정이 변경되었습니다. 다시 첨부해 주세요.');
-  const data = `data:image/jpeg;base64,${compressed.base64}`;
-  // Store the original first; the outbox uploads it and preserves an offline copy.
-  if (session !== store.getState().session) throw new Error('계정이 변경되었습니다.');
-  return data;
+  return store.saveImage(compressed.uri);
 }

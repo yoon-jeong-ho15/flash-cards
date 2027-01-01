@@ -67,4 +67,14 @@ export function mergeStudyDays(kept: StudyDays, other: StudyDays): StudyDays {
   return merged;
 }
 
+/**
+ * This device's log with the account's days added. Without a log, the first days that arrive make one.
+ * Returns `log` itself when they bring nothing new, so callers can skip saving.
+ */
+export function mergeStudyLog(log: StudyLog | undefined, shared: StudyDays, newDevice: () => string): StudyLog | undefined {
+  const kept = log?.days ?? {};
+  const days = mergeStudyDays(kept, shared);
+  return days === kept ? log : { device: log?.device ?? newDevice(), days };
+}
+
 export const sameStudyDays = (a: StudyDays, b: StudyDays): boolean => mergeStudyDays(a, b) === a && mergeStudyDays(b, a) === b;
