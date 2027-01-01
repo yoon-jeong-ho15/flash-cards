@@ -36,6 +36,7 @@ export const RichText = forwardRef<RichTextHandle, Props>(function RichText(prop
   const [height, setHeight] = useState(props.editable ? 320 : 80);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [renderer, setRenderer] = useState(0);
   const requests = useRef(new Map<string, { resolve: (html: string) => void; reject: (error: Error) => void }>());
   const images = useRef<ReturnType<typeof createEditorImages> | null>(null);
   images.current ??= newImages();
@@ -169,13 +170,15 @@ export const RichText = forwardRef<RichTextHandle, Props>(function RichText(prop
   if (failed) return <Text accessibilityRole="alert">{plainText(props.html)}{'\n'}서식 화면을 불러오지 못했습니다. 화면을 다시 열어 주세요.</Text>;
   return <View style={{ minHeight: props.editable ? 320 : 60 }}>
     {!ready && <ActivityIndicator accessibilityLabel="카드 내용 불러오는 중" />}
-    <WebView<object> ref={web} source={source.current} originWhitelist={['*']} style={{ height, backgroundColor: colors.card }}
+    <WebView<object> key={renderer} ref={web} source={source.current} originWhitelist={['*']} style={{ height, backgroundColor: colors.card }}
       scrollEnabled={Boolean(props.editable)} javaScriptEnabled domStorageEnabled={false} forceDarkOn={false}
       allowFileAccess={false} allowFileAccessFromFileURLs={false} allowUniversalAccessFromFileURLs={false}
       mixedContentMode="never" setSupportMultipleWindows={false}
       onShouldStartLoadWithRequest={request => request.url === 'about:blank' || request.url.startsWith('about:blank#')}
       onError={() => { close(); setReady(false); setFailed(true); }}
       onContentProcessDidTerminate={() => { close(); setReady(false); web.current?.reload(); }}
+      // Android cannot reload a WebView that lost its renderer: only a new one works.
+      onRenderProcessGone={() => { close(); setReady(false); setRenderer(value => value + 1); }}
       onMessage={event => {
         try {
           const parsed: unknown = JSON.parse(event.nativeEvent.data);

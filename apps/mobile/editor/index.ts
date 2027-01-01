@@ -5,6 +5,7 @@ import StarterKit from '@tiptap/starter-kit';
 import Underline from '@tiptap/extension-underline';
 import Highlight from '@tiptap/extension-highlight';
 import Image from '@tiptap/extension-image';
+import { Selection } from '@tiptap/pm/state';
 import DOMPurify from 'dompurify';
 import { createElement, Bold, Italic, Underline as UnderlineIcon, Strikethrough, Highlighter, List, ListOrdered, Heading2, SquareCode, Quote, Undo2, Redo2, ImagePlus, type IconNode } from 'lucide';
 
@@ -91,6 +92,17 @@ window.nativeReceive = raw => {
       break;
   }
 };
+/** A tap selects the picture, and typing would replace it: put the cursor after it, in the text or in the gap before the next block. */
+function leavePicture({ state, view }: Editor, image: Element) {
+  const pos = view.posAtDOM(image, 0);
+  const node = state.doc.nodeAt(pos);
+  if (node?.type.name !== 'image') return;
+  const after = state.doc.resolve(pos + node.nodeSize);
+  // The gap cursor plugin answers only where no text can hold the cursor.
+  const gap = view.someProp('createSelectionBetween', create => create(view, after, after));
+  const cursor = gap ?? Selection.findFrom(after, 1, true);
+  if (cursor) view.dispatch(state.tr.setSelection(cursor));
+}
 let touch: { x: number; y: number; moved: boolean; dragging: boolean; pan: CardPan } | null = null;
 let suppressClickUntil = 0;
 const studyViewer = () => !editor && /\bstudy-(front|back)\b/.test(document.body.className);
@@ -129,7 +141,10 @@ root.addEventListener('touchcancel', cancelDrag);
 root.addEventListener('click', event => {
   if (Date.now() < suppressClickUntil) { event.preventDefault(); return; }
   const image = (event.target as Element).closest('img');
-  if (image && safeImage(image.src)) send({ type: 'image', url: image.src });
+  if (image && safeImage(image.src)) {
+    if (editor) leavePicture(editor, image);
+    send({ type: 'image', url: image.src });
+  }
   else if (!editor) send({ type: 'flip' });
 });
 document.addEventListener('click', event => { if ((event.target as Element).closest('a')) event.preventDefault(); });

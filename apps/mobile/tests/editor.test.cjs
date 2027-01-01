@@ -247,3 +247,41 @@ test('a set reports no change, and after an edit the last change is what a get r
     assert.equal(changes().at(-1).html, html);
   } finally { editor.close(); }
 });
+
+const picture = name => `data:image/png;base64,${Buffer.from(name).toString('base64')}`;
+const img = name => `<img src="${picture(name)}">`;
+/** An editor whose picture `b` was tapped. The view selects a tapped picture before the page gets the click. */
+function tapped(t, html) {
+  const { window, messages, close } = document();
+  t.after(close);
+  window.nativeReceive({ type: 'init', editable: true, html });
+  const { editor } = window.document.querySelector('.tiptap');
+  editor.state.doc.descendants((node, pos) => { if (node.attrs.src === picture('b')) editor.commands.setNodeSelection(pos); });
+  messages.length = 0;
+  window.document.querySelector(`img[src="${picture('b')}"]`).click();
+  return {
+    editor, messages,
+    type: text => editor.view.dispatch(editor.state.tr.insertText(text)),
+    backspace: () => editor.view.dom.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Backspace', keyCode: 8, bubbles: true, cancelable: true })),
+  };
+}
+for (const [place, html, typed, deleted] of [
+  ['before text', `<p>A</p>${img('b')}<p>C</p>`, `<p>A</p>${img('b')}<p>xC</p>`, '<p>A</p><p>C</p>'],
+  ['before a list', `${img('b')}<ul><li><p>C</p></li></ul>`, `${img('b')}<ul><li><p>xC</p></li></ul>`, null],
+  ['at the end', `<p>A</p>${img('b')}`, `<p>A</p>${img('b')}<p>x</p>`, '<p>A</p>'],
+  ['between pictures', `${img('a')}${img('b')}${img('c')}`, `${img('a')}${img('b')}<p>x</p>${img('c')}`, `${img('a')}${img('c')}`],
+  ['alone', img('b'), `${img('b')}<p>x</p>`, '<p></p>'],
+]) {
+  test(`typing after a tap on a picture ${place} keeps the picture`, t => {
+    const h = tapped(t, html);
+    assert.deepEqual(h.messages, [{ type: 'image', url: picture('b') }], 'the tap only opens the zoom view');
+    h.type('x');
+    assert.equal(h.editor.getHTML(), typed);
+  });
+  if (deleted !== null) test(`backspace after a tap on a picture ${place} deletes only the picture`, t => {
+    const h = tapped(t, html);
+    // Without text after the picture, the first press selects it.
+    for (let press = 0; press < 2 && h.editor.getHTML() === html; press++) h.backspace();
+    assert.equal(h.editor.getHTML(), deleted);
+  });
+}

@@ -108,6 +108,7 @@ function fixture(t, initial) {
     failRead: name => act(async () => { reads.get(ref(name)).reject(new Error('unreadable')); await tick(); }),
     failLoad: () => act(() => web.onError()),
     crash: () => act(() => web.onContentProcessDidTerminate()),
+    killRenderer: () => act(() => web.onRenderProcessGone?.({ nativeEvent: { didCrash: false } })),
     insert: name => act(async () => { handle.current.insertImage(ref(name)); await tick(); }),
     /** Starts getHTML and tells how it ended, if it did. */
     get: async () => {
@@ -369,6 +370,27 @@ test('a reloaded editor gets the current content and the picture picked meanwhil
   h.sent.length = 0;
   await h.ready();
   assert.deepEqual(h.content(), [['init', `<p>edited</p>${img(data('a'))}`], ['image', data('b')]]);
+});
+
+test('an editor whose Android renderer was killed is mounted again with its current content', async t => {
+  const h = fixture(t, { html: '<p>A</p>' });
+  await h.ready();
+  h.set({ html: `<p>edited</p>${img(ref('a'))}` });
+  await h.read('a');
+  const asked = await h.get();
+  h.killRenderer();
+  await tick();
+  assert.equal(h.mounts(), 2, 'a WebView without a renderer cannot be used again');
+  assert.equal(asked.error, '편집기 응답이 없습니다. 화면을 다시 열어 주세요.');
+  assert.deepEqual(await h.get(), { error: '편집기를 불러오는 중입니다. 잠시 후 다시 시도해 주세요.' });
+  assert.equal(h.loading(), true);
+  h.sent.length = 0;
+  await h.ready();
+  assert.equal(h.loading(), false);
+  assert.deepEqual(h.content(), [['init', `<p>edited</p>${img(data('a'))}`]]);
+  const again = await h.get();
+  await h.answer(`<p>edited</p>${img(data('a'))}`);
+  assert.deepEqual(again, { html: `<p>edited</p>${img(ref('a'))}` });
 });
 
 test('an unmounted editor sends nothing and ends what waits for it', async t => {
